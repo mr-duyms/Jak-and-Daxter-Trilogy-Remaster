@@ -1,0 +1,183 @@
+#include "JakBridgeCameraActor.h"
+#include "JakBridgeModule.h"
+#include "JakBridgeSubsystem.h"
+#include "JakCoordMath.h"
+
+#include "Camera/CameraComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformTime.h"
+
+AJakBridgeCameraActor::AJakBridgeCameraActor()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
+
+	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("JakBridgeCamera"));
+	RootComponent = CameraComponent;
+	CameraComponent->bConstrainAspectRatio = false;
+}
+
+void AJakBridgeCameraActor::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (UWorld* World = GetWorld())
+	{
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			PC->SetViewTarget(this);
+		}
+	}
+}
+
+void AJakBridgeCameraActor::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	UGameInstance* GI = GetGameInstance();
+	UJakBridgeSubsystem* Bridge = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+	if (!Bridge || !Bridge->HasValidFrame())
+	{
+		return;
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			if (PC->GetViewTarget() != this)
+			{
+				PC->SetViewTarget(this);
+			}
+		}
+	}
+
+	const JakBridgeFrameSlot& Curr = Bridge->GetCurrentFrame();
+	const JakBridgeFrameSlot& Prev = Bridge->GetPreviousFrame();
+	const float Alpha = Bridge->GetInterpolationAlpha();
+
+	FVector CurrLoc;
+	FRotator CurrRot;
+	float CurrFov = 64.0f;
+	FJakCoordMath::GoalCameraToUE(Curr.camera, CurrLoc, CurrRot, CurrFov);
+
+	FVector OutLoc = CurrLoc;
+	FRotator OutRot = CurrRot;
+	float OutFov = CurrFov;
+
+	if (Bridge->IsAmbientLauncherMode())
+	{
+		constexpr float OrbitBaseDeg = -22.0f;
+		constexpr float DistCm = 540.0f;
+		constexpr float CamHeightCm = 195.0f;
+		constexpr float LookHeightCm = 165.0f;
+		constexpr float RightThirdShiftCm = 95.0f;
+		constexpr float LauncherFov = 62.0f;
+
+		const FVector JakLoc = FJakCoordMath::GoalPosToUE(Curr.world.jak_pos);
+		const double Now = FPlatformTime::Seconds();
+		const double CamJakDist2D = FVector::Dist2D(CurrLoc, JakLoc);
+		if (Curr.frame_seq >= 45 && !JakLoc.IsNearlyZero(1.0) && CamJakDist2D > 50.0 && CamJakDist2D < 3000.0)
+		{
+			const bool bFirstLock = !bHasAmbientLock;
+			if (bFirstLock)
+			{
+				bHasAmbientLock = true;
+				AmbientBaseFront = FJakCoordMath::GoalDirToUE(Curr.camera.inv_camera_rot[2]).GetSafeNormal2D();
+				if (AmbientBaseFront.IsNearlyZero())
+				{
+					AmbientBaseFront = (JakLoc - CurrLoc).GetSafeNormal2D();
+				}
+				if (AmbientBaseFront.IsNearlyZero())
+				{
+					AmbientBaseFront = FVector::ForwardVector;
+				}
+				AmbientStartTime = Now;
+			}
+
+			const float OrbitDeg = OrbitBaseDeg + FMath::Sin(static_cast<float>(Now - AmbientStartTime) * 0.20f) * 14.0f;
+			const FVector CamDir = AmbientBaseFront.RotateAngleAxis(OrbitDeg, FVector::UpVector);
+			const FVector DesiredLoc = JakLoc + CamDir * DistCm + FVector(0.0f, 0.0f, CamHeightCm);
+			const FVector ToJak2D = (JakLoc - DesiredLoc).GetSafeNormal2D();
+			const FVector CamRight = FVector::CrossProduct(FVector::UpVector, ToJak2D).GetSafeNormal();
+			const FVector LookTarget = JakLoc + FVector(0.0f, 0.0f, LookHeightCm) - CamRight * RightThirdShiftCm;
+			const FRotator DesiredRot = (LookTarget - DesiredLoc).Rotation();
+
+			if (bFirstLock)
+			{
+				SetActorLocationAndRotation(DesiredLoc, DesiredRot);
+			}
+			else
+			{
+				const FVector SmoothLoc = FMath::VInterpTo(GetActorLocation(), DesiredLoc, DeltaTime, 3.0f);
+				const FRotator SmoothRot = FMath::RInterpTo(GetActorRotation(), DesiredRot, DeltaTime, 3.0f);
+				SetActorLocationAndRotation(SmoothLoc, SmoothRot);
+			}
+		}
+		else
+		{
+			SetActorLocationAndRotation(CurrLoc, CurrRot);
+		}
+		CameraComponent->SetFieldOfView(LauncherFov);
+		CameraComponent->bConstrainAspectRatio = false;
+	}
+	else
+	{
+		bHasAmbientLock = false;
+		if (Alpha < 0.999f && bHasPrevCam && Prev.frame_seq + 1 == Curr.frame_seq &&
+			Curr.camera.is_cutscene == Prev.camera.is_cutscene)
+		{
+			FVector PrevLoc;
+			FRotator PrevRot;
+			float PrevFov = 64.0f;
+			FJakCoordMath::GoalCameraToUE(Prev.camera, PrevLoc, PrevRot, PrevFov);
+
+			// Snap cleanly on camera cuts (> 300 cm jump)
+			if (FVector::DistSquared(PrevLoc, CurrLoc) < (300.0 * 300.0))
+			{
+				OutLoc = FMath::Lerp(PrevLoc, CurrLoc, Alpha);
+				OutRot = FQuat::Slerp(PrevRot.Quaternion(), CurrRot.Quaternion(), Alpha).Rotator();
+				OutFov = FMath::Lerp(PrevFov, CurrFov, Alpha);
+			}
+		}
+
+		SetActorLocationAndRotation(OutLoc, OutRot);
+		CameraComponent->SetFieldOfView(FMath::Clamp(OutFov + Bridge->GetFovOffsetDeg(), 45.0f, 110.0f));
+	}
+	if (!bLoggedFirstCameraLock)
+	{
+		bLoggedFirstCameraLock = true;
+		UE_LOG(LogJakBridge, Log,
+			TEXT("[Camera] Locked ViewTarget to OpenGOAL cam UE=(%.1f, %.1f, %.1f) Rot=(%.1f, %.1f, %.1f) FOV=%.1f"),
+			OutLoc.X, OutLoc.Y, OutLoc.Z, OutRot.Pitch, OutRot.Yaw, OutRot.Roll, OutFov);
+	}
+	PrevCamLoc = OutLoc;
+	bHasPrevCam = true;
+
+	// Keep auto-exposure within Lumen's safe EV100 range even across dark fades
+	CameraComponent->PostProcessSettings.bOverride_AutoExposureMinBrightness = true;
+	CameraComponent->PostProcessSettings.AutoExposureMinBrightness = -1.0f;
+	CameraComponent->PostProcessSettings.bOverride_AutoExposureMaxBrightness = true;
+	CameraComponent->PostProcessSettings.AutoExposureMaxBrightness = 2.0f;
+
+	// Drive screen blackout/fade from OpenGOAL pmode_alp only while sim is actively advancing
+	const float Alp = FMath::Clamp(Curr.camera.pmode_alp, 0.0f, 1.0f);
+	const bool bFadeActive = Bridge->IsSimAdvancing() && (Alp < 0.995f);
+	CameraComponent->PostProcessSettings.bOverride_SceneColorTint = bFadeActive;
+	CameraComponent->PostProcessSettings.SceneColorTint = bFadeActive
+		? FLinearColor(Alp, Alp, Alp, 1.0f)
+		: FLinearColor::White;
+
+	// Cutscene 16:9 letterbox feel if desired (keep aspect unconstrained in launcher or gameplay)
+	if (!Bridge->IsAmbientLauncherMode() && Curr.camera.is_cutscene != 0)
+	{
+		CameraComponent->bConstrainAspectRatio = true;
+		CameraComponent->AspectRatio = 16.0f / 9.0f;
+	}
+	else
+	{
+		CameraComponent->bConstrainAspectRatio = false;
+	}
+}

@@ -1,0 +1,177 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "JakBridgeShared.h"
+#include "JakBridgeSubsystem.h"
+#include "JakBridgeHUD.generated.h"
+
+class AJakBridgeWorldManager;
+class APlayerController;
+class UJakBridgeSubsystem;
+class UTexture2D;
+
+UCLASS()
+class JAKBRIDGE_API AJakBridgeHUD : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void DrawHUD() override;
+
+private:
+	void SetMenuOpen(APlayerController* PC, UJakBridgeSubsystem* Bridge, bool bOpen);
+	void MountMenuWidget(APlayerController* PC);
+	void UnmountMenuWidget();
+	void RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridgeSubsystem* Bridge, const FString& CtrlName);
+
+	void HandleMenuTabSelected(int32 TabIdx);
+	void HandleMenuRowHovered(int32 RowIdx);
+	void HandleMenuRowStepped(int32 RowIdx, int32 StepDir);
+	void HandleMenuRowConfirmed(int32 RowIdx);
+	void HandleMenuCloseRequested();
+
+	int32 GetTabRowCount(int32 TabIdx) const;
+	bool IsValueRow(int32 TabIdx, int32 RowIdx) const;
+	bool IsJak1Active() const;
+	void HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem* Bridge, int32 StepDir, bool bFromConfirm);
+	void ApplyQualityPreset(APlayerController* PC, int32 PresetIdx);
+	void ApplyRenderSettings(APlayerController* PC);
+	void ApplyPerfOverlay(APlayerController* PC, int32 ModeIdx);
+	void ApplyLumenEnabled(APlayerController* PC, bool bEnable);
+	void SaveRemasterSettings() const;
+	void LoadRemasterSettings(APlayerController* PC, UJakBridgeSubsystem* Bridge);
+	void CaptureBugSnapshot(const JakBridgeFrameSlot& Frame, bool bIncludeHud);
+	AJakBridgeWorldManager* FindWorldManager();
+
+	void DrawInGameHUD(const JakBridgeFrameSlot& Frame, UJakBridgeSubsystem* Bridge, float UEFps, const FString& CtrlName, bool bForceRevealHud);
+	void DrawAuthenticOGHud(const JakBridgeFrameSlot& Frame, float CanvasW, float CanvasH, float HudAlpha);
+	void DrawTrilogyHud(const JakBridgeFrameSlot& Frame, EJakGameId GameId, float CanvasW, float CanvasH, float HudAlpha);
+	void DrawProgressRingMenu(const JakBridgeFrameSlot& Frame);
+	void TickAutoVerifyPhase12(APlayerController* PC, UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot& Frame);
+
+	bool bMenuOpen = false;
+	bool bShowTelemetry = false;
+	bool bDebugBones = false;
+	bool bUseAuthenticChars = true;
+	bool bUseAuthenticOGHud = true;
+	bool bHideGameplayHud = false;
+	bool bTempHidHudForMoneyShot = false;
+	bool bLumenEnabled = true;
+	bool bVolumetricClouds = true;
+	bool bLoadedSavedSettings = false;
+	bool bDevCoordsOverlay = false;
+	FString BugToastText;
+	double BugToastUntilWall = 0.0;
+
+	// Dynamic Auto-Hide HUD state (0=Auto-Hide OG, 1=Always On OG, 2=Remaster Minimal, 3=Hidden)
+	int32 HudModeIdx = 0;
+	int32 SavedHudModeIdx = 0;
+	bool bHasTrackedHudState = false;
+	uint32 PrevTrackedCells = 0;
+	uint32 PrevTrackedOrbs = 0;
+	uint32 PrevTrackedFlies = 0;
+	float PrevTrackedHealth = 3.0f;
+	uint8 PrevTrackedEcoType = 0;
+	float PrevTrackedEcoLevel = 0.0f;
+	float HudRevealTimer = 4.5f;
+	float HudCurrentAlpha = 1.0f;
+	double LastHudWallTime = 0.0;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> HudTexPie;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> HudTexHealth[3];
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> HudTexEcoMeter;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> HudTexEgg;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> HudTexOrbIcon;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> HudTexBuzzer;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> HudTexPowerCell;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> HudTexPowerCellOrbit;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TrilogyTexJakHead;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TrilogyTexDarkJakHead;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TrilogyTexDarkSymbol;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TrilogyTexSkullGem;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TrilogyTexOrb;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TrilogyTexGun[4];
+
+	int32 ActiveMenuTab = 0;      // 0=Settings, 1=Dev Options, 2=Progress & Saves
+	int32 SelectedIndex = 0;
+	int32 TimeOfDayPresetIdx = 0; // 0=Auto, 1=Dawn(06:00)..6=Night(23:00)
+	int32 QualityPresetIdx = 2;   // 0=Low, 1=Medium, 2=High, 3=Ultra, 4=Cinematic
+	int32 ResScaleIdx = 2;        // 0=50%, 1=65%, 2=75%, 3=85%, 4=100%
+	int32 LumenGiIdx = 2;         // 0=Off, 1=Medium, 2=High, 3=Epic
+	int32 LumenReflIdx = 2;       // 0=Off, 1=Medium, 2=High, 3=Epic
+	int32 ShadowQualIdx = 1;      // 0=Medium, 1=High, 2=Epic
+	int32 FoliageModeIdx = 3;     // 0=Off, 1=Low, 2=Normal, 3=Lush, 4=Ultra Lush
+	int32 ExposureIdx = 3;        // -0.30, -0.10, +0.10, +0.25, +0.45, +0.65
+	int32 VibranceIdx = 2;        // 0.95, 1.05, 1.15, 1.25, 1.35
+	int32 VisualGradeIdx = 0;     // 0=Auto Biome, 1=Tropical Vibrant, 2=Golden Sunset, 3=Crisp Classic HD
+	int32 BloomIdx = 2;           // Off(0.00), Subtle(0.25), Balanced(0.42), Cinematic(0.65)
+	int32 MaxFpsIdx = 0;          // 60, 90, 120, Unlimited
+	int32 FovModeIdx = 0;         // 0=Authentic(0), 1=Wide(+10), 2=ExtraWide(+20), 3=Narrow(-5)
+	int32 LevelWarpIdx = 1;       // 0..20 across all 21 zones (default Sandover Village)
+	int32 WarpPresetIdx = 0;      // 0=Hut, 1=Plaza, 2=Bridge, 3=Pier, 4=Beach
+	int32 PerfOverlayIdx = 0;     // 0=Off, 1=FPS, 2=Unit
+
+	uint16 PrevSdlButtons = 0;
+	int32 PrevStickYDir = 0;
+	int32 PrevStickXDir = 0;
+	double LastStickRepeatTime = 0.0;
+
+	TSharedPtr<class SJakRemasterMenu> RemasterMenuWidget;
+	TSharedPtr<class SWidget> RemasterMenuViewportHost;
+
+	int32 AutoVerifyMenuMode = 0;
+	int32 AutoVerifyPhase12Mode = 0;
+	int32 AutoWarpIdx = -1;
+	FString AutoContinueWarp;
+	float AutoVerifyToDHour = -1.0f;
+	bool bSentAutoToD = false;
+	uint64 AutoToDReadySeq = 0;
+	FVector AutoTeleportMeters = FVector::ZeroVector;
+	bool bHasAutoTeleport = false;
+	bool bSentAutoTeleport = false;
+	bool bSentAutoContinue = false;
+	uint64 AutoContinueReadySeq = 0;
+	uint64 PausedVerifyStartSeq = 0;
+	double AutoContinueStartWallTime = 0.0;
+	int32 AutoMenuTick = 0;
+	int32 Phase12Tick = 0;
+	bool bCapturedCliffsShot = false;
+	bool bCapturedMenuShot = false;
+	bool bCapturedP1Idle = false;
+	bool bCapturedMoneyShotClean = false;
+	bool bCapturedP1Action = false;
+	bool bCapturedP2Progress = false;
+	bool bCapturedP2Remaster = false;
+
+	TWeakObjectPtr<AJakBridgeWorldManager> CachedWorldManager;
+};

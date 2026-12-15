@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "JakBridge",
+	"Description": "Lock-free Windows Shared Memory bridge connecting headless OpenGOAL gk.exe simulation to UE 5.8 Lumen/Nanite rendering.",
+	"Category": "Simulation",
+	"CreatedBy": "JakPoC_HybridUE5",
+	"CanContainContent": false,
+	"IsBetaVersion": true,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "JakBridge",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

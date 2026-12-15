@@ -1,0 +1,13 @@
+{
+  "_comment": "Per-model bone follow_alpha overrides (0.0 = bind-local pose from chest/parent, 1.0 = full OpenGOAL bone). Add Jak 1/2/3 custom character rigs here without recompiling C++.",
+  "overrides": [
+    {
+      "match": "jak_v3_ue",
+      "bones": {
+        "collarL": 0.0,
+        "collarR": 0.0,
+        "LshoulderPad": 1.0
+      }
+    }
+  ]
+}

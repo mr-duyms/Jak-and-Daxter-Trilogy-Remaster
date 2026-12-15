@@ -1,0 +1,1774 @@
+#include "ue_bridge_shm.h"
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+
+#include "JakBridgeShared.h"
+
+#include "common/goal_constants.h"
+#include "common/log/log.h"
+#include "common/symbols.h"
+#include "common/util/FileUtil.h"
+
+#include "game/kernel/common/kernel_types.h"
+#include "game/kernel/common/kscheme.h"
+#include "game/kernel/jak1/kscheme.h"
+#include "game/kernel/jak2/kscheme.h"
+#include "game/kernel/jak3/kscheme.h"
+#include "game/runtime.h"
+
+namespace {
+
+HANDLE g_shm_handle = nullptr;
+HANDLE g_frame_event = nullptr;
+HANDLE g_input_event = nullptr;
+JakBridgeSharedMemory* g_shm = nullptr;
+
+uint32_t g_write_slot = 0;
+bool g_in_frame = false;
+
+std::mutex g_hint_mtx;
+uint32_t g_hint_cells = 0;
+uint32_t g_hint_orbs = 0;
+uint32_t g_hint_flies = 0;
+bool g_hint_cutscene = false;
+uint8_t g_rumble_low = 0;
+uint8_t g_rumble_high = 0;
+std::string g_hint_levels[2];
+
+bool g_sdl_connected = false;
+u16 g_sdl_buttons = 0;
+u8 g_sdl_lx = 127;
+u8 g_sdl_ly = 127;
+u8 g_sdl_rx = 127;
+u8 g_sdl_ry = 127;
+std::string g_sdl_name;
+uint32_t g_last_cmd_seq = 0;
+std::string g_pending_continue_warp;
+bool g_deferred_tp_active = false;
+float g_deferred_tp_xyz[3] = {0.0f, 0.0f, 0.0f};
+int g_deferred_tp_frames = 0;
+
+std::unordered_set<std::string> g_dumped_joint_models;
+double g_qpc_inv_freq = 0.0;
+
+float g_locked_tod_hour = -1.0f;  // <0: normal OpenGOAL cycle; >=0: time-locked at exact hour
+
+uint32_t fnv1a_32(const char* s) {
+  uint32_t h = 2166136261u;
+  while (*s) {
+    h ^= static_cast<uint8_t>(*s++);
+    h *= 16777619u;
+  }
+  return h;
+}
+
+JakMat4f mul_mat4_row_major(const JakMat4f& a, const JakMat4f& b) {
+  JakMat4f out{};
+  for (int r = 0; r < 4; ++r) {
+    for (int c = 0; c < 4; ++c) {
+      out.m[r][c] = a.m[r][0] * b.m[0][c] + a.m[r][1] * b.m[1][c] +
+                    a.m[r][2] * b.m[2][c] + a.m[r][3] * b.m[3][c];
+    }
+  }
+  return out;
+}
+
+inline bool ee_ptr_valid(u32 addr, u32 size = 4) {
+  if (!g_ee_main_mem) {
+    return false;
+  }
+  return addr >= 0x80000u && size <= EE_MAIN_MEM_SIZE && addr <= (EE_MAIN_MEM_SIZE - size);
+}
+
+template <typename T>
+inline bool ee_read(u32 addr, T& out) {
+  if (!ee_ptr_valid(addr, static_cast<u32>(sizeof(T)))) {
+    return false;
+  }
+  memcpy(&out, g_ee_main_mem + addr, sizeof(T));
+  return true;
+}
+
+inline bool ee_read_goal_string(u32 str_ptr, char* out_buf, size_t out_cap) {
+  if (!out_buf || out_cap == 0) {
+    return false;
+  }
+  out_buf[0] = '\0';
+  if (!ee_ptr_valid(str_ptr, 8) || str_ptr == s7.offset) {
+    return false;
+  }
+  u32 len = 0;
+  if (!ee_read(str_ptr, len)) {
+    return false;
+  }
+  if (len > 256 || !ee_ptr_valid(str_ptr + 4, len + 1)) {
+    return false;
+  }
+  size_t copy_len = std::min<size_t>(len, out_cap - 1);
+  memcpy(out_buf, g_ee_main_mem + str_ptr + 4, copy_len);
+  out_buf[copy_len] = '\0';
+  return true;
+}
+
+inline u32 goal_bone_stride() {
+  return (g_game_version == GameVersion::Jak1) ? 96u : 80u;
+}
+
+inline uint8_t current_jak_game_id() {
+  switch (g_game_version) {
+    case GameVersion::Jak1: return JAK_GAME_JAK1;
+    case GameVersion::Jak2: return JAK_GAME_JAK2;
+    case GameVersion::Jak3: return JAK_GAME_JAK3;
+    default: return JAK_GAME_UNKNOWN;
+  }
+}
+
+inline bool ee_read_sym_val(u32 sym_off, u32& out_val) {
+  if (sym_off == 0) {
+    return false;
+  }
+  const u32 val_addr = (g_game_version == GameVersion::Jak1) ? sym_off : (sym_off - 1u);
+  return ee_read(val_addr, out_val);
+}
+
+inline bool ee_read_symbol_name(u32 sym_ptr, char* out_buf, size_t out_cap) {
+  if (!out_buf || out_cap == 0) {
+    return false;
+  }
+  out_buf[0] = '\0';
+  if (!ee_ptr_valid(sym_ptr, 4) || sym_ptr == s7.offset) {
+    return false;
+  }
+  if (g_game_version == GameVersion::Jak1) {
+    u32 info_ptr = jak1::info(Ptr<jak1::Symbol>(sym_ptr)).offset;
+    if (!ee_ptr_valid(info_ptr, sizeof(jak1::SymInfo))) {
+      return false;
+    }
+    u32 str_ptr = 0;
+    if (!ee_read(info_ptr + 4, str_ptr)) {
+      return false;
+    }
+    return ee_read_goal_string(str_ptr, out_buf, out_cap);
+  } else if (g_game_version == GameVersion::Jak2) {
+    const u32 str_slot = sym_ptr + static_cast<u32>(jak2::SYM_TO_STRING_OFFSET);
+    u32 str_ptr = 0;
+    if (!ee_read(str_slot, str_ptr)) {
+      return false;
+    }
+    return ee_read_goal_string(str_ptr, out_buf, out_cap);
+  } else if (g_game_version == GameVersion::Jak3) {
+    if (jak3::SymbolString.offset < 0x80000u) {
+      return false;
+    }
+    const s64 str_slot_s =
+        static_cast<s64>(jak3::SymbolString.offset) + (static_cast<s64>(sym_ptr) - static_cast<s64>(s7.offset));
+    if (str_slot_s < 0x80000 || str_slot_s > static_cast<s64>(EE_MAIN_MEM_SIZE) - 4) {
+      return false;
+    }
+    u32 str_ptr = 0;
+    if (!ee_read(static_cast<u32>(str_slot_s), str_ptr)) {
+      return false;
+    }
+    return ee_read_goal_string(str_ptr, out_buf, out_cap);
+  }
+  return false;
+}
+
+inline u32 ee_probe_fixed_symbol_readonly(u32 hash, const char* name) {
+  const u32 fixed_start = s7.offset;
+  const u32 fixed_end = fixed_start + static_cast<u32>(jak1_symbols::FIX_FIXED_SYM_END_OFFSET);
+  char buf[260] = {};
+  for (u32 i = fixed_start; i < fixed_end; i += 8) {
+    const u32 info_ptr = jak1::info(Ptr<jak1::Symbol>(i)).offset;
+    jak1::SymInfo sym_info{};
+    if (!ee_read(info_ptr, sym_info)) {
+      continue;
+    }
+    if (sym_info.hash == hash &&
+        ee_read_goal_string(sym_info.str.offset, buf, sizeof(buf)) &&
+        strcmp(buf, name) == 0) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+inline u32 ee_probe_symbol_area_readonly(u32 hash,
+                                         const char* name,
+                                         u32 start,
+                                         u32 end,
+                                         bool& out_hit_empty) {
+  out_hit_empty = false;
+  if (start < 0x80000u || end > EE_MAIN_MEM_SIZE || start >= end) {
+    return 0;
+  }
+  char buf[260] = {};
+  for (u32 i = start; i < end; i += 8) {
+    const u32 info_ptr = jak1::info(Ptr<jak1::Symbol>(i)).offset;
+    jak1::SymInfo sym_info{};
+    if (!ee_read(info_ptr, sym_info)) {
+      return 0;
+    }
+    if (sym_info.hash == hash &&
+        ee_read_goal_string(sym_info.str.offset, buf, sizeof(buf)) &&
+        strcmp(buf, name) == 0) {
+      return i;
+    }
+    if (sym_info.hash == 0) {
+      out_hit_empty = true;
+      return ee_probe_fixed_symbol_readonly(hash, name);
+    }
+  }
+  return 0;
+}
+
+/*!
+ * Thread-safe, lock-free read-only GOAL symbol lookup mirroring kscheme
+ * without ever writing to kscheme's non-atomic globals. Supports Jak 1, Jak 2, and Jak 3.
+ */
+u32 ee_find_symbol_readonly(const char* name) {
+  if (!name || !g_ee_main_mem || s7.offset < 0x80000u || SymbolTable2.offset < 0x80000u ||
+      LastSymbol.offset <= s7.offset || LastSymbol.offset > EE_MAIN_MEM_SIZE) {
+    return 0;
+  }
+
+  const u32 hash = crc32(reinterpret_cast<const u8*>(name), static_cast<s32>(strlen(name)));
+  if (g_game_version == GameVersion::Jak2) {
+    if (hash == EMPTY_HASH && strcmp(name, "_empty_") == 0) {
+      return static_cast<u32>(static_cast<s64>(s7.offset) + jak2_symbols::S7_OFF_FIX_SYM_EMPTY_PAIR);
+    }
+    char buf[260] = {};
+    auto scan_jak2 = [&](u32 start, u32 end, bool check_empty) -> u32 {
+      if (start < 0x80000u || end > EE_MAIN_MEM_SIZE || start >= end) {
+        return 0;
+      }
+      for (u32 i = start; i < end; i += 4) {
+        u32 sym_hash = 0;
+        u32 str_ptr = 0;
+        if (!ee_read(i + static_cast<u32>(jak2::SYM_TO_HASH_OFFSET), sym_hash)) {
+          break;
+        }
+        if (sym_hash == hash &&
+            ee_read(i + static_cast<u32>(jak2::SYM_TO_STRING_OFFSET), str_ptr) &&
+            ee_read_goal_string(str_ptr, buf, sizeof(buf)) &&
+            strcmp(buf, name) == 0) {
+          return i;
+        }
+        if (check_empty && sym_hash == 0) {
+          break;
+        }
+      }
+      return 0;
+    };
+    const s32 sh1 = static_cast<s32>(hash << 0x13);
+    const s32 sh2 = sh1 >> 0x10;
+    const u32 lower_end = (s7.offset > 0x10u) ? (s7.offset - 0x10u) : s7.offset;
+    const u32 fixed_end = s7.offset + static_cast<u32>(jak2_symbols::FIX_FIXED_SYM_END_OFFSET);
+    if (sh2 > 0) {
+      if (u32 f = scan_jak2(static_cast<u32>(static_cast<s64>(s7.offset) + sh2), LastSymbol.offset, true)) return f;
+      if (u32 f = scan_jak2(SymbolTable2.offset, lower_end, true)) return f;
+    } else {
+      if (u32 f = scan_jak2(static_cast<u32>(static_cast<s64>(s7.offset) + sh2), lower_end, true)) return f;
+      if (u32 f = scan_jak2(fixed_end, LastSymbol.offset, true)) return f;
+    }
+    if (u32 f = scan_jak2(s7.offset, fixed_end, false)) return f;
+    // Full table fallback (cached once per symbol)
+    if (u32 f = scan_jak2(s7.offset, LastSymbol.offset, false)) return f;
+    return scan_jak2(SymbolTable2.offset, lower_end, false);
+  }
+
+  if (g_game_version == GameVersion::Jak3) {
+    if (strcmp(name, "_empty_") == 0) {
+      return static_cast<u32>(static_cast<s64>(s7.offset) + jak3_symbols::S7_OFF_FIX_SYM_EMPTY_PAIR);
+    }
+    char buf[260] = {};
+    auto scan_jak3 = [&](u32 start, u32 end) -> u32 {
+      if (start < 0x80000u || end > EE_MAIN_MEM_SIZE || start >= end) {
+        return 0;
+      }
+      for (u32 i = start; i < end; i += 4) {
+        if (ee_read_symbol_name(i, buf, sizeof(buf)) && strcmp(buf, name) == 0) {
+          return i;
+        }
+      }
+      return 0;
+    };
+    if (u32 f = scan_jak3(s7.offset, LastSymbol.offset)) {
+      return f;
+    }
+    const u32 lower_end = (s7.offset > 0x10u) ? (s7.offset - 0x10u) : s7.offset;
+    return scan_jak3(SymbolTable2.offset, lower_end);
+  }
+
+  if (hash == EMPTY_HASH && strcmp(name, "_empty_") == 0) {
+    return static_cast<u32>(static_cast<s64>(s7.offset) + jak1_symbols::FIX_SYM_EMPTY_PAIR);
+  }
+
+  const auto bits = jak1::bits_for_sym() - 1;
+  const s32 sh1 = static_cast<s32>(hash << (0x20 - bits));
+  const s32 sh2 = sh1 >> (0x20 - bits - 3);
+  const u32 start = static_cast<u32>(static_cast<s64>(s7.offset) + sh2);
+  const u32 lower_end = (s7.offset > 0x10u) ? (s7.offset - 0x10u) : s7.offset;
+  const u32 fixed_wrap_start = s7.offset + static_cast<u32>(jak1_symbols::FIX_FIXED_SYM_END_OFFSET);
+
+  bool hit_empty = false;
+  if (sh2 > 0) {
+    if (u32 found = ee_probe_symbol_area_readonly(hash, name, start, LastSymbol.offset, hit_empty)) {
+      return found;
+    }
+    if (hit_empty) {
+      return 0;
+    }
+    if (u32 found = ee_probe_symbol_area_readonly(hash, name, SymbolTable2.offset, lower_end, hit_empty)) {
+      return found;
+    }
+    if (hit_empty) {
+      return 0;
+    }
+    return ee_probe_fixed_symbol_readonly(hash, name);
+  } else {
+    if (u32 found = ee_probe_symbol_area_readonly(hash, name, start, lower_end, hit_empty)) {
+      return found;
+    }
+    if (hit_empty) {
+      return 0;
+    }
+    if (u32 found = ee_probe_symbol_area_readonly(hash, name, fixed_wrap_start, LastSymbol.offset, hit_empty)) {
+      return found;
+    }
+    if (hit_empty) {
+      return 0;
+    }
+    return ee_probe_fixed_symbol_readonly(hash, name);
+  }
+}
+
+struct CachedGoalSyms {
+  u32 cached_s7 = 0;
+  u32 math_camera = 0;
+  u32 tod = 0;
+  u32 tod_proc = 0;
+  u32 display = 0;
+  u32 target = 0;
+  u32 level = 0;
+  u32 game_info = 0;
+  u32 master_mode = 0;
+  u32 progress_process = 0;
+  u32 progress_save_info = 0;
+  u32 camera = 0;
+  u32 camera_combiner = 0;
+  u32 hud_parts = 0;
+};
+CachedGoalSyms g_sym_cache;
+
+inline u32 resolve_cached_sym(u32& slot_ref, const char* name) {
+  if (slot_ref == 0) {
+    slot_ref = ee_find_symbol_readonly(name);
+  }
+  return slot_ref;
+}
+
+void write_tod_hour(float clamped_hour, bool write_clock) {
+  const bool is_j1 = (g_game_version == GameVersion::Jak1);
+  const bool is_j2 = (g_game_version == GameVersion::Jak2);
+  const u32 tp_sym = resolve_cached_sym(
+      g_sym_cache.tod_proc, is_j1 ? "*time-of-day-proc*" : "*time-of-day*");
+  u32 ptr_addr = 0;
+  u32 proc_ptr = 0;
+  if (ee_read_sym_val(tp_sym, ptr_addr) && ptr_addr != s7.offset &&
+      ee_ptr_valid(ptr_addr, 4) && ee_read(ptr_addr, proc_ptr) && proc_ptr != s7.offset &&
+      ee_ptr_valid(proc_ptr, 180)) {
+    const int32_t h = static_cast<int32_t>(clamped_hour);
+    const float rem_m = (clamped_hour - static_cast<float>(h)) * 60.0f;
+    const int32_t m = static_cast<int32_t>(rem_m);
+    const int32_t s = static_cast<int32_t>((rem_m - static_cast<float>(m)) * 60.0f);
+    const int32_t f = 0;
+    const float ratio = 0.0f;
+    memcpy(g_ee_main_mem + proc_ptr + 124, &h, sizeof(int32_t));
+    memcpy(g_ee_main_mem + proc_ptr + 128, &m, sizeof(int32_t));
+    memcpy(g_ee_main_mem + proc_ptr + 132, &s, sizeof(int32_t));
+    if (is_j1) {
+      memcpy(g_ee_main_mem + proc_ptr + 136, &f, sizeof(int32_t));
+      memcpy(g_ee_main_mem + proc_ptr + 140, &clamped_hour, sizeof(float));
+      memcpy(g_ee_main_mem + proc_ptr + 144, &ratio, sizeof(float));
+    } else {
+      memcpy(g_ee_main_mem + proc_ptr + 156, &f, sizeof(int32_t));
+      memcpy(g_ee_main_mem + proc_ptr + 164, &clamped_hour, sizeof(float));
+    }
+  }
+  if (!is_j1 && write_clock) {
+    const u32 disp_sym = resolve_cached_sym(g_sym_cache.display, "*display*");
+    u32 disp = 0;
+    u32 bg_clk = 0;
+    if (ee_read_sym_val(disp_sym, disp) && disp != s7.offset &&
+        ee_ptr_valid(disp, 80) && ee_read(disp + 72, bg_clk) && bg_clk != s7.offset &&
+        ee_ptr_valid(bg_clk, 32)) {
+      int64_t fc = 0;
+      if (ee_read(bg_clk + 20, fc)) {
+        constexpr int64_t kDayTicks = 432000;
+        constexpr double kHourTicks = 18000.0;
+        const int64_t day_base = (fc / kDayTicks) * kDayTicks;
+        const int64_t new_fc =
+            day_base + static_cast<int64_t>(std::llround(static_cast<double>(clamped_hour) * kHourTicks));
+        memcpy(g_ee_main_mem + bg_clk + 20, &new_fc, sizeof(int64_t));
+      }
+    }
+  }
+  const u32 tod_time_off = is_j1 ? 2076u : (is_j2 ? 2044u : 2636u);
+  const u32 tod_sym = resolve_cached_sym(g_sym_cache.tod, "*time-of-day-context*");
+  u32 tod = 0;
+  if (ee_read_sym_val(tod_sym, tod) && tod != s7.offset &&
+      ee_ptr_valid(tod, tod_time_off + 8u)) {
+    memcpy(g_ee_main_mem + tod + tod_time_off, &clamped_hour, sizeof(float));
+  }
+}
+
+void apply_tod_state(float new_hour, bool lock_time, JakBridgeWorldState* out_world, const char* dbg_arg) {
+  if (!lock_time) {
+    g_locked_tod_hour = -1.0f;
+    if (g_game_version == GameVersion::Jak1) {
+      const u32 tp_sym = resolve_cached_sym(g_sym_cache.tod_proc, "*time-of-day-proc*");
+      u32 ptr_addr = 0, proc_ptr = 0;
+      if (ee_read_sym_val(tp_sym, ptr_addr) && ptr_addr != s7.offset &&
+          ee_ptr_valid(ptr_addr, 4) && ee_read(ptr_addr, proc_ptr) && proc_ptr != s7.offset &&
+          ee_ptr_valid(proc_ptr, 160)) {
+        float ratio = 300.0f;
+        memcpy(g_ee_main_mem + proc_ptr + 144, &ratio, sizeof(float));
+      }
+    }
+  } else {
+    g_locked_tod_hour = std::clamp(new_hour, 0.0f, 23.99f);
+    write_tod_hour(g_locked_tod_hour, true);
+    if (out_world) {
+      out_world->time_of_day = g_locked_tod_hour;
+    }
+  }
+  if (dbg_arg) {
+    lg::info("[UEBridge] SetTimeOfDay game={} arg='{}' hr={:.2f} lock={}",
+             static_cast<int>(g_game_version), dbg_arg, g_locked_tod_hour, lock_time ? 1 : 0);
+  }
+}
+
+void reassert_locked_tod(JakBridgeWorldState* out_world) {
+  if (g_locked_tod_hour < 0.0f) {
+    return;
+  }
+  write_tod_hour(g_locked_tod_hour, g_game_version != GameVersion::Jak1);
+  if (out_world) {
+    out_world->time_of_day = g_locked_tod_hour;
+  }
+}
+
+#pragma pack(push, 1)
+struct GoalBoneCalc {
+  u16 flags;                // +0
+  u16 num_bones;            // +2
+  u32 matrix_area;          // +4
+  u32 joints;               // +8
+  u32 bones;                // +12
+  float ripple_scale;       // +16
+  float ripple_y_scale;     // +20
+  float ripple_norm_scale;  // +24
+  u32 ripple_area;          // +28
+};
+
+struct MercVuLights {
+  float dir0[3];
+  u32 w0;
+  float dir1[3];
+  u32 w1;
+  float dir2[3];
+  u32 w2;
+  float col0[4];
+  float col1[4];
+  float col2[4];
+  float ambient[4];
+};
+
+struct PcMercFlags {
+  u64 enable_mask;
+  u64 ignore_alpha_mask;
+  u8 effect_count;
+  u8 bitflags;
+};
+#pragma pack(pop)
+
+void maybe_dump_joint_hierarchy(const char* model_name, u32 joints_ptr, u16 num_bones) {
+  if (!model_name || !model_name[0] || num_bones <= 1) {
+    return;
+  }
+  if (g_dumped_joint_models.count(model_name)) {
+    return;
+  }
+  u16 num_joints = num_bones - 1;
+  if (!ee_ptr_valid(joints_ptr, static_cast<u32>(num_joints) * 80u)) {
+    return;
+  }
+
+  g_dumped_joint_models.insert(model_name);
+
+  try {
+    // Repo-portable: JAK_JOINT_DUMP_DIR overrides; default is ./joint_dumps under the cwd.
+    const char* dump_env = std::getenv("JAK_JOINT_DUMP_DIR");
+    std::filesystem::path dump_dir =
+        (dump_env && dump_env[0]) ? std::filesystem::path(dump_env)
+                                  : std::filesystem::path("joint_dumps");
+    std::filesystem::create_directories(dump_dir);
+    std::filesystem::path out_path = dump_dir / (std::string(model_name) + ".json");
+    std::ofstream ofs(out_path, std::ios::trunc);
+    if (!ofs.is_open()) {
+      return;
+    }
+    ofs << "{\n  \"model\": \"" << model_name << "\",\n  \"num_bones\": " << num_bones
+        << ",\n  \"joints\": [\n";
+    for (u16 j = 0; j < num_joints; j++) {
+      // joint is a `basic` whose pointer points 4 bytes past the type tag
+      u32 j_addr = joints_ptr + static_cast<u32>(j) * 80u;
+      u32 name_ptr = 0;
+      s32 number = 0;
+      u32 parent_ptr = 0;
+      ee_read(j_addr + 0, name_ptr);
+      ee_read(j_addr + 4, number);
+      ee_read(j_addr + 8, parent_ptr);
+      char jname[128] = {};
+      ee_read_goal_string(name_ptr, jname, sizeof(jname));
+      int parent_joint_idx = -1;
+      if (parent_ptr >= joints_ptr && parent_ptr < joints_ptr + static_cast<u32>(num_joints) * 80u &&
+          ((parent_ptr - joints_ptr) % 80u) == 0) {
+        parent_joint_idx = static_cast<int>((parent_ptr - joints_ptr) / 80u);
+      }
+      ofs << "    {\"bone_index\": " << (j + 1) << ", \"joint_index\": " << j
+          << ", \"number\": " << number << ", \"parent_bone_index\": "
+          << (parent_joint_idx >= 0 ? (parent_joint_idx + 1) : -1) << ", \"name\": \"" << jname
+          << "\"}";
+      if (j + 1 < num_joints) {
+        ofs << ",";
+      }
+      ofs << "\n";
+    }
+    ofs << "  ]\n}\n";
+  } catch (...) {
+  }
+}
+
+bool find_bone_calc_for_matrix_area(u32 matrix_area_base, GoalBoneCalc& out_bc) {
+  const u32 bone_stride = goal_bone_stride();
+  // Pass 1: standard Merc2 actors store matrix_area right after the bone-calculation node
+  for (u32 off = 48; off <= 512; off += 16) {
+    if (matrix_area_base < 0x80000u + off) {
+      continue;
+    }
+    const u32 cand = matrix_area_base - off;
+    GoalBoneCalc bc{};
+    if (!ee_read(cand, bc)) {
+      continue;
+    }
+    if (bc.matrix_area == matrix_area_base && bc.num_bones > 0 && bc.num_bones <= 128 &&
+        ee_ptr_valid(bc.bones, static_cast<u32>(bc.num_bones) * bone_stride)) {
+      out_bc = bc;
+      return true;
+    }
+  }
+
+  // Pass 2: ripple actors (water-anim-*) point Merc2 DMA at bc.ripple_area (+num_bones*128 after matrix_area)
+  constexpr int32_t kRippleOffsets[] = {-32, -16, 0, 16, 32};
+  for (u32 nb = 1; nb <= 128; ++nb) {
+    const u32 base_delta = nb * 128u + 80u;
+    for (const int32_t rel : kRippleOffsets) {
+      const u32 delta = static_cast<u32>(static_cast<int32_t>(base_delta) + rel);
+      if (matrix_area_base < 0x80000u + delta) {
+        continue;
+      }
+      const u32 cand = matrix_area_base - delta;
+      GoalBoneCalc bc{};
+      if (!ee_read(cand, bc)) {
+        continue;
+      }
+      if ((bc.flags & 1u) != 0 && bc.num_bones == nb && bc.ripple_area == matrix_area_base &&
+          ee_ptr_valid(bc.bones, nb * bone_stride)) {
+        out_bc = bc;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+void ee_reset_tracking_spline(u32 spline_base, const float pos[4]) {
+  if (!ee_ptr_valid(spline_base, 1636)) {
+    return;
+  }
+  constexpr s32 kSplineEnd = -134250495;  // exact GOAL tracking-spline-method-10 sentinel
+  const float zf = 0.0f;
+  const s32 i0 = 0;
+  const s32 i1 = 1;
+  memcpy(g_ee_main_mem + spline_base + 0, pos, 16);             // point[0].position
+  memcpy(g_ee_main_mem + spline_base + 36, &kSplineEnd, 4);     // point[0].next
+  memcpy(g_ee_main_mem + spline_base + 1536, &zf, 4);           // summed-len
+  memcpy(g_ee_main_mem + spline_base + 1540, &i1, 4);           // free-point
+  memcpy(g_ee_main_mem + spline_base + 1544, &i0, 4);           // used-point
+  memcpy(g_ee_main_mem + spline_base + 1548, &zf, 4);           // partial-point
+  memcpy(g_ee_main_mem + spline_base + 1552, &i0, 4);           // end-point
+  memcpy(g_ee_main_mem + spline_base + 1556, &kSplineEnd, 4);   // next-to-last-point
+  memcpy(g_ee_main_mem + spline_base + 1560, &zf, 4);           // max-move
+  memcpy(g_ee_main_mem + spline_base + 1564, &zf, 4);           // sample-len
+  memcpy(g_ee_main_mem + spline_base + 1568, &i1, 4);           // used-count
+  memcpy(g_ee_main_mem + spline_base + 1584, pos, 16);          // old-position
+  for (s32 k = 1; k < 31; ++k) {
+    const s32 nxt = k + 1;
+    memcpy(g_ee_main_mem + spline_base + static_cast<u32>(k) * 48u + 36u, &nxt, 4);
+  }
+  memcpy(g_ee_main_mem + spline_base + 31u * 48u + 36u, &kSplineEnd, 4);
+}
+
+void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_rgba[4]) {
+  slot.camera.pmode_alp = pmode_alp;
+  if (fog_rgba) {
+    memcpy(slot.camera.fog_rgba, fog_rgba, 4);
+  }
+
+  {
+    std::lock_guard<std::mutex> lk(g_hint_mtx);
+    slot.world.power_cells = g_hint_cells;
+    slot.world.precursor_orbs = g_hint_orbs;
+    slot.world.scout_flies = g_hint_flies;
+    slot.world.rumble_low = g_rumble_low;
+    slot.world.rumble_high = g_rumble_high;
+    slot.camera.is_cutscene = g_hint_cutscene ? 1u : 0u;
+    slot.world.sdl_connected = g_sdl_connected ? 1u : 0u;
+    slot.world.sdl_buttons = g_sdl_buttons;
+    slot.world.sdl_left_x = g_sdl_lx;
+    slot.world.sdl_left_y = g_sdl_ly;
+    slot.world.sdl_right_x = g_sdl_rx;
+    slot.world.sdl_right_y = g_sdl_ry;
+    if (!g_sdl_name.empty()) {
+      strncpy(slot.world.controller_name, g_sdl_name.c_str(), sizeof(slot.world.controller_name) - 1);
+      slot.world.controller_name[sizeof(slot.world.controller_name) - 1] = '\0';
+    }
+  }
+  const bool is_j1 = (g_game_version == GameVersion::Jak1);
+  const bool is_j2 = (g_game_version == GameVersion::Jak2);
+  const bool is_j3 = (g_game_version == GameVersion::Jak3);
+  slot.world.active_game_id = current_jak_game_id();
+  slot.world.health_max = is_j1 ? 3.0f : 8.0f;
+  slot.world.progress_screen = -1;
+
+  // Only inspect GOAL symbol table after kernel initialized symbols
+  if (!g_ee_main_mem || s7.offset < 0x80000u || LastSymbol.offset <= s7.offset) {
+    return;
+  }
+
+  if (g_sym_cache.cached_s7 != s7.offset) {
+    g_sym_cache = {};
+    g_sym_cache.cached_s7 = s7.offset;
+  }
+
+  // *math-camera* (basic: ptr points 4 bytes past type tag)
+  if (const u32 sym_off = resolve_cached_sym(g_sym_cache.math_camera, "*math-camera*");
+      sym_off != 0) {
+    u32 mc = 0;
+    if (ee_read_sym_val(sym_off, mc) && mc != s7.offset && ee_ptr_valid(mc, 0x420)) {
+      float d = 1024.f, f = 40960000.f, fov_goal = 11650.845f, xr = 0.5f, yr = 0.375f;
+      float fog_s = 40960.f, fog_e = 819200.f;
+      ee_read(mc + 0, d);
+      ee_read(mc + 4, f);
+      ee_read(mc + 8, fov_goal);
+      ee_read(mc + 12, xr);
+      ee_read(mc + 16, yr);
+      ee_read(mc + 116, fog_s);
+      ee_read(mc + 120, fog_e);
+      ee_read(mc + 428, slot.camera.inv_camera_rot);
+      ee_read(mc + (is_j1 ? 844u : 924u), slot.camera.pos);
+      slot.camera.near_clip = d;
+      slot.camera.far_clip = f;
+      slot.camera.fov_deg = fov_goal * (360.0f / 65536.0f);
+      slot.camera.x_ratio = xr;
+      slot.camera.y_ratio = yr;
+      slot.camera.fog_start = fog_s;
+      slot.camera.fog_end = fog_e;
+    }
+  }
+
+  // Consume any queued UE5 remaster command once per command sequence
+  u32 pending_cmd_type = 0;
+  char pending_cmd_arg[64] = {};
+  if (g_shm && g_shm->input.cmd_seq != g_last_cmd_seq) {
+    g_last_cmd_seq = g_shm->input.cmd_seq;
+    pending_cmd_type = g_shm->input.cmd_type;
+    memcpy(pending_cmd_arg, g_shm->input.cmd_arg, sizeof(pending_cmd_arg));
+    pending_cmd_arg[sizeof(pending_cmd_arg) - 1] = '\0';
+    if (pending_cmd_type == 5 && pending_cmd_arg[0] != '\0') {
+      g_deferred_tp_active = false;
+      std::lock_guard<std::mutex> lk(g_hint_mtx);
+      g_pending_continue_warp = pending_cmd_arg;
+    }
+  }
+
+  // *time-of-day-context* & *time-of-day-proc* / *time-of-day* persistence
+  if (pending_cmd_type == 2) {
+    if (strncmp(pending_cmd_arg, "auto", 4) == 0) {
+      apply_tod_state(0.0f, false, &slot.world, pending_cmd_arg);
+    } else {
+      const float new_hour = std::strtof(pending_cmd_arg, nullptr);
+      apply_tod_state(new_hour, true, &slot.world, pending_cmd_arg);
+    }
+  } else if (g_locked_tod_hour >= 0.0f) {
+    reassert_locked_tod(&slot.world);
+  }
+  const u32 tod_time_off = is_j1 ? 2076u : (is_j2 ? 2044u : 2636u);
+  if (const u32 sym_off = resolve_cached_sym(g_sym_cache.tod, "*time-of-day-context*");
+      sym_off != 0) {
+    u32 tod = 0;
+    if (ee_read_sym_val(sym_off, tod) && tod != s7.offset && ee_ptr_valid(tod, tod_time_off + 8u)) {
+      if (g_locked_tod_hour >= 0.0f) {
+        slot.world.time_of_day = g_locked_tod_hour;
+      } else {
+        ee_read(tod + tod_time_off, slot.world.time_of_day);
+      }
+    }
+  }
+
+  // *target* (basic: ptr points 4 bytes past type tag)
+  const u32 tgt_state_off = is_j1 ? 52u : 60u;
+  const u32 tgt_root_off = is_j1 ? 108u : 124u;
+  const u32 tgt_fact_off = is_j1 ? 140u : 156u;
+  const u32 fact_hp_off = is_j1 ? 60u : 76u;
+  bool did_teleport = false;
+  float tp_x = 0.0f, tp_y = 0.0f, tp_z = 0.0f;
+  bool boat_nearby_moving = false;
+  if (const u32 sym_off = resolve_cached_sym(g_sym_cache.target, "*target*");
+      sym_off != 0) {
+    u32 target = 0;
+    if (ee_read_sym_val(sym_off, target) && target != s7.offset && ee_ptr_valid(target, 0x244)) {
+      char target_state_name[48] = {};
+      u32 st_ptr = 0;
+      if (ee_read(target + tgt_state_off, st_ptr) && st_ptr != s7.offset && ee_ptr_valid(st_ptr, 8)) {
+        u32 st_sym = 0;
+        if (ee_read(st_ptr + 0, st_sym) && st_sym != s7.offset) {
+          ee_read_symbol_name(st_sym, target_state_name, sizeof(target_state_name));
+        }
+      }
+
+      u32 root = 0;
+      if (ee_read(target + tgt_root_off, root) && root != s7.offset && ee_ptr_valid(root, 0x50)) {
+        float cur_pos[3] = {};
+        ee_read(root + 12, cur_pos);
+
+        if (is_j1) {
+          // Check if player is riding/on fishermans-boat away from docked coords
+          for (u32 ai = 0; ai < slot.actor_count && ai < JAK_BRIDGE_MAX_ACTORS; ++ai) {
+            const auto& act = slot.actors[ai];
+            if (strstr(act.model_name, "fishermans-boat") != nullptr &&
+                (act.flags & JAK_ACTOR_WORLD_BONES) != 0 && act.bone_count > 3 &&
+                static_cast<u32>(act.bone_offset) + 3u < slot.bone_pool_used) {
+              const JakMat4f& bmat = slot.bone_pool[act.bone_offset + 3];
+              const float dx = (bmat.m[3][0] - cur_pos[0]) / 4096.0f;
+              const float dz = (bmat.m[3][2] - cur_pos[2]) / 4096.0f;
+              if ((dx * dx + dz * dz) < (16.0f * 16.0f)) {
+                const float bx_m = bmat.m[3][0] / 4096.0f;
+                const float bz_m = bmat.m[3][2] / 4096.0f;
+                const float dock_dx = bx_m - (-21.6f);
+                const float dock_dz = bz_m - 104.0f;
+                if ((dock_dx * dock_dx + dock_dz * dock_dz) > (12.0f * 12.0f) || g_hint_cutscene) {
+                  boat_nearby_moving = true;
+                }
+              }
+            }
+          }
+        }
+
+        const bool in_locked_state =
+            g_hint_cutscene || boat_nearby_moving ||
+            (strstr(target_state_name, "clone-anim") != nullptr) ||
+            (strstr(target_state_name, "grab") != nullptr) ||
+            (strstr(target_state_name, "racer") != nullptr) ||
+            (strstr(target_state_name, "flut") != nullptr);
+
+        if (pending_cmd_type == 3) {
+          float tx = 0.0f, ty = 0.0f, tz = 0.0f;
+          if (sscanf(pending_cmd_arg, "%f,%f,%f", &tx, &ty, &tz) == 3) {
+            if (in_locked_state && is_j1) {
+              // Exit cutscene / boat / grabbed state cleanly first, then teleport
+              g_deferred_tp_active = true;
+              g_deferred_tp_xyz[0] = tx;
+              g_deferred_tp_xyz[1] = ty;
+              g_deferred_tp_xyz[2] = tz;
+              g_deferred_tp_frames = 18;
+              std::lock_guard<std::mutex> lk(g_hint_mtx);
+              g_pending_continue_warp = "village1-hut";
+              lg::info("[UEBridge] Teleport requested during locked state ('{}', cutscene={}, boat={}); resetting to village1-hut first.",
+                       target_state_name, g_hint_cutscene ? 1 : 0, boat_nearby_moving ? 1 : 0);
+            } else {
+              float pos_goal[3] = {tx * 4096.0f, ty * 4096.0f, tz * 4096.0f};
+              float vel_zero[3] = {0.0f, 0.0f, 0.0f};
+              memcpy(g_ee_main_mem + root + 12, pos_goal, sizeof(pos_goal));
+              memcpy(g_ee_main_mem + root + 60, vel_zero, sizeof(vel_zero));  // trsqv::transv
+              did_teleport = true;
+              tp_x = tx;
+              tp_y = ty;
+              tp_z = tz;
+            }
+          }
+        } else if (g_deferred_tp_active) {
+          if (g_deferred_tp_frames > 0) {
+            g_deferred_tp_frames--;
+          } else if (!in_locked_state) {
+            tp_x = g_deferred_tp_xyz[0];
+            tp_y = g_deferred_tp_xyz[1];
+            tp_z = g_deferred_tp_xyz[2];
+            float pos_goal[3] = {tp_x * 4096.0f, tp_y * 4096.0f, tp_z * 4096.0f};
+            float vel_zero[3] = {0.0f, 0.0f, 0.0f};
+            memcpy(g_ee_main_mem + root + 12, pos_goal, sizeof(pos_goal));
+            memcpy(g_ee_main_mem + root + 60, vel_zero, sizeof(vel_zero));
+            did_teleport = true;
+            g_deferred_tp_active = false;
+          }
+        }
+        ee_read(root + 12, slot.world.jak_pos);
+      }
+      u32 fact = 0;
+      if (ee_read(target + tgt_fact_off, fact) && fact != s7.offset && ee_ptr_valid(fact, 0x8c)) {
+        if (pending_cmd_type == 4) {
+          float full_hp = is_j1 ? 3.0f : 8.0f;
+          memcpy(g_ee_main_mem + fact + fact_hp_off, &full_hp, sizeof(float));
+        }
+        s32 eco_type = 0;
+        float eco_level = 0.f;
+        float health = 0.f;
+        ee_read(fact + 36, eco_type);
+        ee_read(fact + 40, eco_level);
+        ee_read(fact + fact_hp_off, health);
+        if (!is_j1) {
+          float fmax = 8.0f;
+          if (ee_read(fact + 80u, fmax) && std::isfinite(fmax) && fmax >= 1.0f && fmax <= 32.0f) {
+            slot.world.health_max = fmax;
+          }
+        }
+        slot.world.eco_type = (eco_type >= 0 && eco_type <= 5) ? static_cast<uint8_t>(eco_type) : 0;
+        slot.world.eco_level = eco_level;
+        slot.world.health = health;
+      }
+    }
+  }
+
+  // Snap OpenGOAL *camera* & *camera-combiner* on Dev Teleport so camera immediately follows Jak
+  if (did_teleport) {
+    const float tgt_goal[4] = {tp_x * 4096.0f, (tp_y + 1.5f) * 4096.0f, tp_z * 4096.0f, 1.0f};
+    const float cam_goal[4] = {tp_x * 4096.0f, (tp_y + 3.2f) * 4096.0f, (tp_z + 7.5f) * 4096.0f, 1.0f};
+    const float view_flat[4] = {0.0f, 0.0f, 7.5f * 4096.0f, 1.0f};
+    const float vel_zero[3] = {0.0f, 0.0f, 0.0f};
+    u32 dbg_cm = 0;
+    s32 dbg_slaves = 0;
+    u32 dbg_cc = 0;
+
+    if (const u32 cam_sym = resolve_cached_sym(g_sym_cache.camera, "*camera*");
+        cam_sym != 0) {
+      u32 cm = 0;
+      if (ee_read_sym_val(cam_sym, cm) && cm != s7.offset && ee_ptr_valid(cm, 0x900)) {
+        dbg_cm = cm;
+        if (is_j1) {
+          memcpy(g_ee_main_mem + cm + 508, tgt_goal, sizeof(tgt_goal));
+          memcpy(g_ee_main_mem + cm + 524, tgt_goal, sizeof(tgt_goal));
+          memcpy(g_ee_main_mem + cm + 556, tgt_goal, sizeof(tgt_goal));
+          memcpy(g_ee_main_mem + cm + 572, tgt_goal, sizeof(tgt_goal));
+          memcpy(g_ee_main_mem + cm + 588, tgt_goal, sizeof(tgt_goal));
+          ee_reset_tracking_spline(cm + 652, tgt_goal);
+
+          s32 num_slaves = 0;
+          ee_read(cm + 112, num_slaves);
+          num_slaves = std::clamp(num_slaves, 0, 2);
+          dbg_slaves = num_slaves;
+          for (s32 si = 0; si < num_slaves; ++si) {
+            u32 slave_pp = 0;
+            if (ee_read(cm + 116 + static_cast<u32>(si) * 4u, slave_pp) &&
+                slave_pp != s7.offset && ee_ptr_valid(slave_pp, 4)) {
+              u32 cs = 0;
+              if (ee_read(slave_pp, cs) && cs != s7.offset && ee_ptr_valid(cs, 0x900)) {
+                memcpy(g_ee_main_mem + cs + 108, cam_goal, sizeof(cam_goal));
+                memcpy(g_ee_main_mem + cs + 268, tgt_goal, sizeof(tgt_goal));
+                memcpy(g_ee_main_mem + cs + 444, view_flat, sizeof(view_flat));
+                memcpy(g_ee_main_mem + cs + 476, cam_goal, sizeof(cam_goal));
+                ee_reset_tracking_spline(cs + 492, cam_goal);
+                memcpy(g_ee_main_mem + cs + 2204, vel_zero, sizeof(vel_zero));
+                memcpy(g_ee_main_mem + cs + 2220, cam_goal, sizeof(cam_goal));
+                s32 los_none = 0;
+                memcpy(g_ee_main_mem + cs + 2240, &los_none, sizeof(los_none));
+                memcpy(g_ee_main_mem + cs + 2252, cam_goal, sizeof(cam_goal));
+                memcpy(g_ee_main_mem + cs + 2284, cam_goal, sizeof(cam_goal));
+              }
+            }
+          }
+        } else {
+          memcpy(g_ee_main_mem + cm + 476, tgt_goal, sizeof(tgt_goal));
+          memcpy(g_ee_main_mem + cm + 492, tgt_goal, sizeof(tgt_goal));
+          memcpy(g_ee_main_mem + cm + 508, tgt_goal, sizeof(tgt_goal));
+          memcpy(g_ee_main_mem + cm + 524, tgt_goal, sizeof(tgt_goal));
+          memcpy(g_ee_main_mem + cm + 540, tgt_goal, sizeof(tgt_goal));
+          ee_reset_tracking_spline(cm + 588, tgt_goal);
+
+          u32 slave_pp = 0;
+          if (ee_read(cm + 132, slave_pp) && slave_pp != s7.offset && ee_ptr_valid(slave_pp, 4)) {
+            u32 cs = 0;
+            if (ee_read(slave_pp, cs) && cs != s7.offset && ee_ptr_valid(cs, 0x980)) {
+              dbg_slaves = 1;
+              memcpy(g_ee_main_mem + cs + 124, cam_goal, sizeof(cam_goal));
+              memcpy(g_ee_main_mem + cs + 204 + 80, tgt_goal, sizeof(tgt_goal));
+              memcpy(g_ee_main_mem + cs + 524, view_flat, sizeof(view_flat));
+              memcpy(g_ee_main_mem + cs + 556, cam_goal, sizeof(cam_goal));
+              ee_reset_tracking_spline(cs + 572, cam_goal);
+              memcpy(g_ee_main_mem + cs + 2316, vel_zero, sizeof(vel_zero));
+            }
+          }
+        }
+      }
+    }
+
+    if (const u32 comb_sym = resolve_cached_sym(g_sym_cache.camera_combiner, "*camera-combiner*");
+        comb_sym != 0) {
+      u32 cc = 0;
+      if (ee_read_sym_val(comb_sym, cc) && cc != s7.offset && ee_ptr_valid(cc, 0x1e0)) {
+        dbg_cc = cc;
+        memcpy(g_ee_main_mem + cc + (is_j1 ? 108u : 124u), cam_goal, sizeof(cam_goal));
+        if (is_j1) {
+          float zero_f = 0.0f;
+          memcpy(g_ee_main_mem + cc + 192, &zero_f, sizeof(zero_f));
+          memcpy(g_ee_main_mem + cc + 348, tgt_goal, sizeof(tgt_goal));
+        }
+      }
+    }
+    lg::info("[UEBridge] Teleport ({:.2f},{:.2f},{:.2f}) cm=0x{:x} slaves={} cc=0x{:x}",
+             tp_x, tp_y, tp_z, dbg_cm, dbg_slaves, dbg_cc);
+  }
+
+  // *level* (level-group is basic: ptr points 4 bytes past type tag)
+  const s32 max_lvl_slots = is_j1 ? 3 : (is_j2 ? 7 : 11);
+  const u32 lvl_base_off = is_j1 ? 92u : (is_j2 ? 252u : 316u);
+  const u32 lvl_stride = is_j1 ? 0xa30u : (is_j2 ? 0x1470u : 0x1530u);
+  u8 active_cnt = 0;
+  if (const u32 sym_off = resolve_cached_sym(g_sym_cache.level, "*level*");
+      sym_off != 0) {
+    u32 lvl_grp = 0;
+    if (ee_read_sym_val(sym_off, lvl_grp) && lvl_grp != s7.offset && ee_ptr_valid(lvl_grp, lvl_base_off + 32u)) {
+      s32 len = 0;
+      ee_read(lvl_grp + 0, len);
+      if (len <= 0 || len > max_lvl_slots) {
+        len = max_lvl_slots;
+      }
+      for (s32 i = 0; i < len && active_cnt < JAK_BRIDGE_MAX_LEVELS; i++) {
+        u32 lvl_base = lvl_grp + lvl_base_off + static_cast<u32>(i) * lvl_stride;
+        if (!ee_ptr_valid(lvl_base, 24)) {
+          break;
+        }
+        u32 name_sym = 0;
+        u32 status_sym = 0;
+        ee_read(lvl_base + 0, name_sym);
+        ee_read(lvl_base + 16, status_sym);
+        char status_str[32] = {};
+        if (ee_read_symbol_name(status_sym, status_str, sizeof(status_str)) &&
+            strcmp(status_str, "active") == 0) {
+          char lvl_name[32] = {};
+          if (ee_read_symbol_name(name_sym, lvl_name, sizeof(lvl_name)) && lvl_name[0]) {
+            strncpy(slot.world.active_levels[active_cnt], lvl_name, 15);
+            slot.world.active_levels[active_cnt][15] = '\0';
+            active_cnt++;
+          }
+        }
+      }
+    }
+  }
+  if (active_cnt == 0) {
+    std::lock_guard<std::mutex> lk(g_hint_mtx);
+    for (int i = 0; i < 2 && active_cnt < JAK_BRIDGE_MAX_LEVELS; i++) {
+      if (!g_hint_levels[i].empty()) {
+        strncpy(slot.world.active_levels[active_cnt], g_hint_levels[i].c_str(), 15);
+        slot.world.active_levels[active_cnt][15] = '\0';
+        active_cnt++;
+      }
+    }
+  }
+  slot.world.active_level_count = active_cnt;
+
+  // Ensure index 0 is always Jak's actual current level (*target* -> current-level -> name)
+  const u32 tgt_curlvl_off = is_j1 ? 472u : (is_j2 ? 1948u : 2108u);
+  if (const u32 tgt_sym = resolve_cached_sym(g_sym_cache.target, "*target*");
+      tgt_sym != 0) {
+    u32 tgt = 0;
+    if (ee_read_sym_val(tgt_sym, tgt) && tgt != s7.offset && ee_ptr_valid(tgt, tgt_curlvl_off + 8u)) {
+      u32 cur_lvl = 0;
+      if (ee_read(tgt + tgt_curlvl_off, cur_lvl) && cur_lvl != 0 && cur_lvl != s7.offset &&
+          ee_ptr_valid(cur_lvl, 24)) {
+        u32 cur_name_sym = 0;
+        char cur_lvl_name[32] = {};
+        if (ee_read(cur_lvl + 0, cur_name_sym) &&
+            ee_read_symbol_name(cur_name_sym, cur_lvl_name, sizeof(cur_lvl_name)) &&
+            cur_lvl_name[0] && strcmp(cur_lvl_name, "none") != 0 && strcmp(cur_lvl_name, "#f") != 0) {
+          auto strip_vis = [](const char* s, char* out, size_t cap) {
+            strncpy(out, s, cap - 1);
+            out[cap - 1] = '\0';
+            if (char* v = strstr(out, "-vis")) {
+              *v = '\0';
+            }
+          };
+          char cur_base[32] = {};
+          strip_vis(cur_lvl_name, cur_base, sizeof(cur_base));
+          int match_idx = -1;
+          for (u8 i = 0; i < active_cnt; ++i) {
+            char act_base[32] = {};
+            strip_vis(slot.world.active_levels[i], act_base, sizeof(act_base));
+            if (strcmp(slot.world.active_levels[i], cur_lvl_name) == 0 ||
+                strcmp(act_base, cur_base) == 0) {
+              match_idx = static_cast<int>(i);
+              break;
+            }
+          }
+          if (match_idx > 0) {
+            char tmp[16] = {};
+            memcpy(tmp, slot.world.active_levels[0], 16);
+            memcpy(slot.world.active_levels[0], slot.world.active_levels[match_idx], 16);
+            memcpy(slot.world.active_levels[match_idx], tmp, 16);
+          } else if (match_idx < 0) {
+            if (active_cnt < JAK_BRIDGE_MAX_LEVELS) {
+              if (active_cnt > 0) {
+                memcpy(slot.world.active_levels[active_cnt], slot.world.active_levels[0], 16);
+              }
+              active_cnt++;
+            }
+            strncpy(slot.world.active_levels[0], cur_lvl_name, 15);
+            slot.world.active_levels[0][15] = '\0';
+            slot.world.active_level_count = active_cnt;
+          }
+        }
+      }
+    }
+  }
+
+  // *game-info* (basic: ptr points 4 bytes past type tag)
+  if (const u32 sym_off = resolve_cached_sym(g_sym_cache.game_info, "*game-info*");
+      sym_off != 0) {
+    u32 gi = 0;
+    const u32 gi_req = is_j1 ? 0x80u : (is_j2 ? 0x100u : 0x340u);
+    if (ee_read_sym_val(sym_off, gi) && gi != s7.offset && ee_ptr_valid(gi, gi_req)) {
+      if (is_j1) {
+        float life = 3.0f, life_max = 3.0f, money = 0.0f, buzzer = 0.0f, fuel = 0.0f;
+        u32 cont_ptr = 0;
+        ee_read(gi + 8, life);
+        ee_read(gi + 12, life_max);
+        ee_read(gi + 16, money);
+        if (pending_cmd_type == 4) {
+          life = std::clamp(life_max, 3.0f, 10.0f);
+          money += 100.0f;
+          memcpy(g_ee_main_mem + gi + 8, &life, sizeof(float));
+          memcpy(g_ee_main_mem + gi + 16, &money, sizeof(float));
+
+          // Keep *hud-parts*->money value & target-value synced (Jak 1 only)
+          if (const u32 hp_sym = resolve_cached_sym(g_sym_cache.hud_parts, "*hud-parts*");
+              ee_ptr_valid(hp_sym, 4)) {
+            u32 hud_parts_ptr = 0;
+            if (ee_read(hp_sym, hud_parts_ptr) && hud_parts_ptr != s7.offset && ee_ptr_valid(hud_parts_ptr, 8)) {
+              u32 money_pp = 0;
+              if (ee_read(hud_parts_ptr + 4, money_pp) && money_pp != s7.offset && ee_ptr_valid(money_pp, 4)) {
+                u32 hud_money = 0;
+                if (ee_read(money_pp, hud_money) && hud_money != s7.offset && ee_ptr_valid(hud_money, 128)) {
+                  const s32 money_int = static_cast<s32>(std::lround(money));
+                  memcpy(g_ee_main_mem + hud_money + 108, &money_int, sizeof(s32));
+                  memcpy(g_ee_main_mem + hud_money + 116, &money_int, sizeof(s32));
+                }
+              }
+            }
+          }
+        }
+        ee_read(gi + 88, buzzer);
+        ee_read(gi + 92, fuel);
+        ee_read(gi + 104, cont_ptr);
+        if (life_max >= 1.0f && life_max <= 10.0f) {
+          slot.world.health_max = life_max;
+          if (slot.world.health <= 0.0f) {
+            slot.world.health = std::max(0.0f, life);
+          }
+        }
+        if (money >= 0.0f && money < 100000.0f) {
+          slot.world.precursor_orbs = static_cast<uint32_t>(std::lround(money));
+        }
+        if (buzzer >= 0.0f && buzzer < 1000.0f) {
+          slot.world.scout_flies = static_cast<uint32_t>(std::lround(buzzer));
+        }
+        if (fuel >= 0.0f && fuel < 1000.0f) {
+          slot.world.power_cells = static_cast<uint32_t>(std::lround(fuel));
+        }
+        if (cont_ptr != s7.offset && ee_ptr_valid(cont_ptr, 16)) {
+          u32 cont_name_ptr = 0;
+          ee_read(cont_ptr + 0, cont_name_ptr);
+          ee_read_goal_string(cont_name_ptr, slot.world.current_continue, sizeof(slot.world.current_continue));
+        }
+      } else {
+        float gem = 0.0f, skill = 0.0f, dark_eco = 0.0f, light_eco = 0.0f, shield = 0.0f;
+        s32 gun_type = 0;
+        float ammo[4] = {};
+        u32 cont_ptr = 0;
+        const u32 dark_off = is_j2 ? 116u : 128u;
+        const u32 gun_off = is_j2 ? 156u : 212u;
+        const u32 ammo_off = is_j2 ? 160u : 216u;
+        const u32 shield_off = is_j2 ? 176u : 232u;
+        const u32 cont_off = is_j2 ? 236u : 392u;
+        ee_read(gi + 96u, gem);
+        ee_read(gi + 104u, skill);
+        ee_read(gi + dark_off, dark_eco);
+        if (is_j3) {
+          ee_read(gi + 136u, light_eco);
+          float pct = 0.0f;
+          if (ee_read(gi + 800u, pct) && std::isfinite(pct) && pct >= 0.0f && pct <= 200.0f) {
+            slot.world.completion_pct = pct;
+          }
+        }
+        ee_read(gi + gun_off, gun_type);
+        ee_read(gi + ammo_off, ammo);
+        ee_read(gi + shield_off, shield);
+        ee_read(gi + cont_off, cont_ptr);
+        if (pending_cmd_type == 4) {
+          skill += 100.0f;
+          dark_eco = 100.0f;
+          memcpy(g_ee_main_mem + gi + 104u, &skill, sizeof(float));
+          memcpy(g_ee_main_mem + gi + dark_off, &dark_eco, sizeof(float));
+          if (is_j3) {
+            light_eco = 100.0f;
+            memcpy(g_ee_main_mem + gi + 136u, &light_eco, sizeof(float));
+          }
+        }
+        if (std::isfinite(gem) && gem >= 0.0f && gem < 100000.0f) {
+          slot.world.skull_gems = static_cast<uint32_t>(std::lround(gem));
+        }
+        if (std::isfinite(skill) && skill >= 0.0f && skill < 100000.0f) {
+          slot.world.precursor_orbs = static_cast<uint32_t>(std::lround(skill));
+        }
+        slot.world.dark_eco = std::isfinite(dark_eco) ? std::max(0.0f, dark_eco) : 0.0f;
+        slot.world.light_eco = std::isfinite(light_eco) ? std::max(0.0f, light_eco) : 0.0f;
+        slot.world.gun_type = static_cast<uint8_t>(std::clamp(gun_type, 0, 255));
+        for (int k = 0; k < 4; ++k) {
+          slot.world.gun_ammo[k] = (std::isfinite(ammo[k]) && ammo[k] >= 0.0f) ? ammo[k] : 0.0f;
+        }
+        slot.world.shield = std::isfinite(shield) ? std::max(0.0f, shield) : 0.0f;
+        if (cont_ptr != s7.offset && ee_ptr_valid(cont_ptr, 16)) {
+          u32 cont_name_ptr = 0;
+          ee_read(cont_ptr + 0, cont_name_ptr);
+          ee_read_goal_string(cont_name_ptr, slot.world.current_continue, sizeof(slot.world.current_continue));
+        }
+      }
+    }
+  }
+
+  // *master-mode* symbol ('game, 'pause, 'progress, 'menu, 'freeze)
+  if (const u32 sym_off = resolve_cached_sym(g_sym_cache.master_mode, "*master-mode*");
+      sym_off != 0) {
+    u32 mode_sym = 0;
+    if (ee_read_sym_val(sym_off, mode_sym) && mode_sym != s7.offset) {
+      char mode_str[32] = {};
+      if (ee_read_symbol_name(mode_sym, mode_str, sizeof(mode_str))) {
+        if (strcmp(mode_str, "pause") == 0)         slot.world.master_mode = JAK_MODE_PAUSE;
+        else if (strcmp(mode_str, "progress") == 0) slot.world.master_mode = JAK_MODE_PROGRESS;
+        else if (strcmp(mode_str, "menu") == 0)     slot.world.master_mode = JAK_MODE_MENU;
+        else if (strcmp(mode_str, "freeze") == 0)   slot.world.master_mode = JAK_MODE_FREEZE;
+        else                                        slot.world.master_mode = JAK_MODE_GAME;
+      }
+    }
+  }
+  if (!is_j1) {
+    slot.world.progress_active = (slot.world.master_mode == JAK_MODE_PROGRESS) ? 1u : 0u;
+    return;
+  }
+
+  // *progress-process* is a (pointer progress) -> double dereference to get the `progress` basic
+  if (const u32 sym_off = resolve_cached_sym(g_sym_cache.progress_process, "*progress-process*");
+      ee_ptr_valid(sym_off, 4)) {
+    u32 ppointer = 0;
+    if (ee_read(sym_off, ppointer) && ppointer != s7.offset && ee_ptr_valid(ppointer, 4)) {
+      u32 prog = 0;
+      if (ee_read(ppointer, prog) && prog != s7.offset && ee_ptr_valid(prog, 0x100)) {
+        s32 in_out_pos = 4096;
+        s64 display_state = -1;
+        s32 opt_idx = 0;
+        float comp_pct = 0.0f;
+        s32 lvl_idx = 0;
+        s32 task_idx = 0;
+        ee_read(prog + 120, in_out_pos);
+        ee_read(prog + 124, display_state);
+        ee_read(prog + 140, opt_idx);
+        ee_read(prog + 148, comp_pct);
+        ee_read(prog + 156, lvl_idx);
+        ee_read(prog + 164, task_idx);
+        slot.world.progress_screen = static_cast<int32_t>(display_state);
+        slot.world.progress_option_idx = opt_idx;
+        slot.world.progress_level_idx = lvl_idx;
+        slot.world.progress_task_idx = task_idx;
+        if (std::isfinite(comp_pct) && comp_pct >= 0.0f && comp_pct <= 200.0f) {
+          slot.world.completion_pct = comp_pct;
+        }
+        slot.world.progress_active = (display_state >= 0 && in_out_pos < 4096) ? 1u : 0u;
+      }
+    }
+  }
+
+  // *progress-save-info* (mc-slot-info: 28-byte header + 4 inline mc-file-info of 68 bytes)
+  if (const u32 sym_off = resolve_cached_sym(g_sym_cache.progress_save_info, "*progress-save-info*");
+      ee_ptr_valid(sym_off, 4)) {
+    u32 mc = 0;
+    if (ee_read(sym_off, mc) && mc != s7.offset && ee_ptr_valid(mc, 28 + 4 * 68)) {
+      for (int s = 0; s < 4; ++s) {
+        const u32 fbase = mc + 28u + static_cast<u32>(s) * 68u;
+        s32 present = 0, lvl_idx = 0;
+        float cells = 0.0f, orbs = 0.0f, flies = 0.0f, comp = 0.0f;
+        u8 minute = 0, hour = 0, day = 0, month = 0, year = 0;
+        ee_read(fbase + 0, present);
+        ee_read(fbase + 4, lvl_idx);
+        ee_read(fbase + 8, cells);
+        ee_read(fbase + 12, orbs);
+        ee_read(fbase + 16, flies);
+        ee_read(fbase + 20, comp);
+        ee_read(fbase + 24, minute);
+        ee_read(fbase + 25, hour);
+        ee_read(fbase + 27, day);
+        ee_read(fbase + 28, month);
+        ee_read(fbase + 29, year);
+        auto& dst = slot.world.save_slots[s];
+        dst.present = (present != 0) ? 1u : 0u;
+        dst.level_index = static_cast<uint16_t>(std::clamp(lvl_idx, 0, 255));
+        dst.cells = std::isfinite(cells) ? cells : 0.0f;
+        dst.orbs = std::isfinite(orbs) ? orbs : 0.0f;
+        dst.flies = std::isfinite(flies) ? flies : 0.0f;
+        dst.completion_pct = std::isfinite(comp) ? comp : 0.0f;
+        dst.minute = minute;
+        dst.hour = hour;
+        dst.day = day;
+        dst.month = month;
+        dst.year = year;
+      }
+    }
+  }
+}
+
+}  // namespace
+
+bool ue_bridge_init() {
+  if (g_shm) {
+    return true;
+  }
+
+  LARGE_INTEGER freq{};
+  QueryPerformanceFrequency(&freq);
+  g_qpc_inv_freq = (freq.QuadPart > 0) ? (1.0 / static_cast<double>(freq.QuadPart)) : 0.0;
+
+  g_shm_handle = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+                                    static_cast<DWORD>(sizeof(JakBridgeSharedMemory)),
+                                    JAK_BRIDGE_SHM_NAME);
+  if (!g_shm_handle) {
+    lg::error("[UEBridge] CreateFileMappingW failed: {}", GetLastError());
+    return false;
+  }
+  bool already_exists = (GetLastError() == ERROR_ALREADY_EXISTS);
+
+  g_shm = static_cast<JakBridgeSharedMemory*>(
+      MapViewOfFile(g_shm_handle, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(JakBridgeSharedMemory)));
+  if (!g_shm) {
+    lg::error("[UEBridge] MapViewOfFile failed: {}", GetLastError());
+    CloseHandle(g_shm_handle);
+    g_shm_handle = nullptr;
+    return false;
+  }
+
+  g_frame_event = CreateEventW(nullptr, 0, 0, JAK_BRIDGE_EVENT_FRAME_READY);
+  g_input_event = CreateEventW(nullptr, 0, 0, JAK_BRIDGE_EVENT_INPUT_UPD);
+
+  if (!already_exists || g_shm->magic != JAK_BRIDGE_MAGIC ||
+      g_shm->version != JAK_BRIDGE_VERSION) {
+    memset(g_shm, 0, sizeof(JakBridgeSharedMemory));
+    g_shm->magic = JAK_BRIDGE_MAGIC;
+    g_shm->version = JAK_BRIDGE_VERSION;
+    g_shm->published_slot.store(0, std::memory_order_relaxed);
+    g_shm->ue_reading_slot.store(0xFFFFFFFFu, std::memory_order_relaxed);
+    g_shm->input.left_x = 127;
+    g_shm->input.left_y = 127;
+    g_shm->input.right_x = 127;
+    g_shm->input.right_y = 127;
+  }
+
+  g_shm->gk_pid = GetCurrentProcessId();
+  g_shm->active_game_id = current_jak_game_id();
+  g_shm->gk_ready = 0;
+
+  lg::info("[UEBridge] Shared memory ready ({} KB, pid={})",
+           sizeof(JakBridgeSharedMemory) / 1024, g_shm->gk_pid);
+  return true;
+}
+
+void ue_bridge_shutdown() {
+  if (g_shm) {
+    g_shm->gk_ready = 0;
+    UnmapViewOfFile(g_shm);
+    g_shm = nullptr;
+  }
+  if (g_frame_event) {
+    CloseHandle(g_frame_event);
+    g_frame_event = nullptr;
+  }
+  if (g_input_event) {
+    CloseHandle(g_input_event);
+    g_input_event = nullptr;
+  }
+  if (g_shm_handle) {
+    CloseHandle(g_shm_handle);
+    g_shm_handle = nullptr;
+  }
+}
+
+void ue_bridge_begin_frame() {
+  if (!g_shm) {
+    return;
+  }
+  uint32_t pub = g_shm->published_slot.load(std::memory_order_acquire);
+  uint32_t read = g_shm->ue_reading_slot.load(std::memory_order_acquire);
+
+  uint32_t w = 0;
+  for (uint32_t i = 0; i < JAK_BRIDGE_RING_SLOTS; i++) {
+    if (i != pub && i != read) {
+      w = i;
+      break;
+    }
+  }
+  g_write_slot = w;
+  JakBridgeFrameSlot& slot = g_shm->slots[g_write_slot];
+  slot.actor_count = 0;
+  slot.bone_pool_used = 0;
+  slot.sprite_count = 0;
+  memset(&slot.camera, 0, sizeof(slot.camera));
+  memset(&slot.world, 0, sizeof(slot.world));
+  g_in_frame = true;
+}
+
+void ue_bridge_add_sprite(float x,
+                          float y,
+                          float z,
+                          float sx,
+                          float sy,
+                          u8 r,
+                          u8 g,
+                          u8 b,
+                          u8 a,
+                          float rot_rad,
+                          u16 tex_id,
+                          u8 blend_mode,
+                          bool is_3d) {
+  if (!g_shm || !g_in_frame) {
+    return;
+  }
+  JakBridgeFrameSlot& slot = g_shm->slots[g_write_slot];
+  if (slot.sprite_count >= JAK_BRIDGE_MAX_SPRITES) {
+    return;
+  }
+  JakBridgeSprite& sp = slot.sprites[slot.sprite_count++];
+  sp.pos[0] = x;
+  sp.pos[1] = y;
+  sp.pos[2] = z;
+  sp.pos[3] = sx;
+  sp.rgba[0] = r;
+  sp.rgba[1] = g;
+  sp.rgba[2] = b;
+  sp.rgba[3] = a;
+  sp.size_y = sy;
+  sp.rot_rad = rot_rad;
+  sp.tex_id = tex_id;
+  sp.blend_mode = blend_mode;
+  sp.is_3d = is_3d ? 1u : 0u;
+}
+
+bool ue_bridge_is_sim_paused() {
+  if (!g_shm) {
+    return false;
+  }
+  std::atomic_thread_fence(std::memory_order_acquire);
+  return (g_shm->input.flags & JAK_INPUT_PAUSE_SIM) != 0;
+}
+
+void ue_bridge_publish_paused_heartbeat() {
+  if (!g_shm || !g_shm->gk_ready) {
+    return;
+  }
+  const uint32_t pub = g_shm->published_slot.load(std::memory_order_acquire);
+  const uint32_t read = g_shm->ue_reading_slot.load(std::memory_order_acquire);
+  if (pub >= JAK_BRIDGE_RING_SLOTS) {
+    return;
+  }
+  uint32_t w = 0;
+  for (uint32_t i = 0; i < JAK_BRIDGE_RING_SLOTS; i++) {
+    if (i != pub && i != read) {
+      w = i;
+      break;
+    }
+  }
+  const JakBridgeFrameSlot& src = g_shm->slots[pub];
+  JakBridgeFrameSlot& dst = g_shm->slots[w];
+  dst.frame_seq = src.frame_seq;
+  LARGE_INTEGER now{};
+  QueryPerformanceCounter(&now);
+  dst.sim_time_sec = static_cast<double>(now.QuadPart) * g_qpc_inv_freq;
+  dst.camera = src.camera;
+  dst.world = src.world;
+  if (g_shm->input.cmd_seq != g_last_cmd_seq && g_shm->input.cmd_type == 2) {
+    g_last_cmd_seq = g_shm->input.cmd_seq;
+    char arg[64] = {};
+    memcpy(arg, g_shm->input.cmd_arg, sizeof(arg));
+    arg[sizeof(arg) - 1] = '\0';
+    if (strncmp(arg, "auto", 4) == 0) {
+      apply_tod_state(0.0f, false, &dst.world, arg);
+    } else {
+      const float new_hour = std::strtof(arg, nullptr);
+      apply_tod_state(new_hour, true, &dst.world, arg);
+    }
+  } else if (g_locked_tod_hour >= 0.0f) {
+    dst.world.time_of_day = g_locked_tod_hour;
+  }
+  dst.actor_count = src.actor_count;
+  dst.bone_pool_used = src.bone_pool_used;
+  dst.sprite_count = src.sprite_count;
+  if (src.actor_count > 0) {
+    const u32 n = std::min<u32>(src.actor_count, JAK_BRIDGE_MAX_ACTORS);
+    memcpy(dst.actors, src.actors, n * sizeof(JakBridgeActor));
+  }
+  if (src.sprite_count > 0) {
+    const u32 n = std::min<u32>(src.sprite_count, JAK_BRIDGE_MAX_SPRITES);
+    memcpy(dst.sprites, src.sprites, n * sizeof(JakBridgeSprite));
+  }
+  if (src.bone_pool_used > 0) {
+    const u32 n = std::min<u32>(src.bone_pool_used, JAK_BRIDGE_MAX_BONES);
+    memcpy(dst.bone_pool, src.bone_pool, n * sizeof(JakMat4f));
+    memcpy(dst.skin_pool, src.skin_pool, n * sizeof(JakMat4f));
+  }
+
+  populate_ee_state(dst, src.camera.pmode_alp, src.camera.fog_rgba);
+
+  std::atomic_thread_fence(std::memory_order_release);
+  g_shm->published_slot.store(w, std::memory_order_release);
+  if (g_frame_event) {
+    SetEvent(g_frame_event);
+  }
+}
+
+void ue_bridge_add_merc_actor(const DmaTransfer& setup, const char* level_name) {
+  if (!g_shm || !g_in_frame || !setup.data || setup.size_bytes < 128) {
+    return;
+  }
+  JakBridgeFrameSlot& slot = g_shm->slots[g_write_slot];
+  if (slot.actor_count >= JAK_BRIDGE_MAX_ACTORS) {
+    return;
+  }
+
+  const u8* p = setup.data;
+  const u8* p_end = setup.data + setup.size_bytes;
+
+  char model_name[128] = {};
+  memcpy(model_name, p, 127);
+  model_name[127] = '\0';
+  p += 128;
+  if (p + sizeof(MercVuLights) + 16 + 128 > p_end) {
+    return;
+  }
+
+  p += sizeof(MercVuLights);
+
+  u64 uses_water = 0;
+  if (g_game_version == GameVersion::Jak1) {
+    memcpy(&uses_water, p, 8);
+    p += 16;
+  }
+
+  const u8* matrix_slot_str = p;
+  const u32* matrix_array = reinterpret_cast<const u32*>(p + 128);
+  int num_slot_entries = 0;
+  bool have_first_slot = false;
+  u8 first_slot_idx = 0;
+  u32 first_matrix_addr = 0;
+  for (int i = 0; i < 128; i++) {
+    if (matrix_slot_str[i] == 0xff) {
+      break;
+    }
+    if (!have_first_slot && (p + 128 + i * 16 + 4 <= p_end)) {
+      first_slot_idx = matrix_slot_str[i];
+      memcpy(&first_matrix_addr, &matrix_array[i * 4], 4);
+      have_first_slot = true;
+    }
+    num_slot_entries++;
+  }
+  p += 128 + 16 * num_slot_entries;
+
+  u64 enable_mask = ~0ull;
+  u32 blerc_count = 0;
+  float blerc_weights[JAK_BRIDGE_MAX_BLERC] = {};
+  u8 fade[4] = {0, 0, 0, 0};
+  bool uses_blerc = false;
+  bool has_fade = false;
+
+  if (p + 32 <= p_end) {
+    PcMercFlags flags{};
+    memcpy(&flags, p, sizeof(PcMercFlags));
+    enable_mask = flags.enable_mask;
+    uses_blerc = (flags.bitflags & 4) != 0;
+    p += 32;
+
+    if (uses_blerc && p + JAK_BRIDGE_MAX_BLERC * sizeof(float) <= p_end) {
+      memcpy(blerc_weights, p, JAK_BRIDGE_MAX_BLERC * sizeof(float));
+      blerc_count = JAK_BRIDGE_MAX_BLERC;
+      p += JAK_BRIDGE_MAX_BLERC * sizeof(float);
+    }
+
+    if (flags.effect_count > 0 && p + 4 <= p_end) {
+      memcpy(fade, p, 4);
+      has_fade = (fade[0] | fade[1] | fade[2] | fade[3]) != 0;
+    }
+  }
+
+  JakBridgeActor& actor = slot.actors[slot.actor_count];
+  memset(&actor, 0, sizeof(actor));
+  strncpy(actor.model_name, model_name, sizeof(actor.model_name) - 1);
+  if (level_name && level_name[0]) {
+    strncpy(actor.level_name, level_name, sizeof(actor.level_name) - 1);
+  }
+  actor.model_hash = fnv1a_32(actor.model_name);
+  actor.effect_enable_mask = enable_mask;
+  memcpy(actor.fade, fade, 4);
+  if (uses_water) {
+    actor.flags |= JAK_ACTOR_USES_WATER;
+  }
+  if (has_fade) {
+    actor.flags |= JAK_ACTOR_ENVMAP;
+  }
+  if (uses_blerc) {
+    actor.flags |= JAK_ACTOR_HAS_BLERC;
+    actor.blerc_count = blerc_count;
+    memcpy(actor.blerc_weights, blerc_weights, sizeof(blerc_weights));
+  }
+
+  GoalBoneCalc bc{};
+  bool found_bc = false;
+  if (have_first_slot && first_matrix_addr >= 128u * first_slot_idx) {
+    u32 matrix_area_base = first_matrix_addr - 128u * first_slot_idx;
+    found_bc = find_bone_calc_for_matrix_area(matrix_area_base, bc);
+  }
+
+  if (found_bc) {
+    actor.actor_id = bc.bones;
+    if (bc.flags & 2) {
+      actor.flags |= JAK_ACTOR_HUD_SPACE;
+    }
+
+    u16 count = bc.num_bones;
+    const u32 bone_stride = goal_bone_stride();
+    if (slot.bone_pool_used + count <= JAK_BRIDGE_MAX_BONES) {
+      actor.bone_offset = static_cast<uint16_t>(slot.bone_pool_used);
+      actor.bone_count = count;
+      bool all_skin_valid = (count > 0);
+      for (u16 b = 0; b < count; b++) {
+        JakMat4f& dst_bone = slot.bone_pool[slot.bone_pool_used + b];
+        JakMat4f& dst_skin = slot.skin_pool[slot.bone_pool_used + b];
+        memcpy(&dst_bone, g_ee_main_mem + bc.bones + static_cast<u32>(b) * bone_stride, sizeof(JakMat4f));
+        if (b == 0) {
+          dst_skin = dst_bone;
+        } else {
+          const u32 bind_addr = bc.joints + static_cast<u32>(b - 1u) * 80u + 12u;
+          JakMat4f bind_pose{};
+          if (ee_read(bind_addr, bind_pose)) {
+            dst_skin = mul_mat4_row_major(bind_pose, dst_bone);
+          } else {
+            dst_skin = dst_bone;
+            all_skin_valid = false;
+          }
+        }
+      }
+      slot.bone_pool_used += count;
+      actor.flags |= JAK_ACTOR_WORLD_BONES;
+      if (all_skin_valid) {
+        actor.flags |= JAK_ACTOR_SKIN_MATS;
+      }
+    }
+
+    maybe_dump_joint_hierarchy(actor.model_name, bc.joints, bc.num_bones);
+  } else {
+    actor.actor_id = setup.data_offset;
+  }
+
+  slot.actor_count++;
+}
+
+void ue_bridge_publish_frame(u64 frame_seq, float pmode_alp, const u8 fog_rgba[4]) {
+  if (!g_shm || !g_in_frame) {
+    return;
+  }
+  JakBridgeFrameSlot& slot = g_shm->slots[g_write_slot];
+  slot.frame_seq = frame_seq;
+
+  LARGE_INTEGER now{};
+  QueryPerformanceCounter(&now);
+  slot.sim_time_sec = static_cast<double>(now.QuadPart) * g_qpc_inv_freq;
+
+  populate_ee_state(slot, pmode_alp, fog_rgba);
+
+  std::atomic_thread_fence(std::memory_order_release);
+  g_shm->published_slot.store(g_write_slot, std::memory_order_release);
+  g_shm->gk_ready = 1;
+  g_in_frame = false;
+
+  if (g_frame_event) {
+    SetEvent(g_frame_event);
+  }
+}
+
+void ue_bridge_set_discord_state(u32 cells, u32 orbs, u32 scout_flies, bool in_cutscene) {
+  std::lock_guard<std::mutex> lk(g_hint_mtx);
+  g_hint_cells = cells;
+  g_hint_orbs = orbs;
+  g_hint_flies = scout_flies;
+  g_hint_cutscene = in_cutscene;
+}
+
+void ue_bridge_set_active_levels_hint(const char* l0, const char* l1) {
+  std::lock_guard<std::mutex> lk(g_hint_mtx);
+  g_hint_levels[0] = (l0 && strcmp(l0, "none") != 0 && strcmp(l0, "#f") != 0) ? l0 : "";
+  g_hint_levels[1] = (l1 && strcmp(l1, "none") != 0 && strcmp(l1, "#f") != 0) ? l1 : "";
+}
+
+void ue_bridge_set_rumble(u8 low, u8 high) {
+  std::lock_guard<std::mutex> lk(g_hint_mtx);
+  g_rumble_low = low;
+  g_rumble_high = high;
+}
+
+void ue_bridge_get_rumble(u8& out_low, u8& out_high) {
+  std::lock_guard<std::mutex> lk(g_hint_mtx);
+  out_low = g_rumble_low;
+  out_high = g_rumble_high;
+}
+
+void ue_bridge_update_sdl_pad(bool connected,
+                              const char* name,
+                              u16 buttons,
+                              u8 lx,
+                              u8 ly,
+                              u8 rx,
+                              u8 ry) {
+  std::lock_guard<std::mutex> lk(g_hint_mtx);
+  g_sdl_connected = connected;
+  g_sdl_buttons = buttons;
+  g_sdl_lx = lx;
+  g_sdl_ly = ly;
+  g_sdl_rx = rx;
+  g_sdl_ry = ry;
+  g_sdl_name = (connected && name) ? name : "";
+}
+
+bool ue_bridge_read_pad(int port, CPadInfo* out_cpad) {
+  if (!g_shm || !out_cpad) {
+    return false;
+  }
+  out_cpad->valid = 0;
+  out_cpad->status = 0x70 | (20 / 2);
+  if (port != 0) {
+    out_cpad->button0 = 0;
+    out_cpad->leftx = 127;
+    out_cpad->lefty = 127;
+    out_cpad->rightx = 127;
+    out_cpad->righty = 127;
+    memset(out_cpad->abutton, 0, sizeof(out_cpad->abutton));
+    return true;
+  }
+
+  std::atomic_thread_fence(std::memory_order_acquire);
+  const u32 ue_flags = g_shm->input.flags;
+  if ((ue_flags & (JAK_INPUT_PAUSE_SIM | JAK_INPUT_NEUTRAL_PAD)) != 0) {
+    // Pause menu open or close cooldown in UE5: feed neutral pad to OpenGOAL
+    out_cpad->button0 = 0;
+    out_cpad->leftx = 127;
+    out_cpad->lefty = 127;
+    out_cpad->rightx = 127;
+    out_cpad->righty = 127;
+    memset(out_cpad->abutton, 0, sizeof(out_cpad->abutton));
+    return true;
+  }
+
+  bool sdl_conn = false;
+  bool in_cutscene = false;
+  u16 sdl_btns = 0;
+  u8 sdl_lx = 127, sdl_ly = 127, sdl_rx = 127, sdl_ry = 127;
+  {
+    std::lock_guard<std::mutex> lk(g_hint_mtx);
+    sdl_conn = g_sdl_connected;
+    in_cutscene = g_hint_cutscene;
+    sdl_btns = g_sdl_buttons;
+    sdl_lx = g_sdl_lx;
+    sdl_ly = g_sdl_ly;
+    sdl_rx = g_sdl_rx;
+    sdl_ry = g_sdl_ry;
+  }
+
+  const bool ue_conn = (ue_flags & JAK_INPUT_UE_CONNECTED) != 0;
+  (void)in_cutscene;
+  const u16 merged_btns = (ue_conn ? g_shm->input.buttons : 0) | (sdl_conn ? sdl_btns : 0);
+
+  auto pick_axis = [](u8 a, u8 b) -> u8 {
+    return (std::abs(static_cast<int>(a) - 127) >= std::abs(static_cast<int>(b) - 127)) ? a : b;
+  };
+
+  const u16 blocked_btns = (g_game_version == GameVersion::Jak1)
+      ? static_cast<u16>(JAK_BTN_SELECT | JAK_BTN_R3 | JAK_BTN_R2)
+      : static_cast<u16>(JAK_BTN_SELECT | JAK_BTN_R3);
+  u16 filtered_btns = merged_btns & static_cast<u16>(~blocked_btns);
+  if ((ue_flags & JAK_INPUT_ALLOW_START) == 0 && !in_cutscene) {
+    filtered_btns &= static_cast<u16>(~JAK_BTN_START);
+  }
+  out_cpad->button0 = filtered_btns;
+  out_cpad->leftx = pick_axis(ue_conn ? g_shm->input.left_x : 127, sdl_conn ? sdl_lx : 127);
+  out_cpad->lefty = pick_axis(ue_conn ? g_shm->input.left_y : 127, sdl_conn ? sdl_ly : 127);
+  out_cpad->rightx = pick_axis(ue_conn ? g_shm->input.right_x : 127, sdl_conn ? sdl_rx : 127);
+  out_cpad->righty = pick_axis(ue_conn ? g_shm->input.right_y : 127, sdl_conn ? sdl_ry : 127);
+  if (ue_conn) {
+    memcpy(out_cpad->abutton, g_shm->input.pressure, sizeof(out_cpad->abutton));
+  } else {
+    memset(out_cpad->abutton, 0, sizeof(out_cpad->abutton));
+  }
+  return true;
+}
+
+bool ue_bridge_check_shutdown_requested() {
+  if (!g_shm) {
+    return false;
+  }
+  return (g_shm->input.flags & JAK_INPUT_REQUEST_SHUTDOWN) != 0;
+}
+
+bool ue_bridge_consume_continue_warp(char* out_name, size_t cap) {
+  if (!out_name || cap == 0) {
+    return false;
+  }
+  std::lock_guard<std::mutex> lk(g_hint_mtx);
+  if (g_pending_continue_warp.empty()) {
+    return false;
+  }
+  strncpy(out_name, g_pending_continue_warp.c_str(), cap - 1);
+  out_name[cap - 1] = '\0';
+  g_pending_continue_warp.clear();
+  return true;
+}

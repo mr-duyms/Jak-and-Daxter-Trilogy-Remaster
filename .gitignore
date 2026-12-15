@@ -1,0 +1,151 @@
+# .gitignore — code-only, bring-your-own-ISO repo. See docs/GITHUB_RELEASE_BRIEF.md section 5.
+
+# ---------- Unreal build output ----------
+**/Binaries/
+**/Intermediate/
+**/Saved/
+**/DerivedDataCache/
+*.pdb
+*.sln
+.vs/
+*.VC.db
+*.VC.opendb
+
+# ---------- Game data (never commit Naughty Dog material) ----------
+*.iso
+*.ISO
+*.bin
+*.chd
+iso_data/
+**/iso_data/
+decompiler_out/
+**/decompiler_out/
+gamedata/
+**/out/build/
+/opengoal/
+JakHybridUE/Content/
+JakHybridUE/RawAssets/
+Textures_For_AI_Upscale/
+\[ANTIQUATED\] UserArtKit/
+tools/joint_dumps/
+**/joint_dumps/
+*.glb
+*.gltf
+*.blend
+*.blend1
+*.vag
+*.sbk
+*.mus
+*.str
+*.uasset
+*.umap
+
+# ---------- Third-party packs / plugins (not redistributable or unused) ----------
+JakHybridUE/Plugins/WaterPhysics/
+JakHybridUE/Plugins/CustomWater/
+JakHybridUE/Plugins/FluidForge/
+JakHybridUE/Content/AzielArts_Material/
+JakHybridUE/Content/MWLandscapeAutoMaterial/
+JakHybridUE/Content/StylizedWater/
+# Same plugins as they appeared at the repo root on 15 Dec 21:01 (moved by someone else, not this job)
+/CustomWater/
+/WaterPhysics/
+/FluidForge/
+# Marketing screenshots show game art
+/Marketing/
+
+# ---------- Images / video (gameplay screenshots show game art) ----------
+*.png
+*.PNG
+*.jpg
+*.jpeg
+*.tga
+*.dds
+*.psd
+*.exr
+*.hdr
+*.mp4
+*.mkv
+*.webm
+*.gif
+
+# ---------- Logs / temp / binaries ----------
+*.log
+logs/
+BugReports/
+**/log/
+__pycache__/
+*.pyc
+*.obj
+*.exe
+*.dll
+*.lib
+*.zip
+*.7z
+*.rar
+
+# ---------- Settings written by Setup ----------
+setup_settings.json
+*.local.json
+
+# ---------- TEMPORARY Stage 1 hold ----------
+# These existing files contain personal absolute paths (or a generated token)
+# and may not be edited in Stage 1 (HARD RULE). Remove each line in Stage 2
+# once the file is made path-portable. See docs/GITHUB_RELEASE_LOG.md.
+/JakHybridUE/Config/DefaultEngine.ini
+/JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeHUD.cpp
+/JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeSubsystem.cpp
+/JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeWorldManager.cpp
+/PROJECT_BIBLE.md
+/Play_Jak1_UE5.cmd
+/Play_Jak2_UE5.cmd
+/Play_Jak3_UE5.cmd
+/Play_JakTrilogy_DevMode.cmd
+/Play_JakTrilogy_UE5.cmd
+/Run_Sandover_Hybrid.cmd
+/docs/GAME_MANIFEST.json
+/docs/GITHUB_RELEASE_BRIEF.md
+/docs/HYBRID_POC_FINDINGS_AND_LEARNINGS.md
+/docs/KNOWN_FIXES_AND_INVARIANTS.md
+/docs/PARALLEL_RESEARCH_JAK23_AND_ASSETS.md
+/docs/POSTMORTEM_AND_INVARIANTS.md
+/docs/USER_TODO_AND_ASSET_WISHLIST.md
+/tools/apply_money_shot_pass.py
+/tools/apply_pass12_polish.py
+/tools/apply_pass14_polish.py
+/tools/apply_pass15_azielarts_and_lava.py
+/tools/apply_pass16_polish.py
+/tools/apply_trilogy_foliage_and_waterfalls.py
+/tools/bake_eikonal_ocean.py
+/tools/build_all_levels.py
+/tools/build_effects_atlas.py
+/tools/build_game_levels.py
+/tools/build_gk.cmd
+/tools/build_probe.cmd
+/tools/build_sandover_scene.py
+/tools/clean_jak_skin_rig.py
+/tools/compute_waterfall_placements.py
+/tools/export_textures_for_ai.py
+/tools/final_polish_assets.py
+/tools/fix_v3_character_glbs.py
+/tools/generate_all_grass_foliage.py
+/tools/generate_azielarts_rock_scatter.py
+/tools/generate_dirt_and_ocean_meshes.py
+/tools/generate_sandover_grass_foliage.py
+/tools/import_all_merc_actors.py
+/tools/install_azielarts_assets.py
+/tools/prep_pass12_assets.py
+/tools/prep_remaster_collectables.py
+/tools/rebuild_all_og.cmd
+/tools/refresh_remaster_assets_and_foliage.py
+/tools/reimport_chars_and_ocean.py
+/tools/reimport_jak_and_furry_daxter.py
+/tools/reimport_jak_v3_only.py
+/tools/sanitize_staged_glbs.py
+/tools/shm_probe.cpp
+/tools/stage_user_upscaled_batch.py
+/tools/stage_v2_hero_textures.py
+/tools/tone_match_and_bake_pbr.py
+/tools/wire_upscaled_hero_textures.py
+/tools/wire_user_upscaled_batch.py
+/tools/generate_trilogy_joint_dumps.py

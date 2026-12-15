@@ -1,0 +1,721 @@
+diff --git a/game/CMakeLists.txt b/game/CMakeLists.txt
+index 09e1921d..d7677850 100644
+--- a/game/CMakeLists.txt
++++ b/game/CMakeLists.txt
+@@ -29,6 +29,7 @@ else()
+ endif()
+ 
+ set(RUNTIME_SOURCE
++        bridge/ue_bridge_shm.cpp
+         external/discord_jak1.cpp
+         external/discord_jak2.cpp
+         external/discord_jak3.cpp
+@@ -95,6 +96,7 @@ set(RUNTIME_SOURCE
+         graphics/opengl_renderer/VisDataHandler.cpp
+         graphics/opengl_renderer/Warp.cpp
+         graphics/pipelines/opengl.cpp
++        graphics/pipelines/ue_bridge.cpp
+         graphics/sceGraphicsInterface.cpp
+         graphics/texture/jak1_tpage_dir.cpp
+         graphics/texture/jak2_tpage_dir.cpp
+@@ -387,6 +389,7 @@ add_subdirectory(sound)
+ 
+ # we build the runtime as a static library.
+ add_library(runtime STATIC ${RUNTIME_SOURCE} "../third-party/glad/src/glad.c")
++target_include_directories(runtime PRIVATE "${CMAKE_SOURCE_DIR}/../../Shared")
+ 
+ target_link_libraries(runtime common fmt SDL3::SDL3 imgui discord-rpc sound stb_image libco libcurl)
+ if(WIN32)
+diff --git a/game/common/game_common_types.h b/game/common/game_common_types.h
+index d21c14c4..1a6baa60 100644
+--- a/game/common/game_common_types.h
++++ b/game/common/game_common_types.h
+@@ -18,5 +18,7 @@ enum class Language {
+ struct GameLaunchOptions {
+   GameVersion game_version = GameVersion::Jak1;
+   bool disable_display = false;
++  bool ue_bridge = false;
++  bool ue_bridge_preview = false;
+   int server_port = DECI2_PORT;
+ };
+diff --git a/game/graphics/display.cpp b/game/graphics/display.cpp
+index 1618f1e0..a62e814c 100644
+--- a/game/graphics/display.cpp
++++ b/game/graphics/display.cpp
+@@ -45,7 +45,7 @@ namespace Display {
+ 
+ std::vector<std::shared_ptr<GfxDisplay>> g_displays;
+ std::shared_ptr<GfxDisplay> GetMainDisplay() {
+-  if (g_displays.size() == 0)
++  if (g_displays.size() == 0 || !g_displays.front()->get_display_manager())
+     return NULL;
+   return g_displays.front()->get_display_manager()->is_window_active() ? g_displays.front() : NULL;
+ }
+@@ -55,7 +55,7 @@ int InitMainDisplay(int width,
+                     const char* title,
+                     GfxGlobalSettings& settings,
+                     GameVersion version) {
+-  if (GetMainDisplay() != NULL) {
++  if (GetMainDisplay() != NULL || (!g_displays.empty() && g_displays.front()->is_headless())) {
+     lg::warn("InitMainDisplay called when main display already exists.");
+     return 1;
+   }
+@@ -71,12 +71,26 @@ int InitMainDisplay(int width,
+ }
+ 
+ void KillMainDisplay() {
+-  KillDisplay(GetMainDisplay());
++  if (auto disp = GetMainDisplay()) {
++    KillDisplay(disp);
++  } else if (!g_displays.empty() && g_displays.front()->is_headless()) {
++    KillDisplay(g_displays.front());
++  }
+ }
+ 
+ void KillDisplay(std::shared_ptr<GfxDisplay> display) {
++  if (!display) {
++    return;
++  }
++  if (display->is_headless()) {
++    auto this_disp = std::find(g_displays.begin(), g_displays.end(), display);
++    if (this_disp != g_displays.end()) {
++      g_displays.erase(this_disp);
++    }
++    return;
++  }
+   // lg::debug("kill display #x{:x}", (uintptr_t)display);
+-  if (!display->get_display_manager()->is_window_active()) {
++  if (!display->get_display_manager() || !display->get_display_manager()->is_window_active()) {
+     lg::warn("display #x{:x} cant be killed because it is not active");
+     return;
+   }
+diff --git a/game/graphics/display.h b/game/graphics/display.h
+index ff989360..753f7797 100644
+--- a/game/graphics/display.h
++++ b/game/graphics/display.h
+@@ -33,6 +33,7 @@ class GfxDisplay {
+   virtual void render() = 0;
+   virtual void init_splash() = 0;
+   virtual void draw_splash(int fb_w, int fb_h) = 0;
++  virtual bool is_headless() const { return false; }
+ 
+   void set_imgui_visible(bool visible) {
+     m_imgui_visible = visible;
+diff --git a/game/graphics/gfx.cpp b/game/graphics/gfx.cpp
+index 8f2e82ec..1c8e7045 100644
+--- a/game/graphics/gfx.cpp
++++ b/game/graphics/gfx.cpp
+@@ -22,6 +22,7 @@
+ #include "game/kernel/common/kscheme.h"
+ #include "game/runtime.h"
+ #include "pipelines/opengl.h"
++#include "pipelines/ue_bridge.h"
+ 
+ namespace Gfx {
+ 
+@@ -37,6 +38,8 @@ const GfxRendererModule* GetRenderer(GfxPipeline pipeline) {
+       return NULL;
+     case GfxPipeline::OpenGL:
+       return &gRendererOpenGL;
++    case GfxPipeline::UEBridge:
++      return &gRendererUEBridge;
+     default:
+       lg::error("Requested unknown renderer {}", fmt::underlying(pipeline));
+       return NULL;
+@@ -59,7 +62,11 @@ u32 Init(GameVersion version) {
+   g_debug_settings.load_settings();
+   {
+     auto p = scoped_prof("startup::gfx::get_renderer");
+-    g_global_settings.renderer = GetRenderer(GfxPipeline::OpenGL);
++    if (g_ue_bridge_enabled && !g_ue_bridge_preview) {
++      g_global_settings.renderer = GetRenderer(GfxPipeline::UEBridge);
++    } else {
++      g_global_settings.renderer = GetRenderer(GfxPipeline::OpenGL);
++    }
+   }
+ 
+   {
+@@ -96,6 +103,8 @@ void Loop(std::function<bool()> f) {
+     // check if we have a display
+     if (Display::GetMainDisplay()) {
+       Display::GetMainDisplay()->render();
++    } else if (!Display::g_displays.empty() && Display::g_displays.front()->is_headless()) {
++      Display::g_displays.front()->render();
+     }
+   }
+ }
+diff --git a/game/graphics/gfx.h b/game/graphics/gfx.h
+index 6cf10f72..a4598d85 100644
+--- a/game/graphics/gfx.h
++++ b/game/graphics/gfx.h
+@@ -25,7 +25,7 @@ struct GfxGlobalSettings;
+ class GfxDisplay;
+ 
+ // enum for rendering pipeline
+-enum class GfxPipeline { Invalid = 0, OpenGL };
++enum class GfxPipeline { Invalid = 0, OpenGL, UEBridge };
+ 
+ // module for the different rendering pipelines
+ struct GfxRendererModule {
+diff --git a/game/graphics/opengl_renderer/foreground/Merc2.cpp b/game/graphics/opengl_renderer/foreground/Merc2.cpp
+index 68bebd86..beb3608e 100644
+--- a/game/graphics/opengl_renderer/foreground/Merc2.cpp
++++ b/game/graphics/opengl_renderer/foreground/Merc2.cpp
+@@ -4,7 +4,9 @@
+ #include "common/util/fnv.h"
+ #include "common/util/simd_util.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/graphics/opengl_renderer/EyeRenderer.h"
++#include "game/runtime.h"
+ #include "game/graphics/opengl_renderer/background/background_common.h"
+ 
+ #include "third-party/imgui/imgui.h"
+@@ -417,6 +419,13 @@ void Merc2::handle_pc_model(const DmaTransfer& setup,
+   // This will return a reference to this model's data, plus a reference to the level's data
+   // for stuff shared between models of the same level
+   auto model_ref = render_state->loader->get_merc_model(name);
++  if (g_ue_bridge_enabled && g_ue_bridge_preview) {
++    const char* lev_name =
++        (model_ref && model_ref->level && model_ref->level->level)
++            ? model_ref->level->level->level_name.c_str()
++            : "common";
++    ue_bridge_add_merc_actor(setup, lev_name);
++  }
+   if (!model_ref) {
+     // it can fail, if the game is faster than the loader. In this case, we just don't draw.
+     stats->num_missing_models++;
+diff --git a/game/graphics/pipelines/opengl.cpp b/game/graphics/pipelines/opengl.cpp
+index 166b2e13..3bcc74a4 100644
+--- a/game/graphics/pipelines/opengl.cpp
++++ b/game/graphics/pipelines/opengl.cpp
+@@ -19,6 +19,7 @@
+ #include "common/util/Timer.h"
+ #include "common/util/compress.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/graphics/display.h"
+ #include "game/graphics/gfx.h"
+ #include "game/graphics/opengl_renderer/OpenGLRenderer.h"
+@@ -143,10 +144,16 @@ static int gl_init(GfxGlobalSettings& settings) {
+     SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+   }
+   lg::info("gl init took {:.3f}s\n", gl_init_timer.getSeconds());
++  if (g_ue_bridge_enabled && g_ue_bridge_preview) {
++    ue_bridge_init();
++  }
+   return 0;
+ }
+ 
+ static void gl_exit() {
++  if (g_ue_bridge_enabled && g_ue_bridge_preview) {
++    ue_bridge_shutdown();
++  }
+   g_gfx_data.reset();
+   gl_inited = false;
+ }
+@@ -538,6 +545,9 @@ void render_game_frame(int game_width,
+       options.msaa_samples = msaa_max;
+     }
+ 
++    if (g_ue_bridge_enabled && g_ue_bridge_preview) {
++      ue_bridge_begin_frame();
++    }
+     if constexpr (run_dma_copy) {
+       auto& chain = g_gfx_data->dma_copier.get_last_result();
+       g_gfx_data->ogl_renderer.render(DmaFollower(chain.data.data(), chain.start_offset), options);
+@@ -547,6 +557,10 @@ void render_game_frame(int game_width,
+                                                   g_gfx_data->dma_copier.get_last_input_offset()),
+                                       options);
+     }
++    if (g_ue_bridge_enabled && g_ue_bridge_preview) {
++      const u8 zero_fog[4] = {0, 0, 0, 0};
++      ue_bridge_publish_frame(g_gfx_data->frame_idx + 1, g_gfx_data->pmode_alp, zero_fog);
++    }
+   }
+ 
+   // before vsync, mark the chain as rendered.
+diff --git a/game/kernel/jak1/kmachine.cpp b/game/kernel/jak1/kmachine.cpp
+index a258c8ba..494c52a7 100644
+--- a/game/kernel/jak1/kmachine.cpp
++++ b/game/kernel/jak1/kmachine.cpp
+@@ -15,6 +15,7 @@
+ #include "common/util/FileUtil.h"
+ #include "common/util/string_util.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/external/discord_jak1.h"
+ #include "game/graphics/display.h"
+ #include "game/graphics/gfx.h"
+@@ -410,6 +411,17 @@ void PutDisplayEnv(u32 ptr) {
+ }
+ 
+ void update_discord_rpc(u32 discord_info) {
++  if (g_ue_bridge_enabled && discord_info >= 0x80000u) {
++    auto info = Ptr<DiscordInfo>(discord_info).c();
++    if (info) {
++      u32 cells = (info->fuel >= 0x80000u) ? (u32)*Ptr<float>(info->fuel).c() : 0u;
++      u32 orbs = (info->money_total >= 0x80000u) ? (u32)*Ptr<float>(info->money_total).c() : 0u;
++      u32 scout_flies =
++          (info->buzzer_total >= 0x80000u) ? (u32)*Ptr<float>(info->buzzer_total).c() : 0u;
++      bool in_cutscene = (info->cutscene >= 0x80000u) && (Ptr<Symbol>(info->cutscene)->value != offset_of_s7());
++      ue_bridge_set_discord_state(cells, orbs, scout_flies, in_cutscene);
++    }
++  }
+   if (gDiscordRpcEnabled) {
+     DiscordRichPresence rpc;
+     char state[128];
+@@ -525,6 +537,31 @@ void pc_set_levels(u32 l0, u32 l1) {
+     levels.push_back(l1s);
+   }
+ 
++  if (g_ue_bridge_enabled) {
++    ue_bridge_set_active_levels_hint(l0s.c_str(), l1s.c_str());
++
++    char warp_name[64] = {};
++    if (ue_bridge_consume_continue_warp(warp_name, sizeof(warp_name))) {
++      u32 gi_sym = intern_from_c("*game-info*").offset;
++      u32 start_sym = intern_from_c("start").offset;
++      u32 play_sym = intern_from_c("play").offset;
++      u32 gi = (gi_sym >= 0x80000u) ? Ptr<Symbol>(gi_sym)->value : 0u;
++      u32 start_fn = (start_sym >= 0x80000u) ? Ptr<Symbol>(start_sym)->value : 0u;
++      if (gi >= 0x80000u && gi != s7.offset && start_fn >= 0x80000u && start_fn != s7.offset &&
++          play_sym >= 0x80000u && play_sym != s7.offset) {
++        u32 str_ptr = static_cast<u32>(make_string_from_c(warp_name));
++        u32 gi_type = *Ptr<u32>(gi - 4);
++        u32 cont_ptr = static_cast<u32>(
++            call_method_of_type_arg2(gi, Ptr<Type>(gi_type), 18, str_ptr, 0));
++        if (cont_ptr >= 0x80000u && cont_ptr != s7.offset) {
++          lg::info("[UEBridge] Warping OpenGOAL to continue point '{}'", warp_name);
++          call_goal(Ptr<Function>(start_fn), play_sym, cont_ptr, 0, s7.offset, g_ee_main_mem);
++        } else {
++          lg::warn("[UEBridge] Continue point '{}' not found by get-continue-by-name", warp_name);
++        }
++      }
++    }
++  }
+   Gfx::GetCurrentRenderer()->set_levels(levels);
+ }
+ 
+diff --git a/game/kernel/jak2/kboot.cpp b/game/kernel/jak2/kboot.cpp
+index ecab015f..e722336b 100644
+--- a/game/kernel/jak2/kboot.cpp
++++ b/game/kernel/jak2/kboot.cpp
+@@ -18,6 +18,7 @@
+ #include "game/kernel/common/ksocket.h"
+ #include "game/kernel/jak2/klisten.h"
+ #include "game/kernel/jak2/kmachine.h"
++#include "game/kernel/jak2/kmachine_extras.h"
+ #include "game/sce/libscf.h"
+ 
+ namespace jak2 {
+diff --git a/game/kernel/jak2/kmachine_extras.cpp b/game/kernel/jak2/kmachine_extras.cpp
+index a9660131..27dd4655 100644
+--- a/game/kernel/jak2/kmachine_extras.cpp
++++ b/game/kernel/jak2/kmachine_extras.cpp
+@@ -8,12 +8,14 @@
+ #include "common/symbols.h"
+ #include "common/util/font/font_utils.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/external/discord.h"
+ #include "game/external/discord_jak2.h"
+ #include "game/kernel/common/Symbol4.h"
+ #include "game/kernel/common/kmachine.h"
+ #include "game/kernel/common/kscheme.h"
+ #include "game/overlord/jak2/iso.h"
++#include "game/runtime.h"
+ 
+ namespace kmachine_extras {
+ using namespace jak2;
+@@ -21,6 +23,15 @@ using namespace jak2;
+ AutoSplitterBlock g_auto_splitter_block_jak2;
+ 
+ void update_discord_rpc(u32 discord_info) {
++  if (g_ue_bridge_enabled && discord_info >= 0x80000u) {
++    auto info = Ptr<DiscordInfo>(discord_info).c();
++    if (info) {
++      u32 orbs = static_cast<u32>(std::max(0.0f, info->orb_count));
++      bool in_cutscene = (info->cutscene >= 0x80000u) &&
++                         (Ptr<Symbol4<u32>>(info->cutscene)->value() != offset_of_s7());
++      ue_bridge_set_discord_state(0, orbs, 0, in_cutscene);
++    }
++  }
+   if (gDiscordRpcEnabled) {
+     DiscordRichPresence rpc;
+     char state[128];
+@@ -146,9 +157,76 @@ void pc_set_levels(u32 lev_list) {
+     }
+   }
+ 
++  if (g_ue_bridge_enabled) {
++    ue_bridge_set_active_levels_hint(levels.size() > 0 ? levels[0].c_str() : "none",
++                                     levels.size() > 1 ? levels[1].c_str() : "none");
++    check_ue_bridge_warp();
++  }
++
+   Gfx::GetCurrentRenderer()->set_levels(levels);
+ }
+ 
++#ifdef _WIN32
++extern "C" uint64_t _call_goal8_asm_win32(void* fptr,
++                                          u64* arg_table,
++                                          u64 unused_r8,
++                                          u64 pp,
++                                          void* st_ptr,
++                                          void* offset);
++#endif
++
++void check_ue_bridge_warp() {
++  if (!g_ue_bridge_enabled) {
++    return;
++  }
++  auto dproc_sym = intern_from_c("*dproc*");
++  u32 dproc = (dproc_sym.offset >= 0x80000u) ? dproc_sym->value() : 0u;
++  if (dproc < 0x80000u || dproc == s7.offset) {
++    return;
++  }
++  if (u32_in_fixed_sym(jak2_symbols::FIX_SYM_LOADING_LEVEL) !=
++      u32_in_fixed_sym(jak2_symbols::FIX_SYM_GLOBAL_HEAP)) {
++    return;
++  }
++  char warp_name[64] = {};
++  if (ue_bridge_consume_continue_warp(warp_name, sizeof(warp_name))) {
++    auto gi_sym = intern_from_c("*game-info*");
++    auto start_sym = intern_from_c("start");
++    auto play_sym = intern_from_c("play");
++    u32 gi = (gi_sym.offset >= 0x80000u) ? gi_sym->value() : 0u;
++    u32 start_fn = (start_sym.offset >= 0x80000u) ? start_sym->value() : 0u;
++    if (gi >= 0x80000u && gi != s7.offset && start_fn >= 0x80000u && start_fn != s7.offset &&
++        play_sym.offset >= 0x80000u && play_sym.offset != s7.offset) {
++      u32 str_ptr = static_cast<u32>(make_string_from_c(warp_name));
++      u32 gi_type = *Ptr<u32>(gi - 4);
++      // Jak 2 game-info method 20 = get-continue-by-name
++      u32 cont_ptr = static_cast<u32>(
++          call_method_of_type_arg2(gi, Ptr<Type>(gi_type), 20, str_ptr, 0));
++      if (cont_ptr >= 0x80000u && cont_ptr != s7.offset) {
++        lg::info(
++            "[UEBridge][Jak2] Warping OpenGOAL to continue point '{}' (cont=0x{:x}, dproc=0x{:x}, "
++            "start=0x{:x}, gi=0x{:x})",
++            warp_name, cont_ptr, dproc, start_fn, gi);
++        fprintf(stderr,
++                "[UEBridge][Jak2] Warping OpenGOAL to continue point '%s' (cont=0x%x, dproc=0x%x, "
++                "start=0x%x, gi=0x%x)\n",
++                warp_name, cont_ptr, dproc, start_fn, gi);
++        fflush(stderr);
++#ifdef _WIN32
++        u64 args[8] = {play_sym.offset, cont_ptr, 0, 0, 0, 0, 0, 0};
++        _call_goal8_asm_win32(Ptr<Function>(start_fn).c(), args, 0, dproc,
++                              reinterpret_cast<void*>(static_cast<uintptr_t>(s7.offset)),
++                              g_ee_main_mem);
++#else
++        call_goal(Ptr<Function>(start_fn), play_sym.offset, cont_ptr, 0, s7.offset, g_ee_main_mem);
++#endif
++      } else {
++        lg::warn("[UEBridge][Jak2] Continue point '{}' not found by get-continue-by-name", warp_name);
++      }
++    }
++  }
++}
++
+ void pc_set_active_levels(u32 lev_list) {
+   if (!Gfx::GetCurrentRenderer()) {
+     return;
+diff --git a/game/kernel/jak2/kmachine_extras.h b/game/kernel/jak2/kmachine_extras.h
+index 71893d3d..27b6c88f 100644
+--- a/game/kernel/jak2/kmachine_extras.h
++++ b/game/kernel/jak2/kmachine_extras.h
+@@ -9,6 +9,7 @@ namespace kmachine_extras {
+ void update_discord_rpc(u32 discord_info);
+ void pc_set_levels(u32 lev_list);
+ void pc_set_active_levels(u32 lev_list);
++void check_ue_bridge_warp();
+ u32 alloc_vagdir_names(u32 heap_sym);
+ inline u64 bool_to_symbol(const bool val);
+ void init_autosplit_struct();
+diff --git a/game/kernel/jak3/kboot.cpp b/game/kernel/jak3/kboot.cpp
+index dbc08958..1366cd41 100644
+--- a/game/kernel/jak3/kboot.cpp
++++ b/game/kernel/jak3/kboot.cpp
+@@ -16,6 +16,7 @@
+ #include "game/kernel/common/ksocket.h"
+ #include "game/kernel/jak3/klisten.h"
+ #include "game/kernel/jak3/kmachine.h"
++#include "game/kernel/jak3/kmachine_extras.h"
+ #include "game/sce/libscf.h"
+ 
+ // KernelDispatch__3ndiPFv_x
+diff --git a/game/kernel/jak3/kmachine_extras.cpp b/game/kernel/jak3/kmachine_extras.cpp
+index c354639b..acd015bb 100644
+--- a/game/kernel/jak3/kmachine_extras.cpp
++++ b/game/kernel/jak3/kmachine_extras.cpp
+@@ -8,17 +8,28 @@
+ #include "common/symbols.h"
+ #include "common/util/font/font_utils.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/external/discord_jak3.h"
+ #include "game/kernel/common/Symbol4.h"
+ #include "game/kernel/common/kmachine.h"
+ #include "game/kernel/common/kscheme.h"
+ #include "game/overlord/jak3/iso_cd.h"
++#include "game/runtime.h"
+ 
+ namespace jak3 {
+ namespace kmachine_extras {
+ AutoSplitterBlock g_auto_splitter_block_jak3;
+ 
+ void update_discord_rpc(u32 discord_info) {
++  if (g_ue_bridge_enabled && discord_info >= 0x80000u) {
++    auto info = Ptr<DiscordInfo>(discord_info).c();
++    if (info) {
++      u32 orbs = static_cast<u32>(std::max(0.0f, info->orb_count));
++      bool in_cutscene = (info->cutscene >= 0x80000u) &&
++                         (Ptr<Symbol4<u32>>(info->cutscene)->value() != offset_of_s7());
++      ue_bridge_set_discord_state(0, orbs, 0, in_cutscene);
++    }
++  }
+   if (gDiscordRpcEnabled) {
+     DiscordRichPresence rpc;
+     char state[128] = {};
+@@ -168,9 +179,43 @@ void pc_set_levels(u32 lev_list) {
+     }
+   }
+ 
++  if (g_ue_bridge_enabled) {
++    ue_bridge_set_active_levels_hint(levels.size() > 0 ? levels[0].c_str() : "none",
++                                     levels.size() > 1 ? levels[1].c_str() : "none");
++    check_ue_bridge_warp();
++  }
++
+   Gfx::GetCurrentRenderer()->set_levels(levels);
+ }
+ 
++void check_ue_bridge_warp() {
++  if (!g_ue_bridge_enabled) {
++    return;
++  }
++  char warp_name[64] = {};
++  if (ue_bridge_consume_continue_warp(warp_name, sizeof(warp_name))) {
++    auto gi_sym = intern_from_c(-1, 0, "*game-info*");
++    auto start_sym = intern_from_c(-1, 0, "start");
++    auto play_sym = intern_from_c(-1, 0, "play");
++    u32 gi = (gi_sym.offset >= 0x80000u) ? gi_sym->value() : 0u;
++    u32 start_fn = (start_sym.offset >= 0x80000u) ? start_sym->value() : 0u;
++    if (gi >= 0x80000u && gi != s7.offset && start_fn >= 0x80000u && start_fn != s7.offset &&
++        play_sym.offset >= 0x80000u && play_sym.offset != s7.offset) {
++      u32 str_ptr = static_cast<u32>(make_string_from_c(warp_name));
++      u32 gi_type = *Ptr<u32>(gi - 4);
++      // Jak 3 game-info method 19 = get-continue-by-name
++      u32 cont_ptr = static_cast<u32>(
++          call_method_of_type_arg2(gi, Ptr<Type>(gi_type), 19, str_ptr, 0));
++      if (cont_ptr >= 0x80000u && cont_ptr != s7.offset) {
++        lg::info("[UEBridge][Jak3] Warping OpenGOAL to continue point '{}'", warp_name);
++        call_goal(Ptr<Function>(start_fn), play_sym.offset, cont_ptr, 0, s7.offset, g_ee_main_mem);
++      } else {
++        lg::warn("[UEBridge][Jak3] Continue point '{}' not found by get-continue-by-name", warp_name);
++      }
++    }
++  }
++}
++
+ void pc_set_active_levels(u32 lev_list) {
+   if (!Gfx::GetCurrentRenderer()) {
+     return;
+diff --git a/game/kernel/jak3/kmachine_extras.h b/game/kernel/jak3/kmachine_extras.h
+index 112a1ac8..9e430150 100644
+--- a/game/kernel/jak3/kmachine_extras.h
++++ b/game/kernel/jak3/kmachine_extras.h
+@@ -10,6 +10,7 @@ namespace kmachine_extras {
+ void update_discord_rpc(u32 discord_info);
+ void pc_set_levels(u32 lev_list);
+ void pc_set_active_levels(u32 lev_list);
++void check_ue_bridge_warp();
+ u32 alloc_vagdir_names(u32 heap_sym);
+ inline u64 bool_to_symbol(const bool val);
+ void init_autosplit_struct();
+diff --git a/game/main.cpp b/game/main.cpp
+index 92eeecb7..027263ad 100644
+--- a/game/main.cpp
++++ b/game/main.cpp
+@@ -24,6 +24,40 @@
+ #include "third-party/CLI11.hpp"
+ 
+ #ifdef _WIN32
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <Windows.h>
++#include <DbgHelp.h>
++#pragma comment(lib, "Dbghelp.lib")
++
++static LONG WINAPI ue_bridge_crash_handler(EXCEPTION_POINTERS* ep) {
++  fprintf(stderr, "\n[CRASH] Exception 0x%08lX at RIP=0x%p (addr=0x%p)\n",
++          ep->ExceptionRecord->ExceptionCode, ep->ExceptionRecord->ExceptionAddress,
++          (void*)ep->ExceptionRecord->ExceptionInformation[1]);
++  HANDLE proc = GetCurrentProcess();
++  SymInitialize(proc, nullptr, TRUE);
++  void* frames[32] = {};
++  USHORT count = CaptureStackBackTrace(0, 32, frames, nullptr);
++  char buf[sizeof(SYMBOL_INFO) + 256] = {};
++  auto* sym = reinterpret_cast<SYMBOL_INFO*>(buf);
++  sym->SizeOfStruct = sizeof(SYMBOL_INFO);
++  sym->MaxNameLen = 255;
++  for (USHORT i = 0; i < count; i++) {
++    DWORD64 disp = 0;
++    if (SymFromAddr(proc, reinterpret_cast<DWORD64>(frames[i]), &disp, sym)) {
++      fprintf(stderr, "  #%02u: %s + 0x%llx (%p)\n", i, sym->Name, (unsigned long long)disp, frames[i]);
++    } else {
++      fprintf(stderr, "  #%02u: %p\n", i, frames[i]);
++    }
++  }
++  fflush(stderr);
++  return EXCEPTION_EXECUTE_HANDLER;
++}
++
+ extern "C" {
+ __declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
+ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+@@ -34,8 +68,11 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+  * Set up logging system to log to file.
+  * @param verbose : should we print debug-level messages to stdout?
+  */
+-void setup_logging(const std::string& game_name, bool verbose, bool disable_ansi_colors) {
+-  lg::set_file(game_name);
++void setup_logging(const std::string& game_name,
++                   bool verbose,
++                   bool disable_ansi_colors,
++                   const std::string& log_dir) {
++  lg::set_file(game_name, true, false, log_dir);
+   if (verbose) {
+     lg::set_file_level(lg::level::debug);
+     lg::set_stdout_level(lg::level::debug);
+@@ -86,6 +123,9 @@ std::string game_arg_documentation() {
+  * Entry point for the game.
+  */
+ int main(int argc, char** argv) {
++#ifdef _WIN32
++  SetUnhandledExceptionFilter(ue_bridge_crash_handler);
++#endif
+   ArgumentGuard u8_guard(argc, argv);
+ 
+   // CLI flags
+@@ -94,6 +134,8 @@ int main(int argc, char** argv) {
+   bool verbose_logging = false;
+   bool disable_avx2 = false;
+   bool disable_display = false;
++  bool ue_bridge = false;
++  bool ue_bridge_preview = false;
+   bool enable_profiling = false;
+   bool enable_portable = false;
+   bool disable_save_location_override = false;
+@@ -113,6 +155,9 @@ int main(int argc, char** argv) {
+       "Specify port number for listener connection (default is 8112 for Jak 1 and 8113 for Jak 2)");
+   app.add_flag("--no-avx2", disable_avx2, "Disable AVX2 for testing");
+   app.add_flag("--no-display", disable_display, "Disable video display");
++  app.add_flag("--ue-bridge", ue_bridge, "Run headless 60Hz UE5 shared-memory bridge");
++  app.add_flag("--ue-bridge-preview", ue_bridge_preview,
++               "Keep OpenGL preview window open alongside UE5 bridge");
+   app.add_flag("--profile", enable_profiling, "Enables profiling immediately from startup");
+   app.add_flag("--portable", enable_portable,
+                "Save settings and saves relative to the game's executable, takes precedence over "
+@@ -173,6 +218,8 @@ int main(int argc, char** argv) {
+   // Create struct with all non-kmachine handled args to pass to the runtime
+   GameLaunchOptions game_options;
+   game_options.disable_display = disable_display;
++  game_options.ue_bridge = ue_bridge || ue_bridge_preview;
++  game_options.ue_bridge_preview = ue_bridge_preview;
+   game_options.game_version = game_name_to_version(game_name);
+   game_options.server_port =
+       port_number == -1 ? DECI2_PORT - 1 + (int)game_options.game_version : port_number;
+@@ -234,7 +281,9 @@ int main(int argc, char** argv) {
+   }
+ 
+   try {
+-    setup_logging(game_name, verbose_logging, _cli_flag_disable_ansi);
++    std::string log_dir =
++        user_config_dir_override.empty() ? "" : (user_config_dir_override / "log").string();
++    setup_logging(game_name, verbose_logging, _cli_flag_disable_ansi, log_dir);
+   } catch (const std::exception& e) {
+     lg::error("Failed to setup logging: {}", e.what());
+     return 1;
+diff --git a/game/runtime.cpp b/game/runtime.cpp
+index 7b274802..d4c1cb3c 100644
+--- a/game/runtime.cpp
++++ b/game/runtime.cpp
+@@ -96,6 +96,8 @@ std::thread::id g_main_thread_id = std::thread::id();
+ GameVersion g_game_version = GameVersion::Jak1;
+ BackgroundWorker g_background_worker;
+ int g_server_port = DECI2_PORT;
++bool g_ue_bridge_enabled = false;
++bool g_ue_bridge_preview = false;
+ 
+ namespace {
+ 
+@@ -423,7 +425,9 @@ RuntimeExitStatus exec_runtime(GameLaunchOptions game_options, int argc, const c
+   g_argv = argv;
+   g_main_thread_id = std::this_thread::get_id();
+ 
+-  bool enable_display = !game_options.disable_display;
++  g_ue_bridge_enabled = game_options.ue_bridge;
++  g_ue_bridge_preview = game_options.ue_bridge_preview;
++  bool enable_display = !game_options.disable_display || g_ue_bridge_enabled;
+   g_game_version = game_options.game_version;
+   g_server_port = game_options.server_port;
+ 
+diff --git a/game/runtime.h b/game/runtime.h
+index 3762273f..56b61880 100644
+--- a/game/runtime.h
++++ b/game/runtime.h
+@@ -20,6 +20,8 @@ extern u8* g_ee_main_mem_exec;
+ extern GameVersion g_game_version;
+ extern BackgroundWorker g_background_worker;
+ extern int g_server_port;
++extern bool g_ue_bridge_enabled;
++extern bool g_ue_bridge_preview;
+ 
+ RuntimeExitStatus exec_runtime(GameLaunchOptions game_options, int argc, const char** argv);
+ 
+diff --git a/game/sce/libpad.cpp b/game/sce/libpad.cpp
+index 085d80d2..cb4459f3 100644
+--- a/game/sce/libpad.cpp
++++ b/game/sce/libpad.cpp
+@@ -2,9 +2,11 @@
+ 
+ #include "common/util/Assert.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/graphics/display.h"
+ #include "game/graphics/gfx.h"
+ #include "game/kernel/common/kernel_types.h"
++#include "game/runtime.h"
+ #include "game/system/hid/input_bindings.h"
+ 
+ /*!
+@@ -62,6 +64,10 @@ int scePadInfoMode(int /*port*/, int /*slot*/, int term, int offs) {
+ int scePadRead(int port, int /*slot*/, u8* rdata) {
+   auto cpad = (CPadInfo*)(rdata);
+ 
++  if (g_ue_bridge_enabled && ue_bridge_read_pad(port, cpad)) {
++    return 32;
++  }
++
+   cpad->valid = 0;  // success
+ 
+   cpad->status = 0x70 /* (dualshock2) */ | (20 / 2); /* (dualshock2 data size) */
+@@ -98,6 +104,12 @@ int scePadRead(int port, int /*slot*/, u8* rdata) {
+ }
+ 
+ int scePadSetActDirect(int port, int /*slot*/, const u8* data) {
++  if (g_ue_bridge_enabled) {
++    if (port == 0 && data) {
++      ue_bridge_set_rumble(data[1], static_cast<u8>(data[0] * 255));
++    }
++    return 1;
++  }
+   // offsets are set by scePadSetActAlign, but we already know the game uses 0 for big motor and 1
+   // for small motor
+   // also, the "slow" motor corresponds to the "large" motor on the PS2

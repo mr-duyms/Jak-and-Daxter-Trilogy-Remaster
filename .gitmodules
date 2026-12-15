@@ -1,0 +1,3 @@
+[submodule "external/opengoal"]
+	path = external/opengoal
+	url = https://github.com/open-goal/jak-project.git

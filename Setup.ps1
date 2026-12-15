@@ -1,0 +1,266 @@
+<#
+.SYNOPSIS
+  Developer setup (path A) for the Jak & Daxter OpenGOAL + UE 5.8 hybrid.
+
+.DESCRIPTION
+  Bring-your-own-ISO. This script never downloads game data. Every step is
+  resumable: a finished step writes a marker in logs\setup_state\ and is skipped
+  next time (use -Force to redo all, or delete one marker to redo that step).
+
+  Steps:
+    1 prereqs   Check Windows x64, git, git-lfs, Python 3.10+, VS 2022 C++ tools
+                (CMake, Ninja), NASM, Unreal Engine 5.8. Nothing is installed.
+    2 opengoal  git submodule update --init; apply patches\opengoal-ue-bridge.patch
+                and copy patches\opengoal-ue-bridge-files\ (idempotent).
+    3 iso       Ask for (or take -IsoPath) the path to YOUR OWN Jak 1 ISO.
+    4 build     Build gk, goalc, extractor, decompiler (Release, Ninja, MSVC)
+                in external\opengoal\out\build\Release.
+    5 extract   Create gamedata\jak1\data, extract + decompile + compile the ISO
+                there, then rip levels/actors/textures to GLB/PNG.
+    6 import    Run the UE editor Python import pipeline (tools\*.py).
+                STAGE 2: those scripts still use absolute paths from the
+                original dev PC, so this step is skipped unless -ForceImport.
+    7 uebuild   Build JakHybridUEEditor Win64 Development.
+    8 settings  Write setup_settings.json (gitignored) and print next steps.
+
+  Log: logs\setup.log  (gitignored)
+
+.EXAMPLE
+  .\Setup.ps1 -IsoPath "D:\Games\MyJak1.iso"
+#>
+[CmdletBinding()]
+param(
+  [string]$IsoPath,
+  [string]$IsoVersion = "ntsc_v1",
+  [string]$UERoot,
+  [switch]$Force,
+  [switch]$ForceImport,
+  [switch]$CheckOnly,
+  [string[]]$Skip = @()
+)
+
+$ErrorActionPreference = "Stop"
+$Repo      = $PSScriptRoot
+$OG        = Join-Path $Repo "external\opengoal"
+$OGBuild   = Join-Path $OG   "out\build\Release"
+$OGBin     = Join-Path $OGBuild "bin"
+$Patch     = Join-Path $Repo "patches\opengoal-ue-bridge.patch"
+$PatchFiles= Join-Path $Repo "patches\opengoal-ue-bridge-files"
+$DataRoot  = Join-Path $Repo "gamedata\jak1\data"
+$LogDir    = Join-Path $Repo "logs"
+$StateDir  = Join-Path $LogDir "setup_state"
+$Log       = Join-Path $LogDir "setup.log"
+$Settings  = Join-Path $Repo "setup_settings.json"
+$UProject  = Join-Path $Repo "JakHybridUE\JakHybridUE.uproject"
+
+New-Item -ItemType Directory -Force -Path $LogDir, $StateDir | Out-Null
+
+function Write-Log([string]$msg, [string]$color = "Gray") {
+  $line = "[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $msg
+  Add-Content -LiteralPath $Log -Value $line -Encoding UTF8
+  Write-Host $msg -ForegroundColor $color
+}
+function Fail([string]$msg) {
+  Write-Log "ERROR: $msg" "Red"
+  Write-Log "Full log: $Log" "Red"
+  exit 1
+}
+function Test-StepDone([string]$name) { (-not $Force) -and (Test-Path (Join-Path $StateDir "$name.done")) }
+function Set-StepDone([string]$name) { Set-Content -LiteralPath (Join-Path $StateDir "$name.done") -Value (Get-Date -Format o) -Encoding UTF8 }
+function Invoke-Step([string]$name, [string]$title, [scriptblock]$body) {
+  if ($Skip -contains $name) { Write-Log "== [$name] $title : skipped (-Skip)" "DarkGray"; return }
+  if (Test-StepDone $name)   { Write-Log "== [$name] $title : already done" "DarkGray"; return }
+  Write-Log "== [$name] $title" "Cyan"
+  & $body
+  Set-StepDone $name
+  Write-Log "   [$name] done" "Green"
+}
+function Invoke-Logged([string]$exe, [string[]]$argv, [string]$cwd = $Repo) {
+  Write-Log "   > $exe $($argv -join ' ')" "DarkGray"
+  Push-Location $cwd
+  try {
+    & $exe @argv 2>&1 | ForEach-Object { Add-Content -LiteralPath $Log -Value "     $_" -Encoding UTF8; Write-Host "     $_" -ForegroundColor DarkGray }
+    if ($LASTEXITCODE -ne 0) { Fail "'$exe' exited with code $LASTEXITCODE" }
+  } finally { Pop-Location }
+}
+
+# ---------- tool discovery ----------
+function Find-VS {
+  $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+  if (-not (Test-Path $vswhere)) { return $null }
+  $p = & $vswhere -latest -products * -version "[17.0,18.0)" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+  if ($p) { return ($p | Select-Object -First 1).Trim() } else { return $null }
+}
+function Find-Nasm {
+  $c = Get-Command nasm.exe -ErrorAction SilentlyContinue
+  if ($c) { return $c.Source }
+  foreach ($p in @("$env:LOCALAPPDATA\bin\NASM\nasm.exe", "$env:ProgramFiles\NASM\nasm.exe")) { if (Test-Path $p) { return $p } }
+  return $null
+}
+function Find-UE {
+  if ($UERoot -and (Test-Path (Join-Path $UERoot "Engine\Binaries\Win64\UnrealEditor.exe"))) { return $UERoot }
+  if ($env:UE_ROOT -and (Test-Path (Join-Path $env:UE_ROOT "Engine\Binaries\Win64\UnrealEditor.exe"))) { return $env:UE_ROOT }
+  try {
+    $r = Get-ItemProperty -Path "HKLM:\SOFTWARE\EpicGames\Unreal Engine\5.8" -Name InstalledDirectory -ErrorAction Stop
+    if ($r.InstalledDirectory -and (Test-Path $r.InstalledDirectory)) { return $r.InstalledDirectory }
+  } catch {}
+  $dat = Join-Path $env:ProgramData "Epic\UnrealEngineLauncher\LauncherInstalled.dat"
+  if (Test-Path $dat) {
+    try {
+      $j = Get-Content -LiteralPath $dat -Raw | ConvertFrom-Json
+      $hit = $j.InstallationList | Where-Object { $_.AppName -eq "UE_5.8" } | Select-Object -First 1
+      if ($hit -and (Test-Path $hit.InstallLocation)) { return $hit.InstallLocation }
+    } catch {}
+  }
+  $def = Join-Path $env:ProgramFiles "Epic Games\UE_5.8"
+  if (Test-Path (Join-Path $def "Engine\Binaries\Win64\UnrealEditor.exe")) { return $def }
+  return $null
+}
+
+$VS = Find-VS; $Nasm = Find-Nasm; $UE = Find-UE
+Write-Log "Setup started in $Repo" "White"
+
+# ---------- 1. prerequisites ----------
+Invoke-Step "prereqs" "Check prerequisites" {
+  $missing = @()
+  if (-not [Environment]::Is64BitOperatingSystem -or $env:OS -ne "Windows_NT") { $missing += "Windows 10/11 64-bit is required." }
+  if (-not (Get-Command git -ErrorAction SilentlyContinue)) { $missing += "Git: https://git-scm.com/download/win" }
+  else {
+    & git lfs version *> $null
+    if ($LASTEXITCODE -ne 0) { $missing += "Git LFS: https://git-lfs.com (then run 'git lfs install')" }
+  }
+  $py = Get-Command python -ErrorAction SilentlyContinue
+  if (-not $py) { $missing += "Python 3.10+: https://www.python.org/downloads/windows/" }
+  else {
+    $v = & python -c "import sys;print('%d.%d'%sys.version_info[:2])" 2>$null
+    if (-not $v -or [version]$v -lt [version]"3.10") { $missing += "Python 3.10+ (found '$v'): https://www.python.org/downloads/windows/" }
+  }
+  if (-not $VS) { $missing += "Visual Studio 2022 Build Tools with 'Desktop development with C++' (MSVC v143, CMake, Ninja): https://visualstudio.microsoft.com/downloads/ (free)" }
+  else {
+    $cm = Join-Path $VS "Common7\IDE\CommonExtensions\Microsoft\CMake"
+    if (-not (Test-Path (Join-Path $cm "CMake\bin\cmake.exe"))) { $missing += "CMake component of VS 2022 Build Tools ('C++ CMake tools for Windows')" }
+    if (-not (Test-Path (Join-Path $cm "Ninja\ninja.exe")))     { $missing += "Ninja (installed with 'C++ CMake tools for Windows')" }
+  }
+  if (-not $Nasm) { $missing += "NASM: https://www.nasm.us (put nasm.exe on PATH or in %LOCALAPPDATA%\bin\NASM)" }
+  if (-not $UE)   { $missing += "Unreal Engine 5.8 via the Epic Games Launcher (free): https://www.unrealengine.com  (or set UE_ROOT / pass -UERoot)" }
+  if ($missing.Count) {
+    Write-Log "Missing prerequisites (nothing was installed):" "Yellow"
+    $missing | ForEach-Object { Write-Log "  - $_" "Yellow" }
+    Fail "Install the items above, then run Setup again."
+  }
+  Write-Log "   VS: $VS"; Write-Log "   NASM: $Nasm"; Write-Log "   UE 5.8: $UE"
+}
+if ($CheckOnly) { Write-Log "CheckOnly: stopping after prerequisites." "White"; exit 0 }
+
+# ---------- 2. OpenGOAL submodule + patch ----------
+Invoke-Step "opengoal" "Fetch pinned OpenGOAL and apply the UE bridge patch" {
+  Invoke-Logged "git" @("submodule", "update", "--init", "--recursive")
+  & git -C $OG apply --reverse --check $Patch *> $null
+  if ($LASTEXITCODE -eq 0) {
+    Write-Log "   patch already applied"
+  } else {
+    & git -C $OG apply --check $Patch *> $null
+    if ($LASTEXITCODE -ne 0) { Fail "patches\opengoal-ue-bridge.patch does not apply to external\opengoal. Is the submodule at the pinned commit? (git submodule status)" }
+    Invoke-Logged "git" @("-C", $OG, "apply", $Patch)
+  }
+  Get-ChildItem -LiteralPath $PatchFiles -Recurse -File | ForEach-Object {
+    $rel = $_.FullName.Substring($PatchFiles.Length).TrimStart('\')
+    $dst = Join-Path $OG $rel
+    New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
+    Copy-Item -LiteralPath $_.FullName -Destination $dst -Force
+    Write-Log "   copied $rel"
+  }
+}
+
+# ---------- 3. ISO ----------
+$saved = $null
+if (Test-Path $Settings) { try { $saved = Get-Content -LiteralPath $Settings -Raw | ConvertFrom-Json } catch {} }
+if (-not $IsoPath -and $saved -and $saved.iso_path) { $IsoPath = $saved.iso_path }
+if (($Skip -notcontains "extract") -and -not (Test-StepDone "extract")) {
+  if (-not $IsoPath) { $IsoPath = Read-Host "Path to YOUR OWN Jak and Daxter: The Precursor Legacy ISO" }
+  $IsoPath = $IsoPath.Trim('"')
+  if (-not (Test-Path -LiteralPath $IsoPath -PathType Leaf)) { Fail "ISO not found: $IsoPath" }
+  Write-Log "ISO: $IsoPath"
+}
+
+# ---------- 4. build OpenGOAL ----------
+function Invoke-VsCmd([string]$cmdline, [string]$cwd) {
+  $vcvars = Join-Path $VS "VC\Auxiliary\Build\vcvars64.bat"
+  $cm = Join-Path $VS "Common7\IDE\CommonExtensions\Microsoft\CMake"
+  $full = "call `"$vcvars`" >nul && set `"PATH=$(Split-Path $Nasm);$cm\CMake\bin;$cm\Ninja;%PATH%`" && cd /d `"$cwd`" && $cmdline"
+  Invoke-Logged "cmd.exe" @("/d", "/s", "/c", "`"$full`"") $cwd
+}
+Invoke-Step "build" "Build OpenGOAL (gk, goalc, extractor, decompiler)" {
+  if (-not $VS -or -not $Nasm) { Fail "VS 2022 Build Tools / NASM not found (run the prereqs step)." }
+  if (-not (Test-Path (Join-Path $OGBuild "build.ninja"))) {
+    Invoke-VsCmd "cmake -B out\build\Release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_ASM_NASM_COMPILER=`"$Nasm`" -DINSTALL_GTEST=OFF" $OG
+  }
+  Invoke-VsCmd "cmake --build out\build\Release --target gk goalc extractor decompiler" $OG
+}
+
+# ---------- 5. extract / decompile / compile / rip ----------
+Invoke-Step "extract" "Extract, decompile and compile your ISO into gamedata\jak1\data" {
+  $extractor = Join-Path $OGBin "extractor.exe"
+  $decomp    = Join-Path $OGBin "decompiler.exe"
+  if (-not (Test-Path $extractor)) { Fail "extractor.exe not found in $OGBin (run the build step)." }
+  # The extractor expects an OpenGOAL 'data' folder layout (like the official launcher's).
+  # Copy the source folders it needs from the submodule. STAGE 2: verify this list end to end.
+  New-Item -ItemType Directory -Force -Path $DataRoot | Out-Null
+  foreach ($d in @("decompiler\config", "goal_src", "game\assets", "game\graphics\opengl_renderer\shaders", "custom_assets")) {
+    $src = Join-Path $OG $d
+    if (Test-Path $src) {
+      & robocopy.exe $src (Join-Path $DataRoot $d) /E /NFL /NDL /NJH /NJS /NP | Out-Null
+      if ($LASTEXITCODE -ge 8) { Fail "robocopy failed copying $d (code $LASTEXITCODE)" }
+      Write-Log "   staged $d"
+    }
+  }
+  Invoke-Logged $extractor @($IsoPath, "--proj-path", $DataRoot, "-g", "jak1", "-e", "-d", "-c")
+  if (Test-Path $decomp) {
+    $cfg = Join-Path $DataRoot "decompiler\config\jak1\jak1_config.jsonc"
+    Invoke-Logged $decomp @($cfg, (Join-Path $DataRoot "iso_data"), (Join-Path $DataRoot "decompiler_out"),
+      "--version", $IsoVersion, "--config-override",
+      '{"decompile_code": false, "levels_extract": true, "rip_levels": true, "save_texture_pngs": true}') $DataRoot
+  }
+}
+
+# ---------- 6. UE import pipeline ----------
+Invoke-Step "import" "Import levels/actors into the Unreal project (editor, headless)" {
+  if (-not $ForceImport) {
+    Write-Log "   STAGE 2: tools\*.py still use absolute paths from the original dev PC; skipping." "Yellow"
+    Write-Log "   Re-run with -ForceImport once the tools are path-portable." "Yellow"
+    return
+  }
+  if (-not $UE) { Fail "Unreal Engine 5.8 not found." }
+  $cmdExe = Join-Path $UE "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+  foreach ($s in @("sanitize_gltf_joints.py", "build_sandover_scene.py", "import_all_merc_actors.py")) {
+    $sp = Join-Path $Repo "tools\$s"
+    if (Test-Path $sp) { Invoke-Logged $cmdExe @($UProject, "-run=pythonscript", "-script=`"$sp`"", "-unattended", "-nop4", "-nosplash") }
+  }
+}
+if (-not $ForceImport) {
+  # a skipped import must not be remembered as finished
+  Remove-Item -LiteralPath (Join-Path $StateDir "import.done") -Force -ErrorAction SilentlyContinue
+}
+
+# ---------- 7. build UE editor target ----------
+Invoke-Step "uebuild" "Build JakHybridUEEditor (Win64 Development)" {
+  if (-not $UE) { Fail "Unreal Engine 5.8 not found." }
+  $bat = Join-Path $UE "Engine\Build\BatchFiles\Build.bat"
+  Invoke-Logged $bat @("JakHybridUEEditor", "Win64", "Development", "-Project=`"$UProject`"", "-WaitMutex", "-NoHotReloadFromIDE")
+}
+
+# ---------- 8. settings ----------
+$obj = [ordered]@{
+  schema_version = 1
+  written        = (Get-Date -Format o)
+  repo_root      = $Repo
+  ue_root        = $UE
+  iso_path       = $IsoPath
+  iso_version    = $IsoVersion
+  jak1_data_root = $DataRoot
+  opengoal_bin   = $OGBin
+}
+$obj | ConvertTo-Json | Set-Content -LiteralPath $Settings -Encoding UTF8
+Write-Log "Wrote $Settings" "Green"
+Write-Log "Setup finished. Run Play.cmd" "Green"
+Write-Log "NOTE (until Stage 2): JakBridge still reads game data from the original dev path; see docs\GITHUB_RELEASE_LOG.md." "Yellow"

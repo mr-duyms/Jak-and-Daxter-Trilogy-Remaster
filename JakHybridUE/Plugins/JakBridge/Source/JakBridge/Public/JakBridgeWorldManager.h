@@ -1,0 +1,132 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "JakBridgeSubsystem.h"
+#include "JakBridgeWorldManager.generated.h"
+
+class AJakBridgeActorVisual;
+class ADirectionalLight;
+class AExponentialHeightFog;
+class APostProcessVolume;
+class ASkyLight;
+class UInstancedStaticMeshComponent;
+class ULevelStreamingDynamic;
+class UMaterialInterface;
+class USkeletalMesh;
+class UStaticMesh;
+
+UCLASS()
+class JAKBRIDGE_API AJakBridgeWorldManager : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AJakBridgeWorldManager();
+
+	void SetUseAuthenticCharacters(bool bAuthentic);
+	bool GetUseAuthenticCharacters() const { return bUseAuthenticCharacters; }
+
+	void SetFoliageDensityMode(int32 Mode);
+	int32 GetFoliageDensityMode() const { return FoliageDensityMode; }
+
+	void SetVolumetricCloudsEnabled(bool bEnable);
+	bool GetVolumetricCloudsEnabled() const { return bVolumetricCloudsEnabled; }
+
+	void SetPostProcessVisualOverrides(float InExposureBias, float InColorVibrance, float InBloomIntensity);
+	void SetVisualGradePreset(int32 PresetIdx);
+
+	bool AreActiveSublevelsVisible() const;
+	bool IsLevelStreamedAndVisible(const FString& LevelName) const;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaTime) override;
+
+private:
+	void ResolveDefaultAssets();
+	void ResolveModelMeshes(const FString& NormKey, USkeletalMesh*& OutSkel, UStaticMesh*& OutStat);
+	void SyncStreamingLevels(const struct JakBridgeFrameSlot& Frame);
+	void UpdateBiomeAtmosphere(const struct JakBridgeFrameSlot& Frame);
+	void UpdateSunFromTimeOfDay(float TimeOfDayHours);
+	void UpdateEcoSprites(const struct JakBridgeFrameSlot& Frame);
+
+	UPROPERTY()
+	TMap<uint32, TObjectPtr<AJakBridgeActorVisual>> ActiveActors;
+
+	UPROPERTY()
+	TMap<FString, TObjectPtr<USkeletalMesh>> SkelMeshCache;
+
+	UPROPERTY()
+	TMap<FString, TObjectPtr<USkeletalMesh>> AuthenticSkelMeshCache;
+
+	UPROPERTY()
+	TMap<FString, TObjectPtr<UStaticMesh>> StaticMeshCache;
+
+	TMap<FString, FSoftObjectPath> SkelMeshPaths;
+	TMap<FString, FSoftObjectPath> AuthenticSkelMeshPaths;
+	TMap<FString, FSoftObjectPath> StaticMeshPaths;
+	TMap<FString, FSoftObjectPath> CuratedStaticOverridePaths;
+	TArray<FString> ActivePrimaryLevels;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> SpriteAdditiveISM;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> SpriteAlphaISM;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> SpriteAdditiveMaterial;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> SpriteAlphaMaterial;
+
+	UPROPERTY()
+	TMap<FString, TObjectPtr<ULevelStreamingDynamic>> StreamedLevels;
+
+	TMap<FString, uint64> LevelLastSeenFrame;
+	TMap<FString, bool> LevelFoliageApplied;
+
+	bool bUseAuthenticCharacters = true;
+	int32 FoliageDensityMode = 3; // 0=Off, 1=Low, 2=Normal, 3=Lush, 4=Ultra Lush
+	bool bVolumetricCloudsEnabled = true;
+	bool bHasUserPostOverrides = false;
+	int32 VisualGradePreset = 0; // 0=Auto Biome, 1=Tropical Vibrant, 2=Golden Sunset, 3=Crisp Classic HD
+	float UserExposureBias = 0.25f;
+	float UserColorVibrance = 1.15f;
+	float UserBloomIntensity = 0.42f;
+	FString CurrentPrimaryBiome;
+	FString LastPrimaryStreamLevel;
+
+	// Per-biome baseline atmosphere values modulated dynamically by 24h Time-of-Day
+	float BiomeSunInt = 7.2f;
+	FLinearColor BiomeSunCol = FLinearColor(1.0f, 0.94f, 0.82f);
+	float BiomeSkyInt = 1.65f;
+	float BiomeFogDen = 0.00078f;
+	FLinearColor BiomeFogCol = FLinearColor(0.54f, 0.74f, 0.94f);
+	FLinearColor BiomeDirInscatterCol = FLinearColor(1.0f, 0.88f, 0.66f);
+	float BiomeExpBias = 0.20f;
+	float LastAppliedTodHour = -100.0f;
+	float LastSkyRecaptureHour = -100.0f;
+
+	TWeakObjectPtr<ADirectionalLight> CachedSunLight;
+	TWeakObjectPtr<ADirectionalLight> CachedMoonLight;
+	TWeakObjectPtr<ASkyLight> CachedSkyLight;
+	TWeakObjectPtr<AExponentialHeightFog> CachedHeightFog;
+	TWeakObjectPtr<APostProcessVolume> CachedPostProcess;
+	TWeakObjectPtr<AActor> CachedOceanActor;
+
+	EJakGameId ActiveGameId = EJakGameId::Jak1;
+	int32 AutoVerifyShotFrame = 0;
+	int32 AutoVerifyActionMode = 0;
+	int32 BridgeTickCounter = 0;
+	int32 AutoShotVisibleTicks = 0;
+	FString AutoShotPath;
+	double AutoShotStartWallTime = 0.0;
+	double AutoShotCapturedWallTime = 0.0;
+	bool bRequestedAutoShot = false;
+	bool bCapturedActionIdleShot = false;
+	bool bCapturedActionMoveShot = false;
+	FVector StartActionPosGoal = FVector::ZeroVector;
+	float MaxActionJumpGoal = 0.0f;
+};
