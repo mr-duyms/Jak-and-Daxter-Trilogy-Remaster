@@ -13,3 +13,59 @@ Log for the GitHub release prep job (brief: docs/GITHUB_RELEASE_BRIEF.md). Stage
 - Created patches\ (above), Setup.ps1, Setup.cmd, Play.cmd, README.md (from docs\README_DRAFT.md), LICENSE (MIT + scope note), .gitattributes (line endings only, no LFS).
 - Setup.ps1 parse-checked with the PowerShell 5.1 parser; `Setup.ps1 -CheckOnly` ran on this PC: all prerequisites found (VS 2022 BuildTools, NASM, UE 5.8). Its marker file was removed afterwards. Steps 2-8 were NOT run (no ISO used, no builds started).
 - Audit: git add -A; 56 files + submodule gitlink staged, 345,265 bytes, nothing > 5 MB. Path grep clean. Text grep found one more personal path (tools/generate_trilogy_joint_dumps.py, backslash form); unstaged it with `git rm --cached` (index only, no commit existed yet so `git restore --staged` could not run; the file on disk is untouched) and added it to the hold list. Re-grep clean. Listing in docs\GITHUB_AUDIT.txt.
+- Commit abec4aa "Stage 1: code-only repo skeleton (bring-your-own-ISO)". Local only, no remote, nothing pushed.
+- Post-commit check: opengoal\ still at acf0c392 with the same 22 local changes; gk.exe, Run_Sandover_Hybrid.cmd and Play_JakTrilogy_UE5.cmd timestamps unchanged; external/opengoal submodule clean (patch not applied there, Setup does that).
+
+---
+
+# STAGE 1 REPORT (15 Dec 2026)
+
+## Commits (local, branch main, no remote)
+1. abec4aa — Stage 1: code-only repo skeleton (58 tracked entries: 57 files + submodule gitlink).
+2. (this report) — docs/GITHUB_RELEASE_LOG.md only.
+Author identity: no git user is configured on this PC, so commits were made with a per-command identity `mr-duyms <mr-duyms@users.noreply.github.com>` (GitHub noreply form, keeps the private email out of public history). No global git config was changed. Joshua: if you want a different author, say so before the first push. Nothing can be amended by this job.
+
+## Audit result: PASS
+- 56 staged files + gitlink at audit time, 345,265 bytes total, no file > 5 MB (listing: docs/GITHUB_AUDIT.txt). The audit file and this log add a few KB.
+- No game data, imported content, third-party plugins/packs, screenshots, binaries or logs staged.
+- No secrets or personal paths in committed text (only the word "token" in a .gitignore comment and this log).
+- One file was unstaged during the audit (tools/generate_trilogy_joint_dumps.py, personal path). It is still on disk, untouched.
+
+## Files edited
+- No existing file was edited, moved, renamed or deleted.
+- New files only: .gitignore, .gitattributes, .gitmodules, external/opengoal (submodule), patches/**, Setup.ps1, Setup.cmd, Play.cmd, README.md, LICENSE, docs/GITHUB_RELEASE_LOG.md, docs/GITHUB_AUDIT.txt. Local/ignored: logs/ (from the -CheckOnly test).
+- The patch and bridge copies in patches/ differ from opengoal\ in two lines each (personal paths made portable, see top of log). Joshua's opengoal\ build is unchanged.
+
+## Held back (exist on disk, deliberately NOT committed; listed under "TEMPORARY Stage 1 hold" in .gitignore)
+They contain personal absolute paths (or, for DefaultEngine.ini, the auto-generated Android File Server SecurityToken). Under the HARD RULE they could not be fixed in Stage 1.
+- Source/config: JakHybridUE/Config/DefaultEngine.ini, JakBridgeSubsystem.cpp (data root), JakBridgeHUD.cpp and JakBridgeWorldManager.cpp (screenshot paths). **So the committed tree does not build or run yet.**
+- Launchers: Play_Jak1/2/3_UE5.cmd, Play_JakTrilogy_UE5.cmd, Play_JakTrilogy_DevMode.cmd, Run_Sandover_Hybrid.cmd (replaced by the new Play.cmd for the repo).
+- 39 tools/*.py / *.cmd files (see .gitignore list).
+- Docs: PROJECT_BIBLE.md, docs/GAME_MANIFEST.json, GITHUB_RELEASE_BRIEF.md, HYBRID_POC_FINDINGS_AND_LEARNINGS.md, KNOWN_FIXES_AND_INVARIANTS.md, PARALLEL_RESEARCH_JAK23_AND_ASSETS.md, POSTMORTEM_AND_INVARIANTS.md, USER_TODO_AND_ASSET_WISHLIST.md.
+Why hold instead of commit: history can't be rewritten under this job's rules, so anything committed now would keep the personal paths forever once pushed.
+
+## Open problems / things Joshua should know
+1. **Folder changed during the job (not by me):** at ~21:01-21:14, CustomWater/, FluidForge/, WaterPhysics/ moved from JakHybridUE/Plugins/ to the repo root, and Marketing/ (5 screenshots) appeared at 21:17-21:23. Left as found; all ignored. If that move wasn't intended, the UE project may no longer load those plugins.
+2. FluidForge (MIT) is not referenced by our code or .uproject, so it is excluded.
+3. The .uproject enables Epic's "Water" plugin (engine plugin, fine to reference; nothing copied).
+4. tools/alpha_masked_manifest.json and merc_keys_*.txt are committed: they list game asset *names* only (as OpenGOAL's own source does), no asset data. Say if you want them out.
+5. Setup.ps1 steps 2-8 are untested end to end. The extract step copies OpenGOAL source folders into gamedata/jak1/data to imitate the launcher's data layout; this needs a real run to confirm.
+6. LICENSE holder is "the Jak-n-Daxter hybrid contributors" (no personal name). Change it if you prefer.
+
+## Proposals for Stage 2 (each needs an edit to an existing file, so not done)
+- JakBridgeSubsystem.cpp ~line 134: data root = env JAK_DATA_ROOT, else setup_settings.json jak1_data_root, else <repo>/gamedata/<game>/data, else the old OpenGOAL launcher path as a last fallback so your current setup keeps working.
+- JakBridgeHUD.cpp / JakBridgeWorldManager.cpp: build verify_*.png paths from FPaths::ProjectDir()/../tools (or Saved/Screenshots).
+- DefaultEngine.ini: remove the [AndroidFileServerRuntimeSettings] SecurityToken line (or the section), then commit.
+- tools/*.py and *.cmd: ROOT = Path(__file__).resolve().parents[1]; data root from setup_settings.json / JAK_DATA_ROOT; build_gk.cmd / rebuild_all_og.cmd find VS with vswhere and NASM like Setup.ps1 does.
+- Docs: replace personal paths with <repo> / <data_root> placeholders, then commit them; GAME_MANIFEST.json proj_path -> relative.
+- Master materials (/Game/Sandover/M_JakWorld*) must be generated by script on a clean checkout.
+- After each fix: remove that file's line from the .gitignore hold block, re-run the audit greps, commit.
+
+## Stage 3-5 needs (unchanged from brief)
+- Stage 3: SETUP screen in SJakTrilogyLauncher (ISO picker, validation, background processes calling the same steps as Setup.ps1, progress/log panel, cancel), PLAY enabled once setup_settings.json says done.
+- Stage 4: runtime GLB/PNG loading in a packaged build (no imported content), runtime level assembly, plain bootstrap backdrop.
+- Stage 5: packaging script + content audit of the packaged build. Joshua decides about any upload.
+
+## Next step
+Joshua reviews this report, then approves Stage 2 (which needs edits to existing files).
+Stage 1 is finished. Stopped here.
