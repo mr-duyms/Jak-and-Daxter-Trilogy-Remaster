@@ -17,6 +17,14 @@ enum class EJakGameId : uint8
 	Jak3 = 3,
 };
 
+struct FJakTrilogyCampaignState
+{
+	EJakGameId LastGame = EJakGameId::Jak1;
+	FString LastCheckpoints[3] = { TEXT("village1-hut"), TEXT("vinroom"), TEXT("wascityb-game-start") };
+	bool bHasSavedProgress = false;
+	FString LastUpdatedIso;
+};
+
 /**
  * Manages the headless OpenGOAL (gk.exe --ue-bridge) child process, Windows Shared Memory mapping,
  * lock-free triple-buffered 60Hz state snapshots, and UE5 -> OpenGOAL controller/keyboard injection.
@@ -69,6 +77,20 @@ public:
 	void SendContinueWarp(const FString& ContinueName);
 	void RestartBridge();
 	void PulseOpenGoalStart();
+	void SetOverlayAlways(bool bAlways) { bOverlayAlways = bAlways; }
+	bool IsOverlayAlways() const { return bOverlayAlways; }
+	void SetNextLaunchStoryIntro(bool bEnable) { bNextLaunchStoryIntro = bEnable; }
+	bool GetNextLaunchStoryIntro() const { return bNextLaunchStoryIntro; }
+	void SetPendingContinueWarp(const FString& ContinueName) { PendingContinueWarp = ContinueName; }
+	void SendBoatZoomerMode(int32 Mode);
+	void SendTrilogyPower(const FString& PowerCmd);
+	bool CopyLatestOverlay(TArray<uint8>& OutRGBA, uint32& OutWidth, uint32& OutHeight, bool& bOutActive, uint64& InOutLastSeq);
+	bool TransitionToTrilogyChapter(UWorld* World, EJakGameId TargetGame, bool bStoryIntro = false, const FString& OptionalCheckpoint = TEXT(""));
+	bool IsGameReady(EJakGameId Game) const;
+	FString GetProjectRootDir() const;
+	FString GetCampaignSavePath() const;
+	FJakTrilogyCampaignState LoadTrilogyCampaign() const;
+	void SaveTrilogyCampaign(EJakGameId Game, const FString& Checkpoint);
 	void SetFovOffsetDeg(float InOffsetDeg) { FovOffsetDeg = InOffsetDeg; }
 	float GetFovOffsetDeg() const { return FovOffsetDeg; }
 
@@ -84,6 +106,7 @@ private:
 	bool OpenOrCreateSharedMemory();
 	bool LaunchOpenGoalProcess(const FString& StartLevel);
 	void CloseSharedMemory();
+	void SendBridgeCommand(uint32 CmdType, const FString& Arg);
 
 	void PollAndWriteInput(float DeltaTime);
 	bool ReadLatestSlotLockFree();
@@ -91,6 +114,8 @@ private:
 	void* ShmHandle = nullptr;
 	void* FrameEventHandle = nullptr;
 	JakBridgeSharedMemory* ShmPtr = nullptr;
+	void* OverlayShmHandle = nullptr;
+	JakBridgeOverlayShared* OverlayShmPtr = nullptr;
 
 	FProcHandle GkProcHandle;
 	bool bWeSpawnedGk = false;
@@ -120,6 +145,11 @@ private:
 	bool bMenuPaused = false;
 	bool bDevModeEnabled = false;
 	bool bAmbientLauncherMode = false;
+	bool bOverlayAlways = false;
+	bool bNextLaunchStoryIntro = false;
+	FString PendingContinueWarp;
+	double LastCampaignSaveTime = 0.0;
+	FString LastSavedCampaignKey;
 	double MenuCloseCooldownUntil = 0.0;
 	float FovOffsetDeg = 0.0f;
 	int32 PulseStartFrames = 0;

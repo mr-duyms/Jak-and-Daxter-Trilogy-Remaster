@@ -9,7 +9,11 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Dom/JsonObject.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/GameInstance.h"
@@ -21,11 +25,15 @@
 #include "EngineUtils.h"
 #include "GenericPlatform/GenericPlatformMisc.h"
 #include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
 
 #if WITH_EDITOR
@@ -116,6 +124,7 @@ void AJakBridgeWorldManager::ResolveDefaultAssets()
 		}
 		UE_LOG(LogJakBridge, Log, TEXT("[%s] Indexed %d SkelMeshPaths and %d StaticMeshPaths under %s"),
 			*GameNs, SkelMeshPaths.Num(), StaticMeshPaths.Num(), *MercRoot);
+		LoadCustomOverridesManifest();
 		return;
 	}
 
@@ -353,8 +362,82 @@ void AJakBridgeWorldManager::ResolveDefaultAssets()
 	{
 		ResolveModelMeshes(CoreKey, DummySkel, DummyStat);
 	}
+	LoadCustomOverridesManifest();
 	UE_LOG(LogJakBridge, Log, TEXT("Indexed %d SkelMeshPaths (%d Authentic), %d CuratedOverrides, %d StaticMeshPaths across curated + /Game/MercActors"),
 		SkelMeshPaths.Num(), AuthenticSkelMeshPaths.Num(), CuratedStaticOverridePaths.Num(), StaticMeshPaths.Num());
+}
+
+void AJakBridgeWorldManager::LoadCustomOverridesManifest()
+{
+	const FString RootDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("..")));
+	const FString ManifestPath = FPaths::Combine(RootDir, TEXT("CustomOverrides"), TEXT("override_manifest.json"));
+	FString JsonStr;
+	if (!FFileHelper::LoadFileToString(JsonStr, *ManifestPath))
+	{
+		return;
+	}
+	TSharedPtr<FJsonObject> Root;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
+	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
+	{
+		return;
+	}
+
+	int32 LoadedCount = 0;
+	const TSharedPtr<FJsonObject>* SkelObj = nullptr;
+	if (Root->TryGetObjectField(TEXT("skeletal_overrides"), SkelObj) && SkelObj && SkelObj->IsValid())
+	{
+		for (const auto& Pair : (*SkelObj)->Values)
+		{
+			FString AssetStr;
+			if (Pair.Value.IsValid() && Pair.Value->TryGetString(AssetStr) && !AssetStr.IsEmpty())
+			{
+				const FString Key = NormalizeModelKey(FString(*Pair.Key));
+				const FSoftObjectPath ObjPath(AssetStr);
+				if (ObjPath.IsValid())
+				{
+					AuthenticSkelMeshPaths.Add(Key, ObjPath);
+					SkelMeshPaths.Add(Key, ObjPath);
+					AuthenticSkelMeshCache.Remove(Key);
+					SkelMeshCache.Remove(Key);
+					LoadedCount++;
+				}
+			}
+		}
+	}
+
+	const TSharedPtr<FJsonObject>* StatObj = nullptr;
+	if (Root->TryGetObjectField(TEXT("static_overrides"), StatObj) && StatObj && StatObj->IsValid())
+	{
+		for (const auto& Pair : (*StatObj)->Values)
+		{
+			FString AssetStr;
+			if (Pair.Value.IsValid() && Pair.Value->TryGetString(AssetStr) && !AssetStr.IsEmpty())
+			{
+				const FString Key = NormalizeModelKey(FString(*Pair.Key));
+				const FSoftObjectPath ObjPath(AssetStr);
+				if (ObjPath.IsValid())
+				{
+					CuratedStaticOverridePaths.Add(Key, ObjPath);
+					StaticMeshCache.Remove(Key);
+					LoadedCount++;
+				}
+			}
+		}
+	}
+
+	UE_LOG(LogJakBridge, Log, TEXT("Applied %d entries from CustomOverrides/override_manifest.json"), LoadedCount);
+}
+
+bool AJakBridgeWorldManager::IsNearRiftGate(FString& OutLabel, EJakGameId& OutTargetGame) const
+{
+	if (!bPlayerNearRiftGate || !bHasRiftGatePos)
+	{
+		return false;
+	}
+	OutLabel = RiftGateLabel;
+	OutTargetGame = RiftGateTargetGame;
+	return true;
 }
 
 void AJakBridgeWorldManager::ResolveModelMeshes(const FString& NormKey, USkeletalMesh*& OutSkel, UStaticMesh*& OutStat)
@@ -1627,6 +1710,7 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 		if (NormKey == TEXT("eichar") || NormKey == TEXT("jakb") || NormKey == TEXT("jakb-c") || NormKey == TEXT("jakc-highres"))
 		{
 			Visual->UpdateEcoGlow(Frame.world.eco_type, Frame.world.eco_level, Frame.world.dark_eco, Frame.world.light_eco, Frame.world.gun_type);
+			Visual->UpdateTrilogyPowerGlow(Frame.world.active_trilogy_flags);
 		}
 	}
 
@@ -1655,6 +1739,8 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 	}
 
 	UpdateEcoSprites(Frame);
+	UpdateRiftGate(Frame, DeltaTime);
+	UpdateZoomerBoatVisual(Frame);
 
 	if (AutoVerifyActionMode > 0)
 	{
@@ -1762,5 +1848,254 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			Bridge->StopBridge();
 			FGenericPlatformMisc::RequestExit(false);
 		}
+	}
+}
+
+void AJakBridgeWorldManager::UpdateRiftGate(const JakBridgeFrameSlot& Frame, float DeltaTime)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	if (GetWorld()->GetMapName().Contains(TEXT("L_JakTrilogy_Launcher")))
+	{
+		return;
+	}
+
+	if (!bHasRiftGatePos)
+	{
+		if (ActiveGameId == EJakGameId::Jak1)
+		{
+			const float PosGoal[4] = { -142.0f * 4096.0f, 30.8f * 4096.0f, 178.0f * 4096.0f, 1.0f };
+			RiftGateLocationUE = FJakCoordMath::GoalPosToUE(PosGoal);
+			RiftGateTargetGame = EJakGameId::Jak2;
+			RiftGateLabel = TEXT("Precursor Rift Gate -> Jak II (Haven City)");
+			bHasRiftGatePos = true;
+		}
+		else if (FJakCoordMath::IsValidGoalPos(Frame.world.jak_pos) &&
+			(FMath::Abs(Frame.world.jak_pos[0]) > 1.0f || FMath::Abs(Frame.world.jak_pos[2]) > 1.0f))
+		{
+			const float PosGoal[4] = {
+				Frame.world.jak_pos[0] + 4.5f * 4096.0f,
+				Frame.world.jak_pos[1],
+				Frame.world.jak_pos[2] + 3.5f * 4096.0f,
+				1.0f
+			};
+			RiftGateLocationUE = FJakCoordMath::GoalPosToUE(PosGoal);
+			RiftGateTargetGame = (ActiveGameId == EJakGameId::Jak2) ? EJakGameId::Jak3 : EJakGameId::Jak1;
+			RiftGateLabel = (ActiveGameId == EJakGameId::Jak2)
+				? TEXT("Precursor Rift Gate -> Jak 3 (Spargus City)")
+				: TEXT("Precursor Rift Gate -> Jak 1 (Sandover Village)");
+			bHasRiftGatePos = true;
+		}
+	}
+
+	if (!bHasRiftGatePos)
+	{
+		return;
+	}
+
+	if (!RiftGateActor.IsValid())
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AActor* GateActor = World->SpawnActor<AActor>(AActor::StaticClass(), RiftGateLocationUE, FRotator::ZeroRotator, SpawnParams);
+		if (GateActor)
+		{
+			USceneComponent* Root = NewObject<USceneComponent>(GateActor, TEXT("RiftGateRoot"));
+			GateActor->SetRootComponent(Root);
+			Root->RegisterComponent();
+			GateActor->SetActorLocation(RiftGateLocationUE);
+
+			const FLinearColor PortalCol = (RiftGateTargetGame == EJakGameId::Jak2)
+				? FLinearColor(0.32f, 0.78f, 1.0f, 1.0f)
+				: (RiftGateTargetGame == EJakGameId::Jak3
+					? FLinearColor(1.0f, 0.78f, 0.18f, 1.0f)
+					: FLinearColor(0.20f, 0.92f, 0.68f, 1.0f));
+			UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+
+			USkeletalMesh* WarpSkel = nullptr;
+			UStaticMesh* WarpStat = nullptr;
+			ResolveModelMeshes(TEXT("warpgate"), WarpSkel, WarpStat);
+			if (WarpSkel)
+			{
+				USkeletalMeshComponent* ArchComp = NewObject<USkeletalMeshComponent>(GateActor, TEXT("RiftGateArch"));
+				ArchComp->SetupAttachment(Root);
+				ArchComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				ArchComp->SetSkinnedAssetAndUpdate(WarpSkel, true);
+				ArchComp->SetRelativeScale3D(FVector(0.85f));
+				ArchComp->RegisterComponent();
+			}
+			else if (WarpStat)
+			{
+				UStaticMeshComponent* ArchComp = NewObject<UStaticMeshComponent>(GateActor, TEXT("RiftGateArch"));
+				ArchComp->SetupAttachment(Root);
+				ArchComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				ArchComp->SetStaticMesh(WarpStat);
+				ArchComp->SetRelativeScale3D(FVector(0.85f));
+				ArchComp->RegisterComponent();
+			}
+			else if (UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+			{
+				auto AddPillar = [&](const TCHAR* Name, const FVector& RelLoc, const FVector& RelScale)
+				{
+					UStaticMeshComponent* P = NewObject<UStaticMeshComponent>(GateActor, Name);
+					P->SetupAttachment(Root);
+					P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					P->SetStaticMesh(CubeMesh);
+					P->SetRelativeLocation(RelLoc);
+					P->SetRelativeScale3D(RelScale);
+					if (BaseMat)
+					{
+						UMaterialInstanceDynamic* StoneMID = UMaterialInstanceDynamic::Create(BaseMat, GateActor);
+						if (StoneMID)
+						{
+							StoneMID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.18f, 0.16f, 0.13f, 1.0f));
+							P->SetMaterial(0, StoneMID);
+						}
+					}
+					P->RegisterComponent();
+				};
+				AddPillar(TEXT("RiftPillarL"), FVector(0.0f, -110.0f, 165.0f), FVector(0.45f, 0.45f, 3.3f));
+				AddPillar(TEXT("RiftPillarR"), FVector(0.0f, 110.0f, 165.0f), FVector(0.45f, 0.45f, 3.3f));
+				AddPillar(TEXT("RiftLintel"), FVector(0.0f, 0.0f, 335.0f), FVector(0.55f, 2.75f, 0.45f));
+			}
+
+			UStaticMeshComponent* RingComp = NewObject<UStaticMeshComponent>(GateActor, TEXT("RiftGateRing"));
+			RingComp->SetupAttachment(Root);
+			RingComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			UStaticMesh* RingMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+			if (RingMesh)
+			{
+				RingComp->SetStaticMesh(RingMesh);
+			}
+			RingComp->SetRelativeLocation(FVector(0.0f, 0.0f, 175.0f));
+			RingComp->SetRelativeScale3D(FVector(0.12f, 1.65f, 2.55f));
+			if (BaseMat)
+			{
+				UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(BaseMat, GateActor);
+				if (MID)
+				{
+					MID->SetVectorParameterValue(TEXT("Color"), PortalCol);
+					RingComp->SetMaterial(0, MID);
+				}
+			}
+			RingComp->RegisterComponent();
+
+			UPointLightComponent* LightComp = NewObject<UPointLightComponent>(GateActor, TEXT("RiftGateLight"));
+			LightComp->SetupAttachment(Root);
+			LightComp->SetRelativeLocation(FVector(0.0f, 0.0f, 180.0f));
+			LightComp->SetIntensity(6500.0f);
+			LightComp->SetAttenuationRadius(1100.0f);
+			LightComp->SetLightColor(PortalCol);
+			LightComp->RegisterComponent();
+
+			RiftGateActor = GateActor;
+			RiftGateMesh = RingComp;
+			RiftGateLight = LightComp;
+		}
+	}
+
+	RiftGatePulsePhase += DeltaTime * 2.4f;
+	if (RiftGateMesh.IsValid())
+	{
+		const float Pulse = 1.0f + 0.06f * FMath::Sin(RiftGatePulsePhase);
+		RiftGateMesh->SetRelativeScale3D(FVector(0.12f, 1.65f * Pulse, 2.55f * Pulse));
+	}
+	if (RiftGateLight.IsValid())
+	{
+		RiftGateLight->SetIntensity(5500.0f + 2200.0f * FMath::Sin(RiftGatePulsePhase));
+	}
+
+	const FVector JakUE = FJakCoordMath::GoalPosToUE(Frame.world.jak_pos);
+	const float DistCm = FVector::Dist2D(JakUE, RiftGateLocationUE);
+	bPlayerNearRiftGate = (DistCm <= 620.0f);
+}
+
+void AJakBridgeWorldManager::UpdateZoomerBoatVisual(const JakBridgeFrameSlot& Frame)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const bool bBoatActive = (Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_BOAT_ZOOMER) != 0;
+	if (!bBoatActive)
+	{
+		if (ZoomerBoatActor.IsValid())
+		{
+			ZoomerBoatActor->SetActorHiddenInGame(true);
+		}
+		return;
+	}
+
+	if (!ZoomerBoatActor.IsValid())
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AActor* BoatActor = World->SpawnActor<AActor>(AActor::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, SpawnParams);
+		if (BoatActor)
+		{
+			USceneComponent* Root = NewObject<USceneComponent>(BoatActor, TEXT("BoatRoot"));
+			BoatActor->SetRootComponent(Root);
+			Root->RegisterComponent();
+
+			USkeletalMesh* BoatSkel = nullptr;
+			UStaticMesh* BoatStat = nullptr;
+			ResolveModelMeshes(TEXT("fishermans-boat"), BoatSkel, BoatStat);
+			if (BoatSkel)
+			{
+				USkeletalMeshComponent* SkelComp = NewObject<USkeletalMeshComponent>(BoatActor, TEXT("BoatHullSkelMesh"));
+				SkelComp->SetupAttachment(Root);
+				SkelComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				SkelComp->SetSkinnedAssetAndUpdate(BoatSkel, true);
+				SkelComp->SetRelativeLocation(FVector(0.0f, 0.0f, -35.0f));
+				SkelComp->SetRelativeScale3D(FVector(1.0f));
+				SkelComp->RegisterComponent();
+				ZoomerBoatSkelMesh = SkelComp;
+			}
+			else if (BoatStat)
+			{
+				UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(BoatActor, TEXT("BoatHullMesh"));
+				MeshComp->SetupAttachment(Root);
+				MeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				MeshComp->SetStaticMesh(BoatStat);
+				MeshComp->SetRelativeLocation(FVector(0.0f, 0.0f, -35.0f));
+				MeshComp->SetRelativeScale3D(FVector(1.0f));
+				MeshComp->RegisterComponent();
+				ZoomerBoatMesh = MeshComp;
+			}
+			else
+			{
+				UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(BoatActor, TEXT("BoatHullMesh"));
+				MeshComp->SetupAttachment(Root);
+				MeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				UStaticMesh* FallbackCube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+				if (FallbackCube)
+				{
+					MeshComp->SetStaticMesh(FallbackCube);
+				}
+				MeshComp->SetRelativeLocation(FVector(0.0f, 0.0f, -28.0f));
+				MeshComp->SetRelativeScale3D(FVector(3.4f, 1.55f, 0.42f));
+				MeshComp->RegisterComponent();
+				ZoomerBoatMesh = MeshComp;
+			}
+
+			ZoomerBoatActor = BoatActor;
+		}
+	}
+
+	if (ZoomerBoatActor.IsValid())
+	{
+		ZoomerBoatActor->SetActorHiddenInGame(false);
+		const FVector JakUE = FJakCoordMath::GoalPosToUE(Frame.world.jak_pos);
+		const float Yaw = Frame.world.boat_yaw_rad;
+		const float Roll = Frame.world.boat_roll_rad;
+		const FVector Fwd(FMath::Sin(Yaw), FMath::Cos(Yaw), 0.0f);
+		const FVector Right(FMath::Cos(Yaw), -FMath::Sin(Yaw), 0.0f);
+		const FVector UpTilted = (FVector::UpVector + Right * FMath::Tan(Roll)).GetSafeNormal();
+		const FRotator BoatRot = FRotationMatrix::MakeFromXZ(Fwd, UpTilted).Rotator();
+		ZoomerBoatActor->SetActorLocationAndRotation(JakUE + FVector(0.0f, 0.0f, -15.0f), BoatRot);
 	}
 }

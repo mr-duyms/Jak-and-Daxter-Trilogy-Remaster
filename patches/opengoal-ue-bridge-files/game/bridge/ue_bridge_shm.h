@@ -42,3 +42,11 @@ void ue_bridge_update_sdl_pad(bool connected,
 bool ue_bridge_read_pad(int port, CPadInfo* out_cpad);
 bool ue_bridge_check_shutdown_requested();
 bool ue_bridge_consume_continue_warp(char* out_name, size_t cap);
+
+void ue_bridge_publish_overlay(u32 width, u32 height, bool flip_y, bool active, const u8* rgba);
+bool ue_bridge_should_capture_overlay();
+bool ue_bridge_should_freeze_half_rate();
+void ue_bridge_poll_sdl_gamepad(u64 frame_idx);
+void ue_bridge_shutdown_sdl_gamepad();
+void ue_bridge_extract_jak1_sprites(const DmaTransfer& setup, bool is_pre_sprite_tex);
+void ue_bridge_process_jak1_sprite_dma(DmaFollower dma_copy, u32 next_bucket, bool is_pre_sprite_tex);

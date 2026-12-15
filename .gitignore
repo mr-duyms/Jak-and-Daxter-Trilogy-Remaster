@@ -85,9 +85,12 @@ __pycache__/
 *.7z
 *.rar
 
-# ---------- Settings written by Setup ----------
+# ---------- Settings written by Setup / local overrides ----------
 setup_settings.json
 *.local.json
+CustomOverrides/override_manifest.json
+opengoal_config/OpenGOAL/*/settings/display-settings.json
+opengoal_config/OpenGOAL/*/settings/input-settings.json
 
 # ---------- TEMPORARY Stage 1 hold ----------
 # These existing files contain personal absolute paths (or a generated token)

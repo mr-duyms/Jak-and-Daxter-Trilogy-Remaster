@@ -4,13 +4,18 @@
 #include <cstdint>
 
 static constexpr uint32_t JAK_BRIDGE_MAGIC       = 0x4A414B35; // "JAK5"
-static constexpr uint32_t JAK_BRIDGE_VERSION     = 7;
+static constexpr uint32_t JAK_BRIDGE_VERSION     = 8;
 static constexpr uint32_t JAK_BRIDGE_RING_SLOTS  = 3;
 static constexpr uint32_t JAK_BRIDGE_MAX_ACTORS  = 256;
 static constexpr uint32_t JAK_BRIDGE_MAX_SPRITES = 768;
 static constexpr uint32_t JAK_BRIDGE_MAX_BONES   = 4096;
 static constexpr uint32_t JAK_BRIDGE_MAX_BLERC   = 40;
 static constexpr uint32_t JAK_BRIDGE_MAX_LEVELS  = 12;
+
+static constexpr uint32_t JAK_OVERLAY_MAX_W      = 1280;
+static constexpr uint32_t JAK_OVERLAY_MAX_H      = 720;
+static constexpr uint32_t JAK_OVERLAY_SLOTS      = 2;
+static constexpr const wchar_t* JAK_BRIDGE_OVERLAY_SHM_NAME = L"Local\\JakPoC_Overlay_SHM_v1";
 
 enum JakGameId : uint8_t {
   JAK_GAME_UNKNOWN = 0,
@@ -53,6 +58,14 @@ enum JakInputFlags : uint32_t {
   JAK_INPUT_REQUEST_SHUTDOWN = 1u << 2,
   JAK_INPUT_ALLOW_START      = 1u << 3,
   JAK_INPUT_NEUTRAL_PAD      = 1u << 4,
+  JAK_INPUT_OVERLAY_ALWAYS   = 1u << 5,
+};
+
+enum JakTrilogyFlags : uint32_t {
+  JAK_TRILOGY_FLAG_BOAT_ZOOMER  = 1u << 0,
+  JAK_TRILOGY_FLAG_DARK_SURGE   = 1u << 1,
+  JAK_TRILOGY_FLAG_LIGHT_GLIDE  = 1u << 2,
+  JAK_TRILOGY_FLAG_LIGHT_FREEZE = 1u << 3,
 };
 
 enum JakActorFlags : uint32_t {
@@ -93,7 +106,7 @@ struct alignas(64) JakBridgeInput {
   uint8_t  _pad0[2];
   // Optional debug/warp command channel (UE -> gk)
   uint32_t cmd_seq;
-  uint32_t cmd_type;          // 0=none, 1=load_continue_point, 2=set_tod
+  uint32_t cmd_type;          // 0=none, 2=set_tod, 3=teleport, 4=dev_refill, 5=load_continue, 6=boat_zoomer, 7=trilogy_power
   char     cmd_arg[64];
 };
 
@@ -176,7 +189,11 @@ struct alignas(16) JakBridgeWorldState {
   float    light_eco;         // Jak 3 eco-pill-light
   float    gun_ammo[4];       // Jak 2/3 Yellow, Red, Blue, Dark ammo
   float    shield;            // Jak 2/3 / vehicle shield
-  uint32_t _pad_trilogy2;
+  uint32_t active_trilogy_flags; // JakTrilogyFlags bitmask
+  float    boat_yaw_rad;      // Zoomer-physics boat heading (UE/GOAL yaw)
+  float    boat_roll_rad;     // Zoomer-physics boat bank angle
+  float    boat_speed_mps;    // Zoomer-physics boat speed (m/s)
+  uint32_t _pad_trilogy3;
 };
 
 struct alignas(16) JakBridgeActor {
@@ -217,6 +234,23 @@ struct alignas(64) JakBridgeFrameSlot {
   JakBridgeSprite     sprites[JAK_BRIDGE_MAX_SPRITES];
   JakMat4f            bone_pool[JAK_BRIDGE_MAX_BONES];
   JakMat4f            skin_pool[JAK_BRIDGE_MAX_BONES];
+};
+
+struct alignas(64) JakBridgeOverlaySlot {
+  uint64_t seq;
+  uint32_t width;
+  uint32_t height;
+  uint32_t flip_y;
+  uint32_t active;
+  uint8_t  rgba[JAK_OVERLAY_MAX_W * JAK_OVERLAY_MAX_H * 4];
+};
+
+struct alignas(64) JakBridgeOverlayShared {
+  uint32_t              magic;
+  uint32_t              version;
+  std::atomic<uint32_t> write_slot;
+  std::atomic<uint64_t> published_seq;
+  JakBridgeOverlaySlot  slots[JAK_OVERLAY_SLOTS];
 };
 
 struct alignas(64) JakBridgeSharedMemory {

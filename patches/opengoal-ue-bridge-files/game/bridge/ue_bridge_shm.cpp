@@ -22,11 +22,16 @@
 
 #include "JakBridgeShared.h"
 
+#include "third-party/SDL/include/SDL3/SDL.h"
+
+#include "common/dma/dma_chain_read.h"
+#include "common/dma/gs.h"
 #include "common/goal_constants.h"
 #include "common/log/log.h"
 #include "common/symbols.h"
 #include "common/util/FileUtil.h"
 
+#include "game/graphics/opengl_renderer/sprite/sprite_common.h"
 #include "game/kernel/common/kernel_types.h"
 #include "game/kernel/common/kscheme.h"
 #include "game/kernel/jak1/kscheme.h"
@@ -40,6 +45,14 @@ HANDLE g_shm_handle = nullptr;
 HANDLE g_frame_event = nullptr;
 HANDLE g_input_event = nullptr;
 JakBridgeSharedMemory* g_shm = nullptr;
+
+HANDLE g_overlay_shm_handle = nullptr;
+JakBridgeOverlayShared* g_overlay_shm = nullptr;
+uint64_t g_overlay_seq = 0;
+
+SDL_Gamepad* g_sdl_gamepad = nullptr;
+bool g_sdl_init_ok = false;
+u64 g_last_hotplug_probe_frame = 0;
 
 uint32_t g_write_slot = 0;
 bool g_in_frame = false;
@@ -70,6 +83,20 @@ std::unordered_set<std::string> g_dumped_joint_models;
 double g_qpc_inv_freq = 0.0;
 
 float g_locked_tod_hour = -1.0f;  // <0: normal OpenGOAL cycle; >=0: time-locked at exact hour
+
+// Zoomer-Physics Boat Mode & Cross-Game Trilogy Powers state
+bool g_boat_zoomer_active = false;
+float g_boat_yaw_rad = 0.0f;
+float g_boat_roll_rad = 0.0f;
+float g_boat_speed_mps = 0.0f;
+float g_boat_vel_xz_mps[2] = {0.0f, 0.0f};
+float g_boat_vel_y_mps = 0.0f;
+bool g_boat_prev_cross = false;
+
+bool g_trilogy_dark_surge = false;
+bool g_trilogy_light_glide = false;
+bool g_trilogy_light_freeze = false;
+bool g_overlay_capture_needed = false;
 
 uint32_t fnv1a_32(const char* s) {
   uint32_t h = 2166136261u;
@@ -526,11 +553,10 @@ void maybe_dump_joint_hierarchy(const char* model_name, u32 joints_ptr, u16 num_
   g_dumped_joint_models.insert(model_name);
 
   try {
-    // Repo-portable: JAK_JOINT_DUMP_DIR overrides; default is ./joint_dumps under the cwd.
-    const char* dump_env = std::getenv("JAK_JOINT_DUMP_DIR");
+    const char* env_dump = std::getenv("JAK_JOINT_DUMP_DIR");
     std::filesystem::path dump_dir =
-        (dump_env && dump_env[0]) ? std::filesystem::path(dump_env)
-                                  : std::filesystem::path("joint_dumps");
+        (env_dump && env_dump[0]) ? std::filesystem::path(env_dump)
+                                  : (std::filesystem::current_path() / "joint_dumps");
     std::filesystem::create_directories(dump_dir);
     std::filesystem::path out_path = dump_dir / (std::string(model_name) + ".json");
     std::ofstream ofs(out_path, std::ios::trunc);
@@ -719,6 +745,25 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
       g_deferred_tp_active = false;
       std::lock_guard<std::mutex> lk(g_hint_mtx);
       g_pending_continue_warp = pending_cmd_arg;
+    } else if (pending_cmd_type == 6) {
+      if (strncmp(pending_cmd_arg, "on", 2) == 0) g_boat_zoomer_active = true;
+      else if (strncmp(pending_cmd_arg, "off", 3) == 0) g_boat_zoomer_active = false;
+      else g_boat_zoomer_active = !g_boat_zoomer_active;
+      g_boat_vel_xz_mps[0] = 0.0f;
+      g_boat_vel_xz_mps[1] = 0.0f;
+      g_boat_vel_y_mps = 0.0f;
+      g_boat_speed_mps = 0.0f;
+      g_boat_roll_rad = 0.0f;
+      lg::info("[UEBridge] Zoomer-Physics Boat Mode -> {}", g_boat_zoomer_active ? "ON" : "OFF");
+    } else if (pending_cmd_type == 7) {
+      if (strcmp(pending_cmd_arg, "dark:1") == 0) g_trilogy_dark_surge = true;
+      else if (strcmp(pending_cmd_arg, "dark:0") == 0) g_trilogy_dark_surge = false;
+      else if (strcmp(pending_cmd_arg, "glide:1") == 0) g_trilogy_light_glide = true;
+      else if (strcmp(pending_cmd_arg, "glide:0") == 0) g_trilogy_light_glide = false;
+      else if (strcmp(pending_cmd_arg, "freeze:1") == 0) g_trilogy_light_freeze = true;
+      else if (strcmp(pending_cmd_arg, "freeze:0") == 0) g_trilogy_light_freeze = false;
+      lg::info("[UEBridge] Trilogy Powers -> dark={} glide={} freeze={}",
+               g_trilogy_dark_surge ? 1 : 0, g_trilogy_light_glide ? 1 : 0, g_trilogy_light_freeze ? 1 : 0);
     }
   }
 
@@ -840,6 +885,109 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
             memcpy(g_ee_main_mem + root + 60, vel_zero, sizeof(vel_zero));
             did_teleport = true;
             g_deferred_tp_active = false;
+          }
+        }
+
+        // --- Zoomer-Physics Boat Mode (Jak 1: replaces rigid-body / spooled boat with responsive Zoomer hover dynamics) ---
+        if (is_j1 && g_boat_zoomer_active && !g_hint_cutscene) {
+          const bool ue_conn = (g_shm && (g_shm->input.flags & JAK_INPUT_UE_CONNECTED) != 0);
+          u16 b_btns = (ue_conn ? g_shm->input.buttons : 0) | (g_sdl_connected ? g_sdl_buttons : 0);
+          auto pick_ax = [](u8 a, u8 b) -> u8 {
+            return (std::abs(static_cast<int>(a) - 127) >= std::abs(static_cast<int>(b) - 127)) ? a : b;
+          };
+          const u8 lx = pick_ax(ue_conn ? g_shm->input.left_x : 127, g_sdl_connected ? g_sdl_lx : 127);
+          const u8 ly = pick_ax(ue_conn ? g_shm->input.left_y : 127, g_sdl_connected ? g_sdl_ly : 127);
+
+          const float steer = std::clamp((static_cast<float>(lx) - 127.0f) / 127.0f, -1.0f, 1.0f);
+          const float throttle = std::clamp(-(static_cast<float>(ly) - 127.0f) / 127.0f, -1.0f, 1.0f);
+          const bool boost = (b_btns & JAK_BTN_R1) != 0;
+          const bool cross = (b_btns & JAK_BTN_CROSS) != 0;
+          const float dt = 1.0f / 60.0f;
+
+          // Initialize boat heading from camera forward on first tick
+          if (std::fabs(g_boat_speed_mps) < 0.01f && std::fabs(steer) < 0.05f && std::fabs(throttle) < 0.05f) {
+            const float fx = slot.camera.inv_camera_rot[2][0];
+            const float fz = slot.camera.inv_camera_rot[2][2];
+            if ((fx * fx + fz * fz) > 1e-4f) {
+              g_boat_yaw_rad = std::atan2(fx, fz);
+            }
+          }
+
+          g_boat_yaw_rad += steer * 2.15f * dt;
+          const float max_spd = boost ? 38.0f : 27.0f;
+          const float accel = boost ? 42.0f : 28.0f;
+          const float dir_x = std::sin(g_boat_yaw_rad);
+          const float dir_z = std::cos(g_boat_yaw_rad);
+
+          // Zoomer-style thrust + lateral carve damping
+          g_boat_vel_xz_mps[0] += dir_x * throttle * accel * dt;
+          g_boat_vel_xz_mps[1] += dir_z * throttle * accel * dt;
+          const float drag = std::fabs(throttle) > 0.05f ? 0.972f : 0.935f;
+          g_boat_vel_xz_mps[0] *= drag;
+          g_boat_vel_xz_mps[1] *= drag;
+          const float spd = std::sqrt(g_boat_vel_xz_mps[0] * g_boat_vel_xz_mps[0] +
+                                      g_boat_vel_xz_mps[1] * g_boat_vel_xz_mps[1]);
+          if (spd > max_spd) {
+            const float s = max_spd / spd;
+            g_boat_vel_xz_mps[0] *= s;
+            g_boat_vel_xz_mps[1] *= s;
+            g_boat_speed_mps = max_spd;
+          } else {
+            g_boat_speed_mps = spd;
+          }
+          const float target_roll = -steer * 0.32f * std::clamp(g_boat_speed_mps / 18.0f, 0.15f, 1.0f);
+          g_boat_roll_rad += (target_roll - g_boat_roll_rad) * 0.16f;
+
+          float pos_m[3] = {cur_pos[0] / 4096.0f, cur_pos[1] / 4096.0f, cur_pos[2] / 4096.0f};
+          pos_m[0] += g_boat_vel_xz_mps[0] * dt;
+          pos_m[2] += g_boat_vel_xz_mps[1] * dt;
+
+          const float water_hover_y = 0.65f + 0.08f * std::sin(static_cast<float>(slot.frame_seq) * 0.08f);
+          if (cross && !g_boat_prev_cross && pos_m[1] <= water_hover_y + 0.45f) {
+            g_boat_vel_y_mps = 13.5f;
+          }
+          g_boat_prev_cross = cross;
+          if (pos_m[1] > water_hover_y + 0.05f || g_boat_vel_y_mps > 0.0f) {
+            g_boat_vel_y_mps -= 34.0f * dt;
+            pos_m[1] += g_boat_vel_y_mps * dt;
+            if (pos_m[1] <= water_hover_y) {
+              pos_m[1] = water_hover_y;
+              g_boat_vel_y_mps = 0.0f;
+            }
+          } else {
+            pos_m[1] += (water_hover_y - pos_m[1]) * 0.25f;
+            g_boat_vel_y_mps = 0.0f;
+          }
+
+          float new_pos_goal[3] = {pos_m[0] * 4096.0f, pos_m[1] * 4096.0f, pos_m[2] * 4096.0f};
+          float new_vel_goal[3] = {g_boat_vel_xz_mps[0] * 4096.0f, g_boat_vel_y_mps * 4096.0f, g_boat_vel_xz_mps[1] * 4096.0f};
+          memcpy(g_ee_main_mem + root + 12, new_pos_goal, sizeof(new_pos_goal));
+          memcpy(g_ee_main_mem + root + 60, new_vel_goal, sizeof(new_vel_goal));
+        } else {
+          // --- Cross-Game Trilogy Powers (Jak 2 Dark Surge & Jak 3 Light Glide in earlier games) ---
+          float vel_goal[3] = {};
+          if (ee_read(root + 60, vel_goal)) {
+            bool vel_changed = false;
+            if (is_j1 && g_trilogy_dark_surge) {
+              const float hv = std::sqrt(vel_goal[0] * vel_goal[0] + vel_goal[2] * vel_goal[2]);
+              const float max_hv = 17.5f * 4096.0f;
+              if (hv > 1.5f * 4096.0f && hv < max_hv) {
+                vel_goal[0] *= 1.025f;
+                vel_goal[2] *= 1.025f;
+                vel_changed = true;
+              }
+            }
+            if ((is_j1 || is_j2) && g_trilogy_light_glide) {
+              const bool ue_conn = (g_shm && (g_shm->input.flags & JAK_INPUT_UE_CONNECTED) != 0);
+              const u16 btns = (ue_conn ? g_shm->input.buttons : 0) | (g_sdl_connected ? g_sdl_buttons : 0);
+              if ((btns & JAK_BTN_CROSS) != 0 && vel_goal[1] < (-2.2f * 4096.0f)) {
+                vel_goal[1] = -2.2f * 4096.0f;
+                vel_changed = true;
+              }
+            }
+            if (vel_changed) {
+              memcpy(g_ee_main_mem + root + 60, vel_goal, sizeof(vel_goal));
+            }
           }
         }
         ee_read(root + 12, slot.world.jak_pos);
@@ -1174,6 +1322,16 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
     }
   }
 
+  uint32_t tflags = 0;
+  if (is_j1 && g_boat_zoomer_active) tflags |= JAK_TRILOGY_FLAG_BOAT_ZOOMER;
+  if (g_trilogy_dark_surge) tflags |= JAK_TRILOGY_FLAG_DARK_SURGE;
+  if (g_trilogy_light_glide) tflags |= JAK_TRILOGY_FLAG_LIGHT_GLIDE;
+  if (g_trilogy_light_freeze) tflags |= JAK_TRILOGY_FLAG_LIGHT_FREEZE;
+  slot.world.active_trilogy_flags = tflags;
+  slot.world.boat_yaw_rad = g_boat_yaw_rad;
+  slot.world.boat_roll_rad = g_boat_roll_rad;
+  slot.world.boat_speed_mps = g_boat_speed_mps;
+
   // *master-mode* symbol ('game, 'pause, 'progress, 'menu, 'freeze)
   if (const u32 sym_off = resolve_cached_sym(g_sym_cache.master_mode, "*master-mode*");
       sym_off != 0) {
@@ -1191,6 +1349,10 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   }
   if (!is_j1) {
     slot.world.progress_active = (slot.world.master_mode == JAK_MODE_PROGRESS) ? 1u : 0u;
+    const bool has_title = (slot.world.active_level_count > 0 && strcmp(slot.world.active_levels[0], "title") == 0);
+    const bool ov_always = (g_shm && (g_shm->input.flags & JAK_INPUT_OVERLAY_ALWAYS) != 0);
+    g_overlay_capture_needed = ov_always || (slot.world.progress_active != 0) ||
+        (slot.world.master_mode != JAK_MODE_GAME) || (slot.camera.is_cutscene != 0) || has_title;
     return;
   }
 
@@ -1261,6 +1423,10 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
       }
     }
   }
+  const bool has_title = (slot.world.active_level_count > 0 && strcmp(slot.world.active_levels[0], "title") == 0);
+  const bool ov_always = (g_shm && (g_shm->input.flags & JAK_INPUT_OVERLAY_ALWAYS) != 0);
+  g_overlay_capture_needed = ov_always || (slot.world.progress_active != 0) ||
+      (slot.world.master_mode != JAK_MODE_GAME) || (slot.camera.is_cutscene != 0) || has_title;
 }
 
 }  // namespace
@@ -1312,12 +1478,43 @@ bool ue_bridge_init() {
   g_shm->active_game_id = current_jak_game_id();
   g_shm->gk_ready = 0;
 
-  lg::info("[UEBridge] Shared memory ready ({} KB, pid={})",
-           sizeof(JakBridgeSharedMemory) / 1024, g_shm->gk_pid);
+  // Map 2D OG Menu/Cutscene Overlay SHM
+  if (!g_overlay_shm) {
+    g_overlay_shm_handle = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+                                              static_cast<DWORD>(sizeof(JakBridgeOverlayShared)),
+                                              JAK_BRIDGE_OVERLAY_SHM_NAME);
+    if (g_overlay_shm_handle) {
+      bool ov_exists = (GetLastError() == ERROR_ALREADY_EXISTS);
+      g_overlay_shm = static_cast<JakBridgeOverlayShared*>(
+          MapViewOfFile(g_overlay_shm_handle, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(JakBridgeOverlayShared)));
+      if (g_overlay_shm && (!ov_exists || g_overlay_shm->magic != JAK_BRIDGE_MAGIC ||
+                            g_overlay_shm->version != JAK_BRIDGE_VERSION)) {
+        memset(g_overlay_shm, 0, sizeof(JakBridgeOverlayShared));
+        g_overlay_shm->magic = JAK_BRIDGE_MAGIC;
+        g_overlay_shm->version = JAK_BRIDGE_VERSION;
+        g_overlay_shm->write_slot.store(0, std::memory_order_relaxed);
+        g_overlay_shm->published_seq.store(0, std::memory_order_relaxed);
+      }
+    }
+  }
+  g_overlay_capture_needed = true;
+
+  lg::info("[UEBridge] Shared memory ready ({} KB, overlay {} MB, pid={})",
+           sizeof(JakBridgeSharedMemory) / 1024, sizeof(JakBridgeOverlayShared) / (1024 * 1024),
+           g_shm->gk_pid);
   return true;
 }
 
 void ue_bridge_shutdown() {
+  ue_bridge_shutdown_sdl_gamepad();
+  if (g_overlay_shm) {
+    UnmapViewOfFile(g_overlay_shm);
+    g_overlay_shm = nullptr;
+  }
+  if (g_overlay_shm_handle) {
+    CloseHandle(g_overlay_shm_handle);
+    g_overlay_shm_handle = nullptr;
+  }
   if (g_shm) {
     g_shm->gk_ready = 0;
     UnmapViewOfFile(g_shm);
@@ -1736,7 +1933,7 @@ bool ue_bridge_read_pad(int port, CPadInfo* out_cpad) {
       ? static_cast<u16>(JAK_BTN_SELECT | JAK_BTN_R3 | JAK_BTN_R2)
       : static_cast<u16>(JAK_BTN_SELECT | JAK_BTN_R3);
   u16 filtered_btns = merged_btns & static_cast<u16>(~blocked_btns);
-  if ((ue_flags & JAK_INPUT_ALLOW_START) == 0 && !in_cutscene) {
+  if ((ue_flags & JAK_INPUT_ALLOW_START) == 0 && !in_cutscene && !(sdl_conn && (sdl_btns & JAK_BTN_START) != 0)) {
     filtered_btns &= static_cast<u16>(~JAK_BTN_START);
   }
   out_cpad->button0 = filtered_btns;
@@ -1771,4 +1968,139 @@ bool ue_bridge_consume_continue_warp(char* out_name, size_t cap) {
   out_name[cap - 1] = '\0';
   g_pending_continue_warp.clear();
   return true;
+}
+
+void ue_bridge_publish_overlay(u32 width, u32 height, bool flip_y, bool active, const u8* rgba) {
+  if (!g_overlay_shm || g_overlay_shm->magic != JAK_BRIDGE_MAGIC ||
+      g_overlay_shm->version != JAK_BRIDGE_VERSION) {
+    return;
+  }
+  const uint32_t w_idx = g_overlay_shm->write_slot.load(std::memory_order_relaxed) % JAK_OVERLAY_SLOTS;
+  JakBridgeOverlaySlot& slot = g_overlay_shm->slots[w_idx];
+  const uint64_t next_seq = ++g_overlay_seq;
+  slot.seq = next_seq;
+  slot.active = (active && rgba && width > 0 && height > 0) ? 1u : 0u;
+  slot.flip_y = flip_y ? 1u : 0u;
+  if (slot.active) {
+    const uint32_t cw = std::min<uint32_t>(width, JAK_OVERLAY_MAX_W);
+    const uint32_t ch = std::min<uint32_t>(height, JAK_OVERLAY_MAX_H);
+    slot.width = cw;
+    slot.height = ch;
+    if (cw == width && ch == height) {
+      memcpy(slot.rgba, rgba, static_cast<size_t>(cw) * static_cast<size_t>(ch) * 4u);
+    } else {
+      for (uint32_t row = 0; row < ch; ++row) {
+        memcpy(slot.rgba + static_cast<size_t>(row) * cw * 4u,
+               rgba + static_cast<size_t>(row) * width * 4u,
+               static_cast<size_t>(cw) * 4u);
+      }
+    }
+  } else {
+    slot.width = 0;
+    slot.height = 0;
+  }
+  std::atomic_thread_fence(std::memory_order_release);
+  g_overlay_shm->write_slot.store((w_idx + 1u) % JAK_OVERLAY_SLOTS, std::memory_order_relaxed);
+  g_overlay_shm->published_seq.store(next_seq, std::memory_order_release);
+}
+
+bool ue_bridge_should_capture_overlay() {
+  return g_overlay_capture_needed;
+}
+
+bool ue_bridge_should_freeze_half_rate() {
+  return g_trilogy_light_freeze;
+}
+
+void ue_bridge_poll_sdl_gamepad(u64 frame_idx) {
+  if (!g_sdl_init_ok) {
+    if (SDL_InitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK)) {
+      g_sdl_init_ok = true;
+    } else {
+      return;
+    }
+  }
+
+  SDL_PumpEvents();
+  SDL_UpdateGamepads();
+
+  SDL_Gamepad* pad = g_sdl_gamepad;
+  if (pad && !SDL_GamepadConnected(pad)) {
+    lg::info("[UEBridge] SDL3 gamepad disconnected");
+    SDL_CloseGamepad(pad);
+    pad = nullptr;
+    g_sdl_gamepad = nullptr;
+  }
+
+  if (!pad && (frame_idx - g_last_hotplug_probe_frame) >= 30) {
+    g_last_hotplug_probe_frame = frame_idx;
+    int gp_count = 0;
+    if (SDL_JoystickID* ids = SDL_GetGamepads(&gp_count)) {
+      if (gp_count > 0) {
+        pad = SDL_OpenGamepad(ids[0]);
+        if (pad) {
+          const char* nm = SDL_GetGamepadName(pad);
+          lg::info("[UEBridge] Opened SDL3 gamepad: '{}'", nm ? nm : "Unknown");
+          g_sdl_gamepad = pad;
+        }
+      }
+      SDL_free(ids);
+    }
+  }
+
+  if (!pad) {
+    ue_bridge_update_sdl_pad(false, "", 0, 127, 127, 127, 127);
+    return;
+  }
+
+  u16 btns = 0;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH))          btns |= JAK_BTN_CROSS;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST))           btns |= JAK_BTN_CIRCLE;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST))           btns |= JAK_BTN_SQUARE;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_NORTH))          btns |= JAK_BTN_TRIANGLE;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))  btns |= JAK_BTN_L1;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) btns |= JAK_BTN_R1;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_STICK))     btns |= JAK_BTN_L3;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK))    btns |= JAK_BTN_R3;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START))          btns |= JAK_BTN_START;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK))           btns |= JAK_BTN_SELECT;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP))        btns |= JAK_BTN_DUP;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT))     btns |= JAK_BTN_DRIGHT;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN))      btns |= JAK_BTN_DDOWN;
+  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT))      btns |= JAK_BTN_DLEFT;
+  if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000)  btns |= JAK_BTN_L2;
+  if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) btns |= JAK_BTN_R2;
+
+  auto map_stick = [](Sint16 v) -> u8 {
+    if (std::abs(static_cast<int>(v)) < 3000) {
+      return 127;
+    }
+    const float norm = static_cast<float>(v) / 32768.0f;
+    return static_cast<u8>(std::clamp(static_cast<int>(std::lround(127.0f + norm * 127.0f)), 0, 255));
+  };
+
+  const u8 lx = map_stick(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX));
+  const u8 ly = map_stick(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY));
+  const u8 rx = map_stick(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX));
+  const u8 ry = map_stick(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY));
+
+  ue_bridge_update_sdl_pad(true, SDL_GetGamepadName(pad), btns, lx, ly, rx, ry);
+
+  u8 rumble_low = 0, rumble_high = 0;
+  ue_bridge_get_rumble(rumble_low, rumble_high);
+  if (rumble_low > 0 || rumble_high > 0) {
+    SDL_RumbleGamepad(pad, static_cast<Uint16>(rumble_low) * 257u,
+                      static_cast<Uint16>(rumble_high) * 257u, 200);
+  }
+}
+
+void ue_bridge_shutdown_sdl_gamepad() {
+  if (g_sdl_gamepad) {
+    SDL_CloseGamepad(g_sdl_gamepad);
+    g_sdl_gamepad = nullptr;
+  }
+  if (g_sdl_init_ok) {
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK);
+    g_sdl_init_ok = false;
+  }
 }

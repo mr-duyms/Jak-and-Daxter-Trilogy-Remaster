@@ -434,6 +434,32 @@ struct SpriteBucketParser {
   }
 };
 
+static void process_jak1_sprite_dma_impl(DmaFollower dma_copy, u32 next_bucket, bool is_pre_sprite_tex) {
+  SpriteBucketParser sprite_parser;
+  u32 tag_guard = 0;
+  while (!dma_copy.ended() && dma_copy.current_tag_offset() != next_bucket) {
+    auto t = dma_copy.read_and_advance();
+    if (is_pre_sprite_tex && t.size_bytes == 16 &&
+        t.vifcode0().kind == VifCode::Kind::PC_PORT && t.vif1() == 3 && t.data) {
+      struct {
+        u64 page;
+        s64 mode;
+      } up{};
+      memcpy(&up, t.data, sizeof(up));
+      const u32 page_ee = static_cast<u32>(up.page);
+      if (g_ee_main_mem && page_ee >= 0x80000u &&
+          page_ee <= EE_MAIN_MEM_SIZE - sizeof(GoalTexturePage)) {
+        record_tpage_upload(g_ee_main_mem + page_ee, static_cast<int>(up.mode), s7.offset);
+      }
+    } else if (!is_pre_sprite_tex) {
+      sprite_parser.process_transfer(t);
+    }
+    if (++tag_guard > 200000) {
+      break;
+    }
+  }
+}
+
 void process_jak1_dma_headless(DmaFollower dma,
                                const std::vector<std::string>& levels,
                                u64 frame_seq,
@@ -787,6 +813,10 @@ void ueb_set_pmode_alp(float val) {
 
 }  // namespace
 
+void ue_bridge_process_jak1_sprite_dma(DmaFollower dma_copy, u32 next_bucket, bool is_pre_sprite_tex) {
+  process_jak1_sprite_dma_impl(dma_copy, next_bucket, is_pre_sprite_tex);
+}
+
 void UEBridgeDisplay::render() {
   if (!g_ue_bridge_state) {
     return;
@@ -873,8 +903,11 @@ void UEBridgeDisplay::render() {
       std::lock_guard<std::mutex> lock(g_ue_bridge_state->mtx);
       last_eng = g_ue_bridge_state->last_engine_time;
     }
+    const float target_fps = ue_bridge_should_freeze_half_rate()
+        ? (Gfx::g_global_settings.target_fps * 0.5f)
+        : Gfx::g_global_settings.target_fps;
     g_ue_bridge_state->frame_limiter.run(
-        Gfx::g_global_settings.target_fps, Gfx::g_global_settings.experimental_accurate_lag,
+        target_fps, Gfx::g_global_settings.experimental_accurate_lag,
         Gfx::g_global_settings.sleep_in_frame_limiter, last_eng);
   }
 

@@ -39,6 +39,9 @@ public:
 	bool AreActiveSublevelsVisible() const;
 	bool IsLevelStreamedAndVisible(const FString& LevelName) const;
 
+	void LoadCustomOverridesManifest();
+	bool IsNearRiftGate(FString& OutLabel, EJakGameId& OutTargetGame) const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
@@ -50,6 +53,8 @@ private:
 	void UpdateBiomeAtmosphere(const struct JakBridgeFrameSlot& Frame);
 	void UpdateSunFromTimeOfDay(float TimeOfDayHours);
 	void UpdateEcoSprites(const struct JakBridgeFrameSlot& Frame);
+	void UpdateRiftGate(const struct JakBridgeFrameSlot& Frame, float DeltaTime);
+	void UpdateZoomerBoatVisual(const struct JakBridgeFrameSlot& Frame);
 
 	UPROPERTY()
 	TMap<uint32, TObjectPtr<AJakBridgeActorVisual>> ActiveActors;
@@ -115,6 +120,19 @@ private:
 	TWeakObjectPtr<AExponentialHeightFog> CachedHeightFog;
 	TWeakObjectPtr<APostProcessVolume> CachedPostProcess;
 	TWeakObjectPtr<AActor> CachedOceanActor;
+	TWeakObjectPtr<AActor> RiftGateActor;
+	TWeakObjectPtr<class UStaticMeshComponent> RiftGateMesh;
+	TWeakObjectPtr<class UPointLightComponent> RiftGateLight;
+	bool bHasRiftGatePos = false;
+	FVector RiftGateLocationUE = FVector::ZeroVector;
+	EJakGameId RiftGateTargetGame = EJakGameId::Jak2;
+	FString RiftGateLabel;
+	float RiftGatePulsePhase = 0.0f;
+	bool bPlayerNearRiftGate = false;
+
+	TWeakObjectPtr<AActor> ZoomerBoatActor;
+	TWeakObjectPtr<class UStaticMeshComponent> ZoomerBoatMesh;
+	TWeakObjectPtr<class USkeletalMeshComponent> ZoomerBoatSkelMesh;
 
 	EJakGameId ActiveGameId = EJakGameId::Jak1;
 	int32 AutoVerifyShotFrame = 0;

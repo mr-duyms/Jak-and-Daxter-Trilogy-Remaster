@@ -5,6 +5,7 @@
 #include "JakCoordMath.h"
 #include "SJakRemasterMenu.h"
 
+#include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -23,9 +24,13 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
+#include "RHICommandList.h"
+#include "RHI.h"
+#include "RenderingThread.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "TextureResource.h"
 #include "UnrealClient.h"
 #include "Widgets/SWeakWidget.h"
 
@@ -137,6 +142,18 @@ const TCHAR* kHudModeLabels[] = {
 	TEXT("Always On (OG)"),
 	TEXT("Remaster Minimal"),
 	TEXT("Hidden")
+};
+
+const TCHAR* kOgOverlayLabels[] = {
+	TEXT("Auto (OG Menus & Cutscenes)"),
+	TEXT("Always On (OG 2D HUD + Menus)"),
+	TEXT("Off (UE5 Minimal)")
+};
+
+const TCHAR* kTrilogyJumpLabels[] = {
+	TEXT("Jak 1: Sandover Village"),
+	TEXT("Jak 2: Haven City"),
+	TEXT("Jak 3: Spargus City")
 };
 
 constexpr float kFovOffsets[] = { 0.0f, 10.0f, 20.0f, -5.0f };
@@ -578,10 +595,10 @@ int32 AJakBridgeHUD::GetTabRowCount(int32 TabIdx) const
 {
 	switch (TabIdx)
 	{
-		case 0:  return 19; // Settings (+ Return to Trilogy Hub + Quit to Desktop)
-		case 1:  return IsJak1Active() ? 10 : 9; // Dev Options (Sandover Quick Spot hidden in Jak 2/3)
+		case 0:  return 20; // Settings (+ OG Overlay Mode + Return to Trilogy Hub + Quit to Desktop)
+		case 1:  return IsJak1Active() ? 15 : 14; // Dev Options + Zoomer Boat + Cross-Game Powers + Chapter Jump
 		case 2:  return 2;  // Progress & Saves actions
-		default: return 19;
+		default: return 20;
 	}
 }
 
@@ -589,12 +606,12 @@ bool AJakBridgeHUD::IsValueRow(int32 TabIdx, int32 RowIdx) const
 {
 	if (TabIdx == 0)
 	{
-		return (RowIdx >= 1 && RowIdx <= 16);
+		return (RowIdx >= 1 && RowIdx <= 17);
 	}
 	if (TabIdx == 1)
 	{
 		const int32 EffIdx = (!IsJak1Active() && RowIdx >= 1) ? (RowIdx + 1) : RowIdx;
-		return (EffIdx == 0 || EffIdx == 1 || (EffIdx >= 3 && EffIdx <= 7));
+		return (EffIdx == 0 || EffIdx == 1 || (EffIdx >= 3 && EffIdx <= 7) || (EffIdx >= 10 && EffIdx <= 14));
 	}
 	return false;
 }
@@ -693,6 +710,7 @@ void AJakBridgeHUD::SaveRemasterSettings() const
 	Root->SetNumberField(TEXT("MaxFpsIdx"), MaxFpsIdx);
 	Root->SetBoolField(TEXT("bUseAuthenticChars"), bUseAuthenticChars);
 	Root->SetNumberField(TEXT("HudModeIdx"), HudModeIdx);
+	Root->SetNumberField(TEXT("OgOverlayModeIdx"), OgOverlayModeIdx);
 	Root->SetNumberField(TEXT("TimeOfDayPresetIdx"), TimeOfDayPresetIdx);
 	Root->SetNumberField(TEXT("FovModeIdx"), FovModeIdx);
 	Root->SetBoolField(TEXT("bDevCoordsOverlay"), bDevCoordsOverlay);
@@ -754,6 +772,7 @@ void AJakBridgeHUD::LoadRemasterSettings(APlayerController* PC, UJakBridgeSubsys
 	bool bAuth = bUseAuthenticChars;
 	if (Root->TryGetBoolField(TEXT("bUseAuthenticChars"), bAuth)) bUseAuthenticChars = bAuth;
 	HudModeIdx = ReadIdx(TEXT("HudModeIdx"), HudModeIdx, UE_ARRAY_COUNT(kHudModeLabels) - 1);
+	OgOverlayModeIdx = ReadIdx(TEXT("OgOverlayModeIdx"), OgOverlayModeIdx, UE_ARRAY_COUNT(kOgOverlayLabels) - 1);
 	TimeOfDayPresetIdx = ReadIdx(TEXT("TimeOfDayPresetIdx"), TimeOfDayPresetIdx, UE_ARRAY_COUNT(kTodLabels) - 1);
 	FovModeIdx = ReadIdx(TEXT("FovModeIdx"), FovModeIdx, UE_ARRAY_COUNT(kFovLabels) - 1);
 	bool bDevCoords = bDevCoordsOverlay;
@@ -769,6 +788,10 @@ void AJakBridgeHUD::LoadRemasterSettings(APlayerController* PC, UJakBridgeSubsys
 	HudCurrentAlpha = bHideGameplayHud ? 0.0f : 1.0f;
 
 	ApplyRenderSettings(PC);
+	if (Bridge)
+	{
+		Bridge->SetOverlayAlways(OgOverlayModeIdx == 1);
+	}
 	if (AJakBridgeWorldManager* WM = FindWorldManager())
 	{
 		WM->SetUseAuthenticCharacters(bUseAuthenticChars);
@@ -997,7 +1020,17 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				HudCurrentAlpha = bHideGameplayHud ? 0.0f : 1.0f;
 				break;
 			}
-			case 15: // Time of Day
+			case 15: // OG Overlay Mode
+			{
+				const int32 N = UE_ARRAY_COUNT(kOgOverlayLabels);
+				OgOverlayModeIdx = (OgOverlayModeIdx + StepDir + N) % N;
+				if (Bridge)
+				{
+					Bridge->SetOverlayAlways(OgOverlayModeIdx == 1);
+				}
+				break;
+			}
+			case 16: // Time of Day
 			{
 				const int32 N = UE_ARRAY_COUNT(kTodHours);
 				TimeOfDayPresetIdx = (TimeOfDayPresetIdx + StepDir + N) % N;
@@ -1008,7 +1041,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				}
 				break;
 			}
-			case 16: // Camera FOV
+			case 17: // Camera FOV
 			{
 				const int32 N = UE_ARRAY_COUNT(kFovLabels);
 				FovModeIdx = (FovModeIdx + StepDir + N) % N;
@@ -1018,7 +1051,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				}
 				break;
 			}
-			case 17: // Return to Trilogy Hub
+			case 18: // Return to Trilogy Hub
 				if (bFromConfirm)
 				{
 					SetMenuOpen(PC, Bridge, false);
@@ -1029,7 +1062,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 					}
 				}
 				break;
-			case 18: // Quit to Desktop
+			case 19: // Quit to Desktop
 				if (bFromConfirm)
 				{
 					if (Bridge) Bridge->StopBridge();
@@ -1039,7 +1072,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 			default:
 				break;
 		}
-		if (SelectedIndex >= 1 && SelectedIndex <= 16)
+		if (SelectedIndex >= 1 && SelectedIndex <= 17)
 		{
 			SaveRemasterSettings();
 		}
@@ -1130,6 +1163,51 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 					SetMenuOpen(PC, Bridge, false);
 				}
 				break;
+			case 10: // Drive Boat (Zoomer Physics) [B]
+				if (Bridge && Bridge->GetActiveGameId() == EJakGameId::Jak1)
+				{
+					Bridge->SendBoatZoomerMode(-1);
+				}
+				break;
+			case 11: // Dark Jak Surge [Z]
+				if (Bridge && Bridge->HasValidFrame())
+				{
+					const bool bDarkOn = (Bridge->GetCurrentFrame().world.active_trilogy_flags & JAK_TRILOGY_FLAG_DARK_SURGE) != 0;
+					Bridge->SendTrilogyPower(bDarkOn ? TEXT("dark:0") : TEXT("dark:1"));
+				}
+				break;
+			case 12: // Light Jak Glide [G / Hold Space]
+				if (Bridge && Bridge->HasValidFrame())
+				{
+					const bool bGlideOn = (Bridge->GetCurrentFrame().world.active_trilogy_flags & JAK_TRILOGY_FLAG_LIGHT_GLIDE) != 0;
+					Bridge->SendTrilogyPower(bGlideOn ? TEXT("glide:0") : TEXT("glide:1"));
+				}
+				break;
+			case 13: // Light Jak Flash Freeze [X]
+				if (Bridge && Bridge->HasValidFrame())
+				{
+					const bool bFreezeOn = (Bridge->GetCurrentFrame().world.active_trilogy_flags & JAK_TRILOGY_FLAG_LIGHT_FREEZE) != 0;
+					Bridge->SendTrilogyPower(bFreezeOn ? TEXT("freeze:0") : TEXT("freeze:1"));
+				}
+				break;
+			case 14: // Trilogy Chapter Jump
+			{
+				const int32 N = UE_ARRAY_COUNT(kTrilogyJumpLabels);
+				if (bFromConfirm)
+				{
+					const EJakGameId Target = static_cast<EJakGameId>(FMath::Clamp(TrilogyJumpGameIdx, 0, N - 1) + 1);
+					SetMenuOpen(PC, Bridge, false);
+					if (Bridge)
+					{
+						Bridge->TransitionToTrilogyChapter(GetWorld(), Target, false);
+					}
+				}
+				else
+				{
+					TrilogyJumpGameIdx = (TrilogyJumpGameIdx + StepDir + N) % N;
+				}
+				break;
+			}
 			default:
 				break;
 		}
@@ -1464,7 +1542,7 @@ void AJakBridgeHUD::DrawInGameHUD(
 		}
 	}
 
-	if (Frame.world.subtitle_text[0] != '\0')
+	if (Frame.world.subtitle_text[0] != '\0' && !(bOverlayActive && OgOverlayModeIdx != 2))
 	{
 		const FString SubStr = UTF8_TO_TCHAR(Frame.world.subtitle_text);
 		const float SubW = FMath::Min(CanvasW * 0.68f, 920.0f);
@@ -1742,6 +1820,7 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 			{ EJakMenuRowKind::Stepper, TEXT("Frame Rate Limit"),       kMaxFpsLabels[FMath::Clamp(MaxFpsIdx, 0, 3)] },
 			{ EJakMenuRowKind::Stepper, TEXT("Character Models"),       bUseAuthenticChars ? TEXT("Authentic PS2 (OG Eyes)") : TEXT("V3 Remastered") },
 			{ EJakMenuRowKind::Stepper, TEXT("HUD Visibility"),         kHudModeLabels[FMath::Clamp(HudModeIdx, 0, 3)] },
+			{ EJakMenuRowKind::Stepper, TEXT("OG Overlay Mode"),        kOgOverlayLabels[FMath::Clamp(OgOverlayModeIdx, 0, 2)] },
 			{ EJakMenuRowKind::Stepper, TEXT("Time of Day"),            kTodLabels[FMath::Clamp(TimeOfDayPresetIdx, 0, 6)] },
 			{ EJakMenuRowKind::Stepper, TEXT("Camera FOV"),             kFovLabels[FMath::Clamp(FovModeIdx, 0, 3)] },
 			{ EJakMenuRowKind::Action,  TEXT("Return to Trilogy Hub"),  TEXT("") },
@@ -1762,6 +1841,11 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 		{
 			VM.Rows.Add({ EJakMenuRowKind::Warp, TEXT("Sandover Quick Spot"), kWarpPresets[WarpPresetIdx].Label });
 		}
+		const uint32 TFlags = Frame.world.active_trilogy_flags;
+		const bool bBoatOn = (TFlags & JAK_TRILOGY_FLAG_BOAT_ZOOMER) != 0;
+		const bool bDarkOn = (TFlags & JAK_TRILOGY_FLAG_DARK_SURGE) != 0;
+		const bool bGlideOn = (TFlags & JAK_TRILOGY_FLAG_LIGHT_GLIDE) != 0;
+		const bool bFreezeOn = (TFlags & JAK_TRILOGY_FLAG_LIGHT_FREEZE) != 0;
 		VM.Rows.Append({
 			{ EJakMenuRowKind::Action,  TEXT("Refill Health + Give 100 Orbs"),  TEXT("") },
 			{ EJakMenuRowKind::Stepper, TEXT("Dev Coords / Bug Overlay (F9)"),  bDevCoordsOverlay ? TEXT("On") : TEXT("Off") },
@@ -1771,6 +1855,11 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 			{ EJakMenuRowKind::Stepper, TEXT("Lumen GI & Reflections"),         bLumenEnabled ? TEXT("On (PS5)") : TEXT("Off (Fast)") },
 			{ EJakMenuRowKind::Action,  TEXT("Capture Bug Snapshot (F8/F12)"),  TEXT("") },
 			{ EJakMenuRowKind::Action,  TEXT("Restart OpenGOAL Bridge (gk.exe)"), TEXT("") },
+			{ EJakMenuRowKind::Stepper, TEXT("Drive Boat (Zoomer Physics) [B]"), (GId == EJakGameId::Jak1) ? (bBoatOn ? TEXT("On") : TEXT("Off")) : TEXT("Jak 1 Only") },
+			{ EJakMenuRowKind::Stepper, TEXT("Dark Jak Surge [Z]"),              bDarkOn ? TEXT("On") : TEXT("Off") },
+			{ EJakMenuRowKind::Stepper, TEXT("Light Jak Glide [G / Hold Space]"), bGlideOn ? TEXT("On") : TEXT("Off") },
+			{ EJakMenuRowKind::Stepper, TEXT("Light Jak Flash Freeze [X]"),      bFreezeOn ? TEXT("On (0.5x)") : TEXT("Off") },
+			{ EJakMenuRowKind::Warp,    TEXT("Trilogy Chapter Jump"),           kTrilogyJumpLabels[FMath::Clamp(TrilogyJumpGameIdx, 0, 2)] },
 		});
 	}
 	else
@@ -2278,13 +2367,11 @@ void AJakBridgeHUD::DrawHUD()
 
 	const bool bGoalRingOpen = (Frame.world.progress_active != 0 || Frame.world.master_mode == JAK_MODE_PROGRESS);
 
-	// Unified Remaster Menu toggle (Esc / Tab / P / Share anytime; Options / Start only when not skipping a cutscene)
-	const bool bAllowStartToggle = (bMenuOpen || Frame.camera.is_cutscene == 0);
+	// Unified Remaster Menu toggle (Esc / Tab / P / Share). Controller Start passes straight to OpenGOAL PS2 Progress Ring!
 	const bool bTogglePressed = !bGoalRingOpen && (
 		(PC && (PC->WasInputKeyJustPressed(EKeys::Escape) || PC->WasInputKeyJustPressed(EKeys::Tab) || PC->WasInputKeyJustPressed(EKeys::P))) ||
 		(!bUseSdlCtrl && PC && PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)) ||
-		SdlJustPressed(JAK_BTN_SELECT) ||
-		(bAllowStartToggle && ((!bUseSdlCtrl && PC && PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right)) || SdlJustPressed(JAK_BTN_START))));
+		SdlJustPressed(JAK_BTN_SELECT));
 
 	bool bJustOpenedMenu = false;
 	if (bTogglePressed)
@@ -2435,16 +2522,212 @@ void AJakBridgeHUD::DrawHUD()
 		PrevStickXDir = 0;
 	}
 
+	if (!bMenuOpen && !bGoalRingOpen && Frame.camera.is_cutscene == 0 && PC)
+	{
+		if (PC->WasInputKeyJustPressed(EKeys::B) && Bridge->GetActiveGameId() == EJakGameId::Jak1)
+		{
+			Bridge->SendBoatZoomerMode(-1);
+		}
+		if (PC->WasInputKeyJustPressed(EKeys::Z))
+		{
+			const bool bDarkOn = (Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_DARK_SURGE) != 0;
+			Bridge->SendTrilogyPower(bDarkOn ? TEXT("dark:0") : TEXT("dark:1"));
+		}
+		if (PC->WasInputKeyJustPressed(EKeys::X))
+		{
+			const bool bFreezeOn = (Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_LIGHT_FREEZE) != 0;
+			Bridge->SendTrilogyPower(bFreezeOn ? TEXT("freeze:0") : TEXT("freeze:1"));
+		}
+		if (PC->WasInputKeyJustPressed(EKeys::G))
+		{
+			const bool bGlideOn = (Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_LIGHT_GLIDE) != 0;
+			Bridge->SendTrilogyPower(bGlideOn ? TEXT("glide:0") : TEXT("glide:1"));
+		}
+		const bool bSpaceHeld = PC->IsInputKeyDown(EKeys::SpaceBar);
+		if (bSpaceHeld)
+		{
+			GlideSpaceHoldSec += RenderDelta;
+			if (!bGlideSpaceActive && GlideSpaceHoldSec >= 0.35f &&
+				(Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_LIGHT_GLIDE) == 0)
+			{
+				bGlideSpaceActive = true;
+				Bridge->SendTrilogyPower(TEXT("glide:1"));
+			}
+		}
+		else
+		{
+			GlideSpaceHoldSec = 0.0f;
+			if (bGlideSpaceActive)
+			{
+				bGlideSpaceActive = false;
+				Bridge->SendTrilogyPower(TEXT("glide:0"));
+			}
+		}
+
+		if (AJakBridgeWorldManager* WM = FindWorldManager())
+		{
+			FString GateLabel;
+			EJakGameId TargetGame = EJakGameId::Jak2;
+			if (WM->IsNearRiftGate(GateLabel, TargetGame))
+			{
+				if (PC->WasInputKeyJustPressed(EKeys::F) || SdlJustPressed(JAK_BTN_TRIANGLE))
+				{
+					Bridge->TransitionToTrilogyChapter(GetWorld(), TargetGame, false);
+				}
+			}
+		}
+	}
+
 	PrevSdlButtons = CurrSdl;
 
 	DrawInGameHUD(Frame, Bridge, UE_Fps, CtrlName, bHudRevealPressed);
+	UpdateAndDrawOgOverlay(Bridge, Frame);
+	DrawTrilogyGameplayOverlays(Frame, Bridge);
 
 	if (bMenuOpen)
 	{
 		RefreshMenuWidget(Frame, Bridge, CtrlName);
 	}
-	else if (bGoalRingOpen)
+	else if (bGoalRingOpen && !(bOverlayActive && OgOverlayModeIdx != 2))
 	{
 		DrawProgressRingMenu(Frame);
+	}
+}
+
+void AJakBridgeHUD::UpdateAndDrawOgOverlay(UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot& Frame)
+{
+	if (!Bridge || !Canvas)
+	{
+		return;
+	}
+	if (OgOverlayModeIdx == 2)
+	{
+		bOverlayActive = false;
+		return;
+	}
+
+	uint32 NewW = 0;
+	uint32 NewH = 0;
+	bool bNewActive = false;
+	if (Bridge->CopyLatestOverlay(OverlayScratchRGBA, NewW, NewH, bNewActive, LastOverlaySeq))
+	{
+		bOverlayActive = bNewActive;
+		if (bNewActive && NewW > 0 && NewH > 0)
+		{
+			if (!OverlayTexture || OverlayTexW != NewW || OverlayTexH != NewH)
+			{
+				OverlayTexture = UTexture2D::CreateTransient(NewW, NewH, PF_R8G8B8A8, TEXT("JakOgOverlayTex"));
+				if (OverlayTexture)
+				{
+					OverlayTexture->Filter = TF_Bilinear;
+					OverlayTexture->SRGB = true;
+					OverlayTexture->UpdateResource();
+					OverlayTexW = NewW;
+					OverlayTexH = NewH;
+				}
+			}
+
+			if (OverlayTexture && OverlayTexture->GetResource() &&
+				OverlayScratchRGBA.Num() == static_cast<int32>(NewW * NewH * 4u))
+			{
+				FTextureResource* TexRes = OverlayTexture->GetResource();
+				TArray<uint8> UploadCopy = OverlayScratchRGBA;
+				ENQUEUE_RENDER_COMMAND(UpdateJakOverlayTex)(
+					[TexRes, Data = MoveTemp(UploadCopy), NewW, NewH](FRHICommandListImmediate& RHICmdList)
+					{
+						if (FRHITexture* RHI = TexRes ? TexRes->GetTexture2DRHI() : nullptr)
+						{
+							const FUpdateTextureRegion2D Region(0, 0, 0, 0, NewW, NewH);
+							RHICmdList.UpdateTexture2D(RHI, 0, Region, NewW * 4u, Data.GetData());
+						}
+					});
+			}
+		}
+	}
+
+	if (bOverlayActive && OverlayTexture && OverlayTexture->GetResource())
+	{
+		FCanvasTileItem Tile(
+			FVector2D(0.0f, 0.0f),
+			OverlayTexture->GetResource(),
+			FVector2D(Canvas->ClipX, Canvas->ClipY),
+			FLinearColor::White);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	}
+}
+
+void AJakBridgeHUD::DrawTrilogyGameplayOverlays(const JakBridgeFrameSlot& Frame, UJakBridgeSubsystem* Bridge)
+{
+	if (!Canvas || bMenuOpen)
+	{
+		return;
+	}
+	const float CanvasW = Canvas->ClipX;
+	const float CanvasH = Canvas->ClipY;
+	const uint32 TFlags = Frame.world.active_trilogy_flags;
+
+	auto DrawBox = [this](const FLinearColor& Col, float X, float Y, float W, float H)
+	{
+		FCanvasTileItem Item(FVector2D(X, Y), FVector2D(W, H), Col);
+		Item.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Item);
+	};
+
+	if ((TFlags & JAK_TRILOGY_FLAG_LIGHT_FREEZE) != 0)
+	{
+		const FLinearColor FreezeCol(0.65f, 0.88f, 1.0f, 0.16f);
+		DrawBox(FreezeCol, 0.0f, 0.0f, CanvasW, 18.0f);
+		DrawBox(FreezeCol, 0.0f, CanvasH - 18.0f, CanvasW, 18.0f);
+		DrawBox(FreezeCol, 0.0f, 18.0f, 18.0f, CanvasH - 36.0f);
+		DrawBox(FreezeCol, CanvasW - 18.0f, 18.0f, 18.0f, CanvasH - 36.0f);
+
+		DrawBox(kColObsidianDeep, CanvasW * 0.5f - 175.0f, 56.0f, 350.0f, 30.0f);
+		DrawText(TEXT("LIGHT JAK FLASH FREEZE (0.5x TIME)   [X]"),
+			FLinearColor(0.75f, 0.94f, 1.0f, 1.0f), CanvasW * 0.5f - 156.0f, 62.0f, GEngine->GetSmallFont(), 0.92f);
+	}
+
+	if ((TFlags & JAK_TRILOGY_FLAG_DARK_SURGE) != 0)
+	{
+		DrawBox(kColObsidianDeep, 24.0f, CanvasH - 96.0f, 250.0f, 28.0f);
+		DrawBox(FLinearColor(0.68f, 0.14f, 1.0f, 1.0f), 24.0f, CanvasH - 96.0f, 4.0f, 28.0f);
+		DrawText(TEXT("DARK JAK SURGE   [Z]"),
+			FLinearColor(0.84f, 0.52f, 1.0f, 1.0f), 38.0f, CanvasH - 90.0f, GEngine->GetSmallFont(), 0.92f);
+	}
+
+	if ((TFlags & JAK_TRILOGY_FLAG_LIGHT_GLIDE) != 0)
+	{
+		DrawBox(kColObsidianDeep, 24.0f, CanvasH - 62.0f, 250.0f, 28.0f);
+		DrawBox(kColGold, 24.0f, CanvasH - 62.0f, 4.0f, 28.0f);
+		DrawText(TEXT("LIGHT JAK GLIDE   [G / SPACE]"),
+			kColGold, 38.0f, CanvasH - 56.0f, GEngine->GetSmallFont(), 0.92f);
+	}
+
+	if ((TFlags & JAK_TRILOGY_FLAG_BOAT_ZOOMER) != 0)
+	{
+		const float Kmh = FMath::Abs(Frame.world.boat_speed_mps) * 3.6f;
+		const float Bw = 460.0f;
+		const float Bx = (CanvasW - Bw) * 0.5f;
+		const float By = CanvasH - 92.0f;
+		DrawBox(kColObsidianDeep, Bx, By, Bw, 34.0f);
+		DrawBox(kColTeal, Bx, By, Bw, 3.0f);
+		DrawText(FString::Printf(TEXT("ZOOMER BOAT   %.0f km/h   |   [L1 / Shift] Boost   |   [B] Exit"), Kmh),
+			kColParchment, Bx + 16.0f, By + 8.0f, GEngine->GetMediumFont(), 0.92f);
+	}
+
+	if (AJakBridgeWorldManager* WM = FindWorldManager())
+	{
+		FString GateLabel;
+		EJakGameId TargetGame = EJakGameId::Jak2;
+		if (WM->IsNearRiftGate(GateLabel, TargetGame))
+		{
+			const float Gw = 540.0f;
+			const float Gx = (CanvasW - Gw) * 0.5f;
+			const float Gy = CanvasH - 146.0f;
+			DrawBox(kColObsidianDeep, Gx, Gy, Gw, 38.0f);
+			DrawBox(kColGold, Gx, Gy, Gw, 3.0f);
+			DrawText(FString::Printf(TEXT("[F / Triangle]  Enter %s"), *GateLabel),
+				kColGold, Gx + 18.0f, Gy + 9.0f, GEngine->GetMediumFont(), 0.98f);
+		}
 	}
 }

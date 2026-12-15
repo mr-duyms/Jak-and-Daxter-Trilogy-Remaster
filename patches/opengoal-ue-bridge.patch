@@ -1,5 +1,5 @@
 diff --git a/game/CMakeLists.txt b/game/CMakeLists.txt
-index 09e1921d..d7677850 100644
+index 09e1921d..c41723ea 100644
 --- a/game/CMakeLists.txt
 +++ b/game/CMakeLists.txt
 @@ -29,6 +29,7 @@ else()
@@ -22,20 +22,21 @@ index 09e1921d..d7677850 100644
  
  # we build the runtime as a static library.
  add_library(runtime STATIC ${RUNTIME_SOURCE} "../third-party/glad/src/glad.c")
-+target_include_directories(runtime PRIVATE "${CMAKE_SOURCE_DIR}/../../Shared")
++target_include_directories(runtime PRIVATE "${CMAKE_SOURCE_DIR}/../Shared" "${CMAKE_SOURCE_DIR}/../../Shared")
  
  target_link_libraries(runtime common fmt SDL3::SDL3 imgui discord-rpc sound stb_image libco libcurl)
  if(WIN32)
 diff --git a/game/common/game_common_types.h b/game/common/game_common_types.h
-index d21c14c4..1a6baa60 100644
+index d21c14c4..9647628a 100644
 --- a/game/common/game_common_types.h
 +++ b/game/common/game_common_types.h
-@@ -18,5 +18,7 @@ enum class Language {
+@@ -18,5 +18,8 @@ enum class Language {
  struct GameLaunchOptions {
    GameVersion game_version = GameVersion::Jak1;
    bool disable_display = false;
 +  bool ue_bridge = false;
 +  bool ue_bridge_preview = false;
++  bool ue_bridge_overlay = false;
    int server_port = DECI2_PORT;
  };
 diff --git a/game/graphics/display.cpp b/game/graphics/display.cpp
@@ -102,7 +103,7 @@ index ff989360..753f7797 100644
    void set_imgui_visible(bool visible) {
      m_imgui_visible = visible;
 diff --git a/game/graphics/gfx.cpp b/game/graphics/gfx.cpp
-index 8f2e82ec..1c8e7045 100644
+index 8f2e82ec..166cb33d 100644
 --- a/game/graphics/gfx.cpp
 +++ b/game/graphics/gfx.cpp
 @@ -22,6 +22,7 @@
@@ -127,7 +128,7 @@ index 8f2e82ec..1c8e7045 100644
    {
      auto p = scoped_prof("startup::gfx::get_renderer");
 -    g_global_settings.renderer = GetRenderer(GfxPipeline::OpenGL);
-+    if (g_ue_bridge_enabled && !g_ue_bridge_preview) {
++    if (g_ue_bridge_enabled && !g_ue_bridge_preview && !g_ue_bridge_overlay) {
 +      g_global_settings.renderer = GetRenderer(GfxPipeline::UEBridge);
 +    } else {
 +      g_global_settings.renderer = GetRenderer(GfxPipeline::OpenGL);
@@ -157,8 +158,246 @@ index 6cf10f72..a4598d85 100644
  
  // module for the different rendering pipelines
  struct GfxRendererModule {
+diff --git a/game/graphics/opengl_renderer/DirectRenderer.cpp b/game/graphics/opengl_renderer/DirectRenderer.cpp
+index 02653cb0..8ae0ad2f 100644
+--- a/game/graphics/opengl_renderer/DirectRenderer.cpp
++++ b/game/graphics/opengl_renderer/DirectRenderer.cpp
+@@ -5,6 +5,7 @@
+ #include "common/util/Assert.h"
+ 
+ #include "game/graphics/pipelines/opengl.h"
++#include "game/runtime.h"
+ 
+ #include "fmt/format.h"
+ #include "third-party/imgui/imgui.h"
+@@ -458,8 +459,8 @@ void DirectRenderer::update_gl_blend() {
+       // (Cs - Cd) * As + Cd
+       // Cs * As  + (1 - As) * Cd
+       // s, d
+-      // glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+-      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO);
++      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
++                          g_ue_bridge_overlay ? GL_ONE_MINUS_SRC_ALPHA : GL_ZERO);
+       glBlendEquation(GL_FUNC_ADD);
+ 
+     } else if (state.a == GsAlpha::BlendMode::SOURCE &&
+@@ -469,7 +470,8 @@ void DirectRenderer::update_gl_blend() {
+       // Cs * As + (1) * Cd
+       // s, d
+       ASSERT(state.fix == 0);
+-      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO);
++      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE,
++                          g_ue_bridge_overlay ? GL_ONE_MINUS_SRC_ALPHA : GL_ZERO);
+       glBlendEquation(GL_FUNC_ADD);
+     } else if (state.a == GsAlpha::BlendMode::ZERO_OR_FIXED &&
+                state.b == GsAlpha::BlendMode::SOURCE && state.c == GsAlpha::BlendMode::SOURCE &&
+@@ -477,14 +479,16 @@ void DirectRenderer::update_gl_blend() {
+       // (0 - Cs) * As + Cd
+       // Cd - Cs * As
+       // s, d
+-      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO);
++      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE,
++                          g_ue_bridge_overlay ? GL_ONE_MINUS_SRC_ALPHA : GL_ZERO);
+       glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
+     } else if (state.a == GsAlpha::BlendMode::SOURCE && state.b == GsAlpha::BlendMode::DEST &&
+                state.c == GsAlpha::BlendMode::ZERO_OR_FIXED &&
+                state.d == GsAlpha::BlendMode::DEST) {
+       // (Cs - Cd) * fix + Cd
+       // Cs * fix + (1 - fx) * Cd
+-      glBlendFuncSeparate(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA, GL_ONE, GL_ZERO);
++      glBlendFuncSeparate(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA, GL_ONE,
++                          g_ue_bridge_overlay ? GL_ONE_MINUS_CONSTANT_ALPHA : GL_ZERO);
+       glBlendColor(0, 0, 0, state.fix / 127.f);
+       glBlendEquation(GL_FUNC_ADD);
+     } else if (state.a == GsAlpha::BlendMode::SOURCE && state.b == GsAlpha::BlendMode::SOURCE &&
+diff --git a/game/graphics/opengl_renderer/OpenGLRenderer.cpp b/game/graphics/opengl_renderer/OpenGLRenderer.cpp
+index cc19099d..29c57b67 100644
+--- a/game/graphics/opengl_renderer/OpenGLRenderer.cpp
++++ b/game/graphics/opengl_renderer/OpenGLRenderer.cpp
+@@ -1,10 +1,14 @@
+ #include "OpenGLRenderer.h"
+ 
++#include "JakBridgeShared.h"
++
+ #include "common/goal_constants.h"
+ #include "common/log/log.h"
+ #include "common/util/FileUtil.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/graphics/opengl_renderer/BlitDisplays.h"
++#include "game/runtime.h"
+ #include "game/graphics/opengl_renderer/DepthCue.h"
+ #include "game/graphics/opengl_renderer/DirectRenderer.h"
+ #include "game/graphics/opengl_renderer/EyeRenderer.h"
+@@ -1026,9 +1030,38 @@ void OpenGLRenderer::render(DmaFollower dma, const RenderOptions& settings) {
+     blit_display(prof);
+   }
+ 
+-  // apply effects done with PCRTC registers, as well as blit the framebuffer to the window and
+-  // apply brightness/contrast
+-  {
++  if (g_ue_bridge_enabled && g_ue_bridge_overlay) {
++    if (ue_bridge_should_capture_overlay() && m_fbo_state.render_fbo &&
++        m_fbo_state.render_fbo->valid) {
++      Fbo* src = m_fbo_state.render_fbo;
++      if (m_fbo_state.resources.resolve_buffer.valid) {
++        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_fbo_state.render_fbo->fbo_id);
++        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_fbo_state.resources.resolve_buffer.fbo_id);
++        glBlitFramebuffer(0, 0, src->width, src->height, 0, 0,
++                          m_fbo_state.resources.resolve_buffer.width,
++                          m_fbo_state.resources.resolve_buffer.height, GL_COLOR_BUFFER_BIT,
++                          GL_LINEAR);
++        src = &m_fbo_state.resources.resolve_buffer;
++      }
++      const int w = std::min<int>(src->width, static_cast<int>(JAK_OVERLAY_MAX_W));
++      const int h = std::min<int>(src->height, static_cast<int>(JAK_OVERLAY_MAX_H));
++      if (w > 0 && h > 0) {
++        m_overlay_readback_buf.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4u);
++        glPixelStorei(GL_PACK_ALIGNMENT, 1);
++        glBindFramebuffer(GL_READ_FRAMEBUFFER, src->fbo_id);
++        glReadBuffer(GL_COLOR_ATTACHMENT0);
++        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, m_overlay_readback_buf.data());
++        ue_bridge_publish_overlay(static_cast<u32>(w), static_cast<u32>(h), true, true,
++                                  m_overlay_readback_buf.data());
++      } else {
++        ue_bridge_publish_overlay(0, 0, true, false, nullptr);
++      }
++    } else {
++      ue_bridge_publish_overlay(0, 0, true, false, nullptr);
++    }
++  } else {
++    // apply effects done with PCRTC registers, as well as blit the framebuffer to the window and
++    // apply brightness/contrast
+     g_current_renderer = "pcrtc";
+     auto prof = m_profiler.root()->make_scoped_child("pcrtc");
+     do_pcrtc_effects(settings.pmode_alp_register, settings.brightness_contrast_color,
+@@ -1288,6 +1321,18 @@ void OpenGLRenderer::setup_frame(const RenderOptions& settings) {
+   glViewport(0, 0, settings.game_res_w, settings.game_res_h);
+ }
+ 
++static void clear_overlay_fbo(Fbo* render_fbo) {
++  if (render_fbo && render_fbo->valid) {
++    glBindFramebuffer(GL_FRAMEBUFFER, render_fbo->fbo_id);
++    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
++    glClearDepth(0.0);
++    glClearStencil(0);
++    glDepthMask(GL_TRUE);
++    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
++    glDisable(GL_BLEND);
++  }
++}
++
+ void OpenGLRenderer::dispatch_buckets_jak1(DmaFollower dma,
+                                            ScopedProfilerNode& prof,
+                                            bool sync_after_buckets) {
+@@ -1328,8 +1373,32 @@ void OpenGLRenderer::dispatch_buckets_jak1(DmaFollower dma,
+     auto& renderer = m_bucket_renderers[bucket_id];
+     auto bucket_prof = prof.make_scoped_child(renderer->name_and_id());
+     g_current_renderer = renderer->name_and_id();
+-    // lg::info("Render: {} start", g_current_renderer);
+-    renderer->render(dma, &m_render_state, bucket_prof);
++    if (g_ue_bridge_enabled && g_ue_bridge_overlay) {
++      if (bucket_id == (size_t)jak1::BucketId::PRE_SPRITE_TEX) {
++        ue_bridge_process_jak1_sprite_dma(dma, m_render_state.next_bucket, true);
++      } else if (bucket_id == (size_t)jak1::BucketId::SPRITE) {
++        ue_bridge_process_jak1_sprite_dma(dma, m_render_state.next_bucket, false);
++      }
++      if (bucket_id == (size_t)jak1::BucketId::DEBUG) {
++        clear_overlay_fbo(m_fbo_state.render_fbo);
++      }
++      const auto cat = m_bucket_categories[bucket_id];
++      const bool skip_world_gl =
++          (cat == BucketCategory::TFRAG || cat == BucketCategory::TIE ||
++           cat == BucketCategory::SHRUB || cat == BucketCategory::OCEAN ||
++           bucket_id == (size_t)jak1::BucketId::SKY_DRAW ||
++           bucket_id == (size_t)jak1::BucketId::SHADOW ||
++           bucket_id == (size_t)jak1::BucketId::DEPTH_CUE);
++      if (skip_world_gl) {
++        while (!dma.ended() && dma.current_tag_offset() != m_render_state.next_bucket) {
++          dma.read_and_advance();
++        }
++      } else {
++        renderer->render(dma, &m_render_state, bucket_prof);
++      }
++    } else {
++      renderer->render(dma, &m_render_state, bucket_prof);
++    }
+     if (sync_after_buckets) {
+       auto pp = scoped_prof("finish");
+       glFinish();
+@@ -1368,8 +1437,26 @@ void OpenGLRenderer::dispatch_buckets_jak2(DmaFollower dma,
+     auto& renderer = m_bucket_renderers[bucket_id];
+     auto bucket_prof = prof.make_scoped_child(renderer->name_and_id());
+     g_current_renderer = renderer->name_and_id();
+-    // lg::info("Render: {} start", g_current_renderer);
+-    renderer->render(dma, &m_render_state, bucket_prof);
++    if (g_ue_bridge_enabled && g_ue_bridge_overlay) {
++      if (bucket_id == (size_t)jak2::BucketId::DEBUG_NO_ZBUF1) {
++        clear_overlay_fbo(m_fbo_state.render_fbo);
++      }
++      const auto cat = m_bucket_categories[bucket_id];
++      const bool skip_world_gl =
++          (cat == BucketCategory::TFRAG || cat == BucketCategory::TIE ||
++           cat == BucketCategory::SHRUB || cat == BucketCategory::OCEAN ||
++           bucket_id == (size_t)jak2::BucketId::SKY_DRAW ||
++           bucket_id == (size_t)jak2::BucketId::SHADOW);
++      if (skip_world_gl) {
++        while (!dma.ended() && dma.current_tag_offset() != m_render_state.next_bucket) {
++          dma.read_and_advance();
++        }
++      } else {
++        renderer->render(dma, &m_render_state, bucket_prof);
++      }
++    } else {
++      renderer->render(dma, &m_render_state, bucket_prof);
++    }
+     if (sync_after_buckets) {
+       auto pp = scoped_prof("finish");
+       glFinish();
+@@ -1410,8 +1497,29 @@ void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower dma,
+     auto& renderer = m_bucket_renderers[bucket_id];
+     auto bucket_prof = prof.make_scoped_child(renderer->name_and_id());
+     g_current_renderer = renderer->name_and_id();
+-    // lg::info("Render: {} start", g_current_renderer);
+-    renderer->render(dma, &m_render_state, bucket_prof);
++    if (g_ue_bridge_enabled && g_ue_bridge_overlay) {
++      if (bucket_id == (size_t)jak3::BucketId::DEBUG_NO_ZBUF1) {
++        clear_overlay_fbo(m_fbo_state.render_fbo);
++      }
++      const auto cat = m_bucket_categories[bucket_id];
++      const bool skip_world_gl =
++          (cat == BucketCategory::TFRAG || cat == BucketCategory::TIE ||
++           cat == BucketCategory::SHRUB || cat == BucketCategory::OCEAN ||
++           bucket_id == (size_t)jak3::BucketId::SKY ||
++           bucket_id == (size_t)jak3::BucketId::HFRAG ||
++           bucket_id == (size_t)jak3::BucketId::SHADOW ||
++           bucket_id == (size_t)jak3::BucketId::SHADOW2 ||
++           bucket_id == (size_t)jak3::BucketId::SHADOW3);
++      if (skip_world_gl) {
++        while (!dma.ended() && dma.current_tag_offset() != m_render_state.next_bucket) {
++          dma.read_and_advance();
++        }
++      } else {
++        renderer->render(dma, &m_render_state, bucket_prof);
++      }
++    } else {
++      renderer->render(dma, &m_render_state, bucket_prof);
++    }
+     if (sync_after_buckets) {
+       auto pp = scoped_prof("finish");
+       glFinish();
+diff --git a/game/graphics/opengl_renderer/OpenGLRenderer.h b/game/graphics/opengl_renderer/OpenGLRenderer.h
+index 68671105..0814fe93 100644
+--- a/game/graphics/opengl_renderer/OpenGLRenderer.h
++++ b/game/graphics/opengl_renderer/OpenGLRenderer.h
+@@ -149,4 +149,5 @@ class OpenGLRenderer {
+   std::unique_ptr<BucketRenderer> m_jak2_eye_renderer;
+   std::unique_ptr<BucketRenderer> m_jak3_eye_renderer;
+   GameVersion m_version;
++  std::vector<u8> m_overlay_readback_buf;
+ };
 diff --git a/game/graphics/opengl_renderer/foreground/Merc2.cpp b/game/graphics/opengl_renderer/foreground/Merc2.cpp
-index 68bebd86..beb3608e 100644
+index 68bebd86..832156a6 100644
 --- a/game/graphics/opengl_renderer/foreground/Merc2.cpp
 +++ b/game/graphics/opengl_renderer/foreground/Merc2.cpp
 @@ -4,7 +4,9 @@
@@ -175,7 +414,7 @@ index 68bebd86..beb3608e 100644
    // This will return a reference to this model's data, plus a reference to the level's data
    // for stuff shared between models of the same level
    auto model_ref = render_state->loader->get_merc_model(name);
-+  if (g_ue_bridge_enabled && g_ue_bridge_preview) {
++  if (g_ue_bridge_enabled && (g_ue_bridge_preview || g_ue_bridge_overlay)) {
 +    const char* lev_name =
 +        (model_ref && model_ref->level && model_ref->level->level)
 +            ? model_ref->level->level->level_name.c_str()
@@ -186,10 +425,10 @@ index 68bebd86..beb3608e 100644
      // it can fail, if the game is faster than the loader. In this case, we just don't draw.
      stats->num_missing_models++;
 diff --git a/game/graphics/pipelines/opengl.cpp b/game/graphics/pipelines/opengl.cpp
-index 166b2e13..3bcc74a4 100644
+index 166b2e13..4cd978be 100644
 --- a/game/graphics/pipelines/opengl.cpp
 +++ b/game/graphics/pipelines/opengl.cpp
-@@ -19,6 +19,7 @@
+@@ -19,12 +19,16 @@
  #include "common/util/Timer.h"
  #include "common/util/compress.h"
  
@@ -197,44 +436,190 @@ index 166b2e13..3bcc74a4 100644
  #include "game/graphics/display.h"
  #include "game/graphics/gfx.h"
  #include "game/graphics/opengl_renderer/OpenGLRenderer.h"
-@@ -143,10 +144,16 @@ static int gl_init(GfxGlobalSettings& settings) {
+ #include "game/graphics/opengl_renderer/debug_gui.h"
+ #include "game/graphics/screenshot.h"
+ #include "game/graphics/texture/TexturePool.h"
++#include "game/overlord/jak1/iso_api.h"
++#include "game/overlord/jak2/vag.h"
++#include "game/overlord/jak3/vag.h"
+ #include "game/runtime.h"
+ #include "game/sce/libscf.h"
+ #include "game/system/hid/input_manager.h"
+@@ -143,10 +147,16 @@ static int gl_init(GfxGlobalSettings& settings) {
      SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
    }
    lg::info("gl init took {:.3f}s\n", gl_init_timer.getSeconds());
-+  if (g_ue_bridge_enabled && g_ue_bridge_preview) {
++  if (g_ue_bridge_enabled && (g_ue_bridge_preview || g_ue_bridge_overlay)) {
 +    ue_bridge_init();
 +  }
    return 0;
  }
  
  static void gl_exit() {
-+  if (g_ue_bridge_enabled && g_ue_bridge_preview) {
++  if (g_ue_bridge_enabled && (g_ue_bridge_preview || g_ue_bridge_overlay)) {
 +    ue_bridge_shutdown();
 +  }
    g_gfx_data.reset();
    gl_inited = false;
  }
-@@ -538,6 +545,9 @@ void render_game_frame(int game_width,
+@@ -195,9 +205,11 @@ static std::shared_ptr<GfxDisplay> gl_make_display(int width,
+   // Setup the window
+   prof().instant_event("ROOT");
+   prof().begin_event("startup::sdl::create_window");
+-  SDL_Window* window =
+-      SDL_CreateWindow(title, width, height,
+-                       SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
++  const int win_w = g_ue_bridge_overlay ? 1280 : width;
++  const int win_h = g_ue_bridge_overlay ? 720 : height;
++  const Uint32 win_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY |
++                           (g_ue_bridge_overlay ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE);
++  SDL_Window* window = SDL_CreateWindow(title, win_w, win_h, win_flags);
+   prof().end_event();
+   if (!window) {
+     sdl_util::log_error("gl_make_display failed - Could not create display window");
+@@ -294,7 +306,7 @@ static std::shared_ptr<GfxDisplay> gl_make_display(int width,
+ 
+   prof().begin_event("startup::sdl::create_GLDisplay");
+   auto display = std::make_shared<GLDisplay>(window, gl_context, is_main);
+-  display->set_imgui_visible(Gfx::g_debug_settings.show_imgui);
++  display->set_imgui_visible(g_ue_bridge_overlay ? false : Gfx::g_debug_settings.show_imgui);
+   prof().end_event();
+ 
+   {
+@@ -538,6 +550,9 @@ void render_game_frame(int game_width,
        options.msaa_samples = msaa_max;
      }
  
-+    if (g_ue_bridge_enabled && g_ue_bridge_preview) {
++    if (g_ue_bridge_enabled && (g_ue_bridge_preview || g_ue_bridge_overlay)) {
 +      ue_bridge_begin_frame();
 +    }
      if constexpr (run_dma_copy) {
        auto& chain = g_gfx_data->dma_copier.get_last_result();
        g_gfx_data->ogl_renderer.render(DmaFollower(chain.data.data(), chain.start_offset), options);
-@@ -547,6 +557,10 @@ void render_game_frame(int game_width,
+@@ -547,6 +562,10 @@ void render_game_frame(int game_width,
                                                    g_gfx_data->dma_copier.get_last_input_offset()),
                                        options);
      }
-+    if (g_ue_bridge_enabled && g_ue_bridge_preview) {
++    if (g_ue_bridge_enabled && (g_ue_bridge_preview || g_ue_bridge_overlay)) {
 +      const u8 zero_fog[4] = {0, 0, 0, 0};
 +      ue_bridge_publish_frame(g_gfx_data->frame_idx + 1, g_gfx_data->pmode_alp, zero_fog);
 +    }
    }
  
    // before vsync, mark the chain as rendered.
+@@ -587,6 +606,31 @@ void GLDisplay::process_sdl_events() {
+  * Main function called to render graphics frames. This is called in a loop.
+  */
+ void GLDisplay::render() {
++  if (g_ue_bridge_enabled && g_ue_bridge_overlay) {
++    ue_bridge_poll_sdl_gamepad(g_gfx_data->frame_idx);
++    static bool s_was_paused_gl = false;
++    const bool is_paused = (g_gfx_data->frame_idx > 0 && ue_bridge_is_sim_paused() &&
++                            !ue_bridge_check_shutdown_requested());
++    if (is_paused != s_was_paused_gl) {
++      s_was_paused_gl = is_paused;
++      if (g_game_version == GameVersion::Jak1) {
++        if (is_paused) jak1::PauseVAGStream();
++        else jak1::UnpauseVAGStream();
++      } else if (g_game_version == GameVersion::Jak2) {
++        if (is_paused) jak2::PauseVagStreams();
++        else jak2::UnPauseVagStreams();
++      } else if (g_game_version == GameVersion::Jak3) {
++        if (is_paused) jak3::PauseVagStreams(true);
++        else jak3::UnPauseVagStreams(true);
++      }
++    }
++    if (is_paused) {
++      ue_bridge_publish_paused_heartbeat();
++      std::this_thread::sleep_for(std::chrono::milliseconds(16));
++      return;
++    }
++  }
++
+   // Before we process the current frames SDL events we for keyboard/mouse button inputs.
+   //
+   // This technically means that keyboard/mouse button inputs will be a frame behind but the
+@@ -630,36 +674,42 @@ void GLDisplay::render() {
+ 
+   // framebuffer size
+   int fbuf_w, fbuf_h;
+-  SDL_GetWindowSizeInPixels(m_window, &fbuf_w, &fbuf_h);
++  if (g_ue_bridge_enabled && g_ue_bridge_overlay) {
++    fbuf_w = 1280;
++    fbuf_h = 720;
++  } else {
++    SDL_GetWindowSizeInPixels(m_window, &fbuf_w, &fbuf_h);
++  }
+ 
+   // render game!
+   g_gfx_data->debug_gui.master_enable = is_imgui_visible();
+   if (g_gfx_data->debug_gui.should_advance_frame()) {
+     auto p = scoped_prof("game-render");
+-    int game_res_w = Gfx::g_global_settings.game_res_w;
+-    int game_res_h = Gfx::g_global_settings.game_res_h;
++    int game_res_w = g_ue_bridge_overlay ? 1280 : Gfx::g_global_settings.game_res_w;
++    int game_res_h = g_ue_bridge_overlay ? 720 : Gfx::g_global_settings.game_res_h;
+     if (game_res_w <= 0 || game_res_h <= 0) {
+       // if the window size reports 0, the game will ask for a 0 sized window, and nothing likes
+       // that.
+       game_res_w = 640;
+       game_res_h = 480;
+     }
++    const int draw_w = g_ue_bridge_overlay ? 1280 : Gfx::g_global_settings.lbox_w;
++    const int draw_h = g_ue_bridge_overlay ? 720 : Gfx::g_global_settings.lbox_h;
++    const int msaa = g_ue_bridge_overlay ? 1 : Gfx::g_global_settings.msaa_samples;
+     // set the size of the visible/playable portion of the game in the window
+-    get_display_manager()->set_game_size(Gfx::g_global_settings.lbox_w,
+-                                         Gfx::g_global_settings.lbox_h);
++    get_display_manager()->set_game_size(draw_w, draw_h);
+ 
+     // draw splash screen on startup if requested
+-    if (SplashScreen && DiskBoot && !m_splash_program) {
++    if (!g_ue_bridge_overlay && SplashScreen && DiskBoot && !m_splash_program) {
+       init_splash();
+     }
+-    if (SplashScreen && Gfx::g_splash.ready.load() &&
++    if (!g_ue_bridge_overlay && SplashScreen && Gfx::g_splash.ready.load() &&
+         SplashTimer.getSeconds() < SPLASH_SCREEN_TIME) {
+       draw_splash(fbuf_w, fbuf_h);
+     }
+ 
+     render_game_frame(
+-        game_res_w, game_res_h, fbuf_w, fbuf_h, Gfx::g_global_settings.lbox_w,
+-        Gfx::g_global_settings.lbox_h, Gfx::g_global_settings.msaa_samples,
++        game_res_w, game_res_h, fbuf_w, fbuf_h, draw_w, draw_h, msaa,
+         Gfx::g_global_settings.brightness_contrast_color,
+         Gfx::g_global_settings.brightness_contrast_alpha,
+         m_take_screenshot_next_frame && g_gfx_data->debug_gui.screenshot_hotkey_enabled);
+@@ -684,12 +734,15 @@ void GLDisplay::render() {
+   g_gfx_data->debug_gui.finish_frame();
+   if (Gfx::g_global_settings.framelimiter) {
+     auto p = scoped_prof("frame-limiter");
++    const float target_fps = (g_ue_bridge_enabled && ue_bridge_should_freeze_half_rate())
++        ? (Gfx::g_global_settings.target_fps * 0.5f)
++        : Gfx::g_global_settings.target_fps;
+     g_gfx_data->frame_limiter.run(
+-        Gfx::g_global_settings.target_fps, Gfx::g_global_settings.experimental_accurate_lag,
++        target_fps, Gfx::g_global_settings.experimental_accurate_lag,
+         Gfx::g_global_settings.sleep_in_frame_limiter, g_gfx_data->last_engine_time);
+   }
+ 
+-  {
++  if (!g_ue_bridge_overlay) {
+     auto p = scoped_prof("swap-buffers");
+     SDL_GL_SwapWindow(m_window);
+   }
+@@ -733,8 +786,8 @@ void GLDisplay::render() {
+ 
+   {
+     auto p = scoped_prof("check-close-window");
+-    // exit if display window was closed
+-    if (m_should_quit) {
++    // exit if display window was closed or UE bridge requested shutdown
++    if (m_should_quit || (g_ue_bridge_enabled && ue_bridge_check_shutdown_requested())) {
+       std::unique_lock<std::mutex> lock(g_gfx_data->sync_mutex);
+       MasterExit = RuntimeExitStatus::EXIT;
+       g_gfx_data->sync_cv.notify_all();
 diff --git a/game/kernel/jak1/kmachine.cpp b/game/kernel/jak1/kmachine.cpp
 index a258c8ba..494c52a7 100644
 --- a/game/kernel/jak1/kmachine.cpp
@@ -535,7 +920,7 @@ index 112a1ac8..9e430150 100644
  inline u64 bool_to_symbol(const bool val);
  void init_autosplit_struct();
 diff --git a/game/main.cpp b/game/main.cpp
-index 92eeecb7..027263ad 100644
+index 92eeecb7..7dcae514 100644
 --- a/game/main.cpp
 +++ b/game/main.cpp
 @@ -24,6 +24,40 @@
@@ -603,35 +988,39 @@ index 92eeecb7..027263ad 100644
    ArgumentGuard u8_guard(argc, argv);
  
    // CLI flags
-@@ -94,6 +134,8 @@ int main(int argc, char** argv) {
+@@ -94,6 +134,9 @@ int main(int argc, char** argv) {
    bool verbose_logging = false;
    bool disable_avx2 = false;
    bool disable_display = false;
 +  bool ue_bridge = false;
 +  bool ue_bridge_preview = false;
++  bool ue_bridge_overlay = false;
    bool enable_profiling = false;
    bool enable_portable = false;
    bool disable_save_location_override = false;
-@@ -113,6 +155,9 @@ int main(int argc, char** argv) {
+@@ -113,6 +156,11 @@ int main(int argc, char** argv) {
        "Specify port number for listener connection (default is 8112 for Jak 1 and 8113 for Jak 2)");
    app.add_flag("--no-avx2", disable_avx2, "Disable AVX2 for testing");
    app.add_flag("--no-display", disable_display, "Disable video display");
 +  app.add_flag("--ue-bridge", ue_bridge, "Run headless 60Hz UE5 shared-memory bridge");
 +  app.add_flag("--ue-bridge-preview", ue_bridge_preview,
 +               "Keep OpenGL preview window open alongside UE5 bridge");
++  app.add_flag("--ue-overlay", ue_bridge_overlay,
++               "Run hidden 1280x720 OpenGL 2D UI/Cutscene overlay pass for UE5 bridge");
    app.add_flag("--profile", enable_profiling, "Enables profiling immediately from startup");
    app.add_flag("--portable", enable_portable,
                 "Save settings and saves relative to the game's executable, takes precedence over "
-@@ -173,6 +218,8 @@ int main(int argc, char** argv) {
+@@ -173,6 +221,9 @@ int main(int argc, char** argv) {
    // Create struct with all non-kmachine handled args to pass to the runtime
    GameLaunchOptions game_options;
    game_options.disable_display = disable_display;
-+  game_options.ue_bridge = ue_bridge || ue_bridge_preview;
++  game_options.ue_bridge = ue_bridge || ue_bridge_preview || ue_bridge_overlay;
 +  game_options.ue_bridge_preview = ue_bridge_preview;
++  game_options.ue_bridge_overlay = ue_bridge_overlay;
    game_options.game_version = game_name_to_version(game_name);
    game_options.server_port =
        port_number == -1 ? DECI2_PORT - 1 + (int)game_options.game_version : port_number;
-@@ -234,7 +281,9 @@ int main(int argc, char** argv) {
+@@ -234,7 +285,9 @@ int main(int argc, char** argv) {
    }
  
    try {
@@ -643,39 +1032,42 @@ index 92eeecb7..027263ad 100644
      lg::error("Failed to setup logging: {}", e.what());
      return 1;
 diff --git a/game/runtime.cpp b/game/runtime.cpp
-index 7b274802..d4c1cb3c 100644
+index 7b274802..344c1ba0 100644
 --- a/game/runtime.cpp
 +++ b/game/runtime.cpp
-@@ -96,6 +96,8 @@ std::thread::id g_main_thread_id = std::thread::id();
+@@ -96,6 +96,9 @@ std::thread::id g_main_thread_id = std::thread::id();
  GameVersion g_game_version = GameVersion::Jak1;
  BackgroundWorker g_background_worker;
  int g_server_port = DECI2_PORT;
 +bool g_ue_bridge_enabled = false;
 +bool g_ue_bridge_preview = false;
++bool g_ue_bridge_overlay = false;
  
  namespace {
  
-@@ -423,7 +425,9 @@ RuntimeExitStatus exec_runtime(GameLaunchOptions game_options, int argc, const c
+@@ -423,7 +426,10 @@ RuntimeExitStatus exec_runtime(GameLaunchOptions game_options, int argc, const c
    g_argv = argv;
    g_main_thread_id = std::this_thread::get_id();
  
 -  bool enable_display = !game_options.disable_display;
 +  g_ue_bridge_enabled = game_options.ue_bridge;
 +  g_ue_bridge_preview = game_options.ue_bridge_preview;
++  g_ue_bridge_overlay = game_options.ue_bridge_overlay;
 +  bool enable_display = !game_options.disable_display || g_ue_bridge_enabled;
    g_game_version = game_options.game_version;
    g_server_port = game_options.server_port;
  
 diff --git a/game/runtime.h b/game/runtime.h
-index 3762273f..56b61880 100644
+index 3762273f..9fdc3185 100644
 --- a/game/runtime.h
 +++ b/game/runtime.h
-@@ -20,6 +20,8 @@ extern u8* g_ee_main_mem_exec;
+@@ -20,6 +20,9 @@ extern u8* g_ee_main_mem_exec;
  extern GameVersion g_game_version;
  extern BackgroundWorker g_background_worker;
  extern int g_server_port;
 +extern bool g_ue_bridge_enabled;
 +extern bool g_ue_bridge_preview;
++extern bool g_ue_bridge_overlay;
  
  RuntimeExitStatus exec_runtime(GameLaunchOptions game_options, int argc, const char** argv);
  

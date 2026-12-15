@@ -55,6 +55,7 @@ public:
 		bool bDrawDebugBones);
 
 	void UpdateEcoGlow(uint8 EcoType, float EcoLevel, float DarkEco = 0.0f, float LightEco = 0.0f, uint8 GunType = 0);
+	void UpdateTrilogyPowerGlow(uint32 TrilogyFlags);
 
 	uint64 GetLastSeenFrameSeq() const { return LastSeenFrameSeq; }
 	const FString& GetModelName() const { return ModelName; }

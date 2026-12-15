@@ -1,0 +1,11 @@
+{
+  "notes": "Contributor Custom Overrides Manifest. Copy to CustomOverrides/override_manifest.json (gitignored locally) to override OpenGOAL ISO-extracted meshes or textures with original contributor-created UE5 assets. Only distribute contributor-authored assets you own or hold permission to share.",
+  "skeletal_overrides": {
+    "eichar": "/Game/CustomOverrides/Characters/SK_Jak_Custom.SK_Jak_Custom",
+    "sidekick": "/Game/CustomOverrides/Characters/SK_Daxter_Custom.SK_Daxter_Custom"
+  },
+  "static_overrides": {
+    "fishermans-boat": "/Game/CustomOverrides/Props/SM_Boat_Custom.SM_Boat_Custom",
+    "crate-wood": "/Game/CustomOverrides/Props/SM_EcoCrate_Custom.SM_EcoCrate_Custom"
+  }
+}

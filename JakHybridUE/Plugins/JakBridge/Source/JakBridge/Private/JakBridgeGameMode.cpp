@@ -105,11 +105,14 @@ void AJakBridgeGameMode::BeginPlay()
 
 	FString StartLevel = (TargetGame == EJakGameId::Jak1) ? TEXT("village1") : TEXT("");
 	FParse::Value(FCommandLine::Get(), TEXT("JakStartLevel="), StartLevel);
-
 	if (UGameInstance* GI = GetGameInstance())
 	{
 		if (UJakBridgeSubsystem* Bridge = GI->GetSubsystem<UJakBridgeSubsystem>())
 		{
+			if (Bridge->GetNextLaunchStoryIntro())
+			{
+				StartLevel.Empty();
+			}
 			Bridge->SetAmbientLauncherMode(false);
 			Bridge->StartBridgeForGame(TargetGame, StartLevel);
 		}
@@ -175,6 +178,7 @@ void AJakBridgeGameMode::MountTrilogyLauncher()
 
 	SAssignNew(LauncherWidget, SJakTrilogyLauncher)
 		.bInitialDevMode(bInitialDevMode)
+		.BridgeSubsystem(InitBridge)
 		.OnToggleDevMode_Lambda([this](bool bNewDevMode)
 		{
 			if (UGameInstance* GameInst = GetGameInstance())
@@ -185,21 +189,10 @@ void AJakBridgeGameMode::MountTrilogyLauncher()
 				}
 			}
 		})
-		.OnSelectGame_Lambda([this](EJakGameId ChosenGame)
+		.OnSelectGame_Lambda([this](EJakGameId ChosenGame, bool bStoryIntro, FString OptionalCheckpoint)
 		{
 			UWorld* W = GetWorld();
 			UnmountTrilogyLauncher();
-			if (UGameInstance* GameInst = GetGameInstance())
-			{
-				if (UJakBridgeSubsystem* Bridge = GameInst->GetSubsystem<UJakBridgeSubsystem>())
-				{
-					Bridge->SetAmbientLauncherMode(false);
-					if (ChosenGame != EJakGameId::Jak1)
-					{
-						Bridge->StopBridge();
-					}
-				}
-			}
 			if (W)
 			{
 				if (APlayerController* PC = W->GetFirstPlayerController())
@@ -207,6 +200,14 @@ void AJakBridgeGameMode::MountTrilogyLauncher()
 					FInputModeGameOnly Mode;
 					PC->SetInputMode(Mode);
 					PC->bShowMouseCursor = false;
+				}
+				if (UGameInstance* GameInst = GetGameInstance())
+				{
+					if (UJakBridgeSubsystem* Bridge = GameInst->GetSubsystem<UJakBridgeSubsystem>())
+					{
+						Bridge->TransitionToTrilogyChapter(W, ChosenGame, bStoryIntro, OptionalCheckpoint);
+						return;
+					}
 				}
 				const TCHAR* TargetMap = TEXT("/Game/Maps/L_JakWorld_Hybrid");
 				if (ChosenGame == EJakGameId::Jak2) TargetMap = TEXT("/Game/Jak2/Maps/L_Jak2World_Hybrid");

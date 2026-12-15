@@ -5,15 +5,19 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
+#include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 
 #include "Windows/AllowWindowsPlatformTypes.h"
 #ifndef WIN32_LEAN_AND_MEAN
@@ -97,6 +101,44 @@ bool UJakBridgeSubsystem::OpenOrCreateSharedMemory()
 	ShmPtr->input.right_x = 127;
 	ShmPtr->input.right_y = 127;
 	std::memset(ShmPtr->input.pressure, 0, sizeof(ShmPtr->input.pressure));
+
+	if (!OverlayShmPtr)
+	{
+		HANDLE hOv = CreateFileMappingW(
+			INVALID_HANDLE_VALUE,
+			nullptr,
+			PAGE_READWRITE,
+			0,
+			static_cast<DWORD>(sizeof(JakBridgeOverlayShared)),
+			JAK_BRIDGE_OVERLAY_SHM_NAME);
+		if (hOv)
+		{
+			const bool bOvExists = (GetLastError() == ERROR_ALREADY_EXISTS);
+			void* OvView = MapViewOfFile(hOv, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(JakBridgeOverlayShared));
+			if (OvView)
+			{
+				OverlayShmHandle = hOv;
+				OverlayShmPtr = static_cast<JakBridgeOverlayShared*>(OvView);
+				if (!bOvExists || OverlayShmPtr->magic != JAK_BRIDGE_MAGIC || OverlayShmPtr->version != JAK_BRIDGE_VERSION)
+				{
+					std::memset(OverlayShmPtr, 0, sizeof(JakBridgeOverlayShared));
+					OverlayShmPtr->magic = JAK_BRIDGE_MAGIC;
+					OverlayShmPtr->version = JAK_BRIDGE_VERSION;
+					OverlayShmPtr->write_slot.store(0, std::memory_order_relaxed);
+					OverlayShmPtr->published_seq.store(0, std::memory_order_relaxed);
+				}
+			}
+			else
+			{
+				UE_LOG(LogJakBridge, Warning, TEXT("MapViewOfFile(Overlay) failed: %lu"), GetLastError());
+				CloseHandle(hOv);
+			}
+		}
+		else
+		{
+			UE_LOG(LogJakBridge, Warning, TEXT("CreateFileMappingW(Overlay) failed: %lu"), GetLastError());
+		}
+	}
 	return true;
 }
 
@@ -176,7 +218,7 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 		}
 	}
 
-	const FString RootDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("..")));
+	const FString RootDir = GetProjectRootDir();
 	FString GkExe = FPaths::Combine(RootDir, TEXT("opengoal/out/build/Release/bin/gk.exe"));
 	if (!FPaths::FileExists(GkExe))
 	{
@@ -197,12 +239,16 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 		return false;
 	}
 
+	const bool bUseOverlay = !FParse::Param(FCommandLine::Get(), TEXT("JakNoOverlay"));
 	FString Params = FString::Printf(
-		TEXT("--ue-bridge -g %s --proj-path \"%s\" --config-path \"%s\" -- -boot -fakeiso -debug"),
+		TEXT("--ue-bridge%s -g %s --proj-path \"%s\" --config-path \"%s\" -- -boot -fakeiso -debug"),
+		bUseOverlay ? TEXT(" --ue-overlay") : TEXT(""),
 		*CliName,
 		*ProjDir,
 		*ConfigDir);
-	if (ActiveGameId == EJakGameId::Jak1 && !StartLevel.IsEmpty())
+	const bool bPlayStoryIntro = bNextLaunchStoryIntro;
+	bNextLaunchStoryIntro = false;
+	if (ActiveGameId == EJakGameId::Jak1 && !bPlayStoryIntro && !StartLevel.IsEmpty())
 	{
 		Params += FString::Printf(TEXT(" -level %s"), *StartLevel);
 	}
@@ -234,6 +280,16 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 
 void UJakBridgeSubsystem::CloseSharedMemory()
 {
+	if (OverlayShmPtr)
+	{
+		UnmapViewOfFile(OverlayShmPtr);
+		OverlayShmPtr = nullptr;
+	}
+	if (OverlayShmHandle)
+	{
+		CloseHandle(static_cast<HANDLE>(OverlayShmHandle));
+		OverlayShmHandle = nullptr;
+	}
 	if (ShmPtr)
 	{
 		ShmPtr->input.flags &= ~JAK_INPUT_UE_CONNECTED;
@@ -324,61 +380,62 @@ void UJakBridgeSubsystem::StopBridge()
 	CloseSharedMemory();
 }
 
-void UJakBridgeSubsystem::SendSetTimeOfDay(float Hour, bool bLock)
+void UJakBridgeSubsystem::SendBridgeCommand(uint32 CmdType, const FString& Arg)
 {
 	if (!ShmPtr)
 	{
 		return;
 	}
-	ShmPtr->input.cmd_type = 2;
+	ShmPtr->input.cmd_type = CmdType;
+	auto AnsiArg = StringCast<ANSICHAR>(*Arg);
+	std::snprintf(ShmPtr->input.cmd_arg, sizeof(ShmPtr->input.cmd_arg), "%s", AnsiArg.Get());
+	std::atomic_thread_fence(std::memory_order_release);
+	ShmPtr->input.cmd_seq += 1;
+}
+
+void UJakBridgeSubsystem::SendSetTimeOfDay(float Hour, bool bLock)
+{
 	if (!bLock)
 	{
-		std::snprintf(ShmPtr->input.cmd_arg, sizeof(ShmPtr->input.cmd_arg), "auto");
+		SendBridgeCommand(2, TEXT("auto"));
 	}
 	else
 	{
 		const float ClampedHour = FMath::Clamp(Hour, 0.0f, 23.99f);
-		std::snprintf(ShmPtr->input.cmd_arg, sizeof(ShmPtr->input.cmd_arg), "%.2f,lock", ClampedHour);
+		SendBridgeCommand(2, FString::Printf(TEXT("%.2f,lock"), ClampedHour));
 	}
-	std::atomic_thread_fence(std::memory_order_release);
-	ShmPtr->input.cmd_seq += 1;
 }
 
 void UJakBridgeSubsystem::SendTeleportMeters(float X, float Y, float Z)
 {
-	if (!ShmPtr)
-	{
-		return;
-	}
-	ShmPtr->input.cmd_type = 3;
-	std::snprintf(ShmPtr->input.cmd_arg, sizeof(ShmPtr->input.cmd_arg), "%.2f,%.2f,%.2f", X, Y, Z);
-	std::atomic_thread_fence(std::memory_order_release);
-	ShmPtr->input.cmd_seq += 1;
+	SendBridgeCommand(3, FString::Printf(TEXT("%.2f,%.2f,%.2f"), X, Y, Z));
 }
 
 void UJakBridgeSubsystem::SendDevRefillAndOrbs()
 {
-	if (!ShmPtr)
-	{
-		return;
-	}
-	ShmPtr->input.cmd_type = 4;
-	std::snprintf(ShmPtr->input.cmd_arg, sizeof(ShmPtr->input.cmd_arg), "1");
-	std::atomic_thread_fence(std::memory_order_release);
-	ShmPtr->input.cmd_seq += 1;
+	SendBridgeCommand(4, TEXT("1"));
 }
 
 void UJakBridgeSubsystem::SendContinueWarp(const FString& ContinueName)
 {
-	if (!ShmPtr || ContinueName.IsEmpty())
+	if (!ContinueName.IsEmpty())
 	{
-		return;
+		SendBridgeCommand(5, ContinueName);
 	}
-	ShmPtr->input.cmd_type = 5;
-	auto AnsiName = StringCast<ANSICHAR>(*ContinueName);
-	std::snprintf(ShmPtr->input.cmd_arg, sizeof(ShmPtr->input.cmd_arg), "%s", AnsiName.Get());
-	std::atomic_thread_fence(std::memory_order_release);
-	ShmPtr->input.cmd_seq += 1;
+}
+
+void UJakBridgeSubsystem::SendBoatZoomerMode(int32 Mode)
+{
+	const FString Arg = (Mode < 0) ? TEXT("toggle") : (Mode > 0 ? TEXT("on") : TEXT("off"));
+	SendBridgeCommand(6, Arg);
+}
+
+void UJakBridgeSubsystem::SendTrilogyPower(const FString& PowerCmd)
+{
+	if (!PowerCmd.IsEmpty())
+	{
+		SendBridgeCommand(7, PowerCmd);
+	}
 }
 
 void UJakBridgeSubsystem::RestartBridge()
@@ -470,7 +527,8 @@ void UJakBridgeSubsystem::PollAndWriteInput(float DeltaTime)
 	const bool bGoalMenuOpen = bHasCurrFrame &&
 		(CurrFrame.world.progress_active != 0 || CurrFrame.world.master_mode == JAK_MODE_PROGRESS);
 	const bool bInCutscene = bHasCurrFrame && (CurrFrame.camera.is_cutscene != 0);
-	const uint32 OutFlags = JAK_INPUT_UE_CONNECTED | ((bGoalMenuOpen || bInCutscene) ? JAK_INPUT_ALLOW_START : 0u);
+	const uint32 OutFlags = JAK_INPUT_UE_CONNECTED | JAK_INPUT_ALLOW_START |
+		(bOverlayAlways ? JAK_INPUT_OVERLAY_ALWAYS : 0u);
 
 	uint16 Buttons = 0;
 	float LX = 0.0f;
@@ -537,13 +595,10 @@ void UJakBridgeSubsystem::PollAndWriteInput(float DeltaTime)
 				Buttons |= JAK_BTN_CIRCLE;
 			if (PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Top) || PC->IsInputKeyDown(EKeys::Q) || PC->IsInputKeyDown(EKeys::BackSpace))
 				Buttons |= JAK_BTN_TRIANGLE;
-			if (bInCutscene)
-			{
-				if (PC->IsInputKeyDown(EKeys::Gamepad_Special_Right))
-					Buttons |= JAK_BTN_START;
-				if (PC->IsInputKeyDown(EKeys::SpaceBar) || PC->IsInputKeyDown(EKeys::Enter))
-					Buttons |= JAK_BTN_TRIANGLE;
-			}
+			if (PC->IsInputKeyDown(EKeys::Gamepad_Special_Right))
+				Buttons |= JAK_BTN_START;
+			if (bInCutscene && (PC->IsInputKeyDown(EKeys::SpaceBar) || PC->IsInputKeyDown(EKeys::Enter)))
+				Buttons |= JAK_BTN_TRIANGLE;
 
 			if (PC->IsInputKeyDown(EKeys::Gamepad_LeftShoulder) || PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::C))
 				Buttons |= JAK_BTN_L1;
@@ -696,4 +751,208 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 	{
 		InterpAlpha = 1.0f;
 	}
+
+	if (!bAmbientLauncherMode && bHasCurrFrame)
+	{
+		if (!PendingContinueWarp.IsEmpty() && CurrFrame.frame_seq >= 45)
+		{
+			const FString WarpToSend = PendingContinueWarp;
+			PendingContinueWarp.Empty();
+			SendContinueWarp(WarpToSend);
+		}
+		if (CurrFrame.world.current_continue[0] != '\0' && (Now - LastCampaignSaveTime) >= 3.0)
+		{
+			const FString CurrCont = UTF8_TO_TCHAR(CurrFrame.world.current_continue);
+			const FString Key = FString::Printf(TEXT("%d:%s"), static_cast<int32>(ActiveGameId), *CurrCont);
+			if (Key != LastSavedCampaignKey)
+			{
+				LastCampaignSaveTime = Now;
+				LastSavedCampaignKey = Key;
+				SaveTrilogyCampaign(ActiveGameId, CurrCont);
+			}
+		}
+	}
+}
+
+FString UJakBridgeSubsystem::GetProjectRootDir() const
+{
+	return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("..")));
+}
+
+FString UJakBridgeSubsystem::GetCampaignSavePath() const
+{
+	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Config"), TEXT("JakTrilogyCampaign.json"));
+}
+
+bool UJakBridgeSubsystem::IsGameReady(EJakGameId Game) const
+{
+	const FString RootDir = GetProjectRootDir();
+	const FString CliName = GetGameCliName(Game);
+	const FString DataDir = ResolveGameDataDir(RootDir, CliName);
+	return FPaths::DirectoryExists(FPaths::Combine(DataDir, TEXT("out"), CliName, TEXT("iso")))
+		|| FPaths::DirectoryExists(FPaths::Combine(DataDir, TEXT("iso_data"), CliName))
+		|| FPaths::DirectoryExists(FPaths::Combine(DataDir, TEXT("iso_data")))
+		|| FPaths::DirectoryExists(FPaths::Combine(RootDir, TEXT("opengoal"), TEXT("iso_data"), CliName))
+		|| FPaths::DirectoryExists(FPaths::Combine(RootDir, TEXT("opengoal"), TEXT("out"), CliName, TEXT("iso")));
+}
+
+FJakTrilogyCampaignState UJakBridgeSubsystem::LoadTrilogyCampaign() const
+{
+	FJakTrilogyCampaignState State;
+	FString JsonStr;
+	if (!FFileHelper::LoadFileToString(JsonStr, *GetCampaignSavePath()))
+	{
+		return State;
+	}
+	TSharedPtr<FJsonObject> Root;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
+	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
+	{
+		return State;
+	}
+	FString LastGameStr;
+	if (Root->TryGetStringField(TEXT("last_game"), LastGameStr))
+	{
+		if (LastGameStr.Equals(TEXT("jak2"), ESearchCase::IgnoreCase)) State.LastGame = EJakGameId::Jak2;
+		else if (LastGameStr.Equals(TEXT("jak3"), ESearchCase::IgnoreCase)) State.LastGame = EJakGameId::Jak3;
+		else State.LastGame = EJakGameId::Jak1;
+	}
+	const TSharedPtr<FJsonObject>* CpsObj = nullptr;
+	if (Root->TryGetObjectField(TEXT("checkpoints"), CpsObj) && CpsObj && CpsObj->IsValid())
+	{
+		(*CpsObj)->TryGetStringField(TEXT("jak1"), State.LastCheckpoints[0]);
+		(*CpsObj)->TryGetStringField(TEXT("jak2"), State.LastCheckpoints[1]);
+		(*CpsObj)->TryGetStringField(TEXT("jak3"), State.LastCheckpoints[2]);
+	}
+	Root->TryGetBoolField(TEXT("has_saved_progress"), State.bHasSavedProgress);
+	Root->TryGetStringField(TEXT("updated_at"), State.LastUpdatedIso);
+	return State;
+}
+
+void UJakBridgeSubsystem::SaveTrilogyCampaign(EJakGameId Game, const FString& Checkpoint)
+{
+	FJakTrilogyCampaignState State = LoadTrilogyCampaign();
+	State.LastGame = Game;
+	const int32 Idx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 2);
+	if (!Checkpoint.IsEmpty())
+	{
+		State.LastCheckpoints[Idx] = Checkpoint;
+	}
+	State.bHasSavedProgress = true;
+	State.LastUpdatedIso = FDateTime::UtcNow().ToIso8601();
+
+	TSharedRef<FJsonObject> CpsObj = MakeShared<FJsonObject>();
+	CpsObj->SetStringField(TEXT("jak1"), State.LastCheckpoints[0]);
+	CpsObj->SetStringField(TEXT("jak2"), State.LastCheckpoints[1]);
+	CpsObj->SetStringField(TEXT("jak3"), State.LastCheckpoints[2]);
+
+	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetStringField(TEXT("last_game"), GetGameCliName(State.LastGame));
+	Root->SetObjectField(TEXT("checkpoints"), CpsObj);
+	Root->SetBoolField(TEXT("has_saved_progress"), State.bHasSavedProgress);
+	Root->SetStringField(TEXT("updated_at"), State.LastUpdatedIso);
+
+	FString OutJson;
+	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJson);
+	FJsonSerializer::Serialize(Root, Writer);
+	const FString SavePath = GetCampaignSavePath();
+	IFileManager::Get().MakeDirectory(*FPaths::GetPath(SavePath), true);
+	FFileHelper::SaveStringToFile(OutJson, *SavePath);
+}
+
+bool UJakBridgeSubsystem::TransitionToTrilogyChapter(UWorld* World, EJakGameId TargetGame, bool bStoryIntro, const FString& OptionalCheckpoint)
+{
+	if (!World)
+	{
+		return false;
+	}
+	if (!bAmbientLauncherMode && bHasCurrFrame && CurrFrame.world.current_continue[0] != '\0')
+	{
+		SaveTrilogyCampaign(ActiveGameId, UTF8_TO_TCHAR(CurrFrame.world.current_continue));
+	}
+	SetAmbientLauncherMode(false);
+	SetNextLaunchStoryIntro(bStoryIntro);
+	SetPendingContinueWarp(OptionalCheckpoint);
+	if (bStoryIntro || TargetGame != ActiveGameId)
+	{
+		StopBridge();
+	}
+	const TCHAR* TargetMap = TEXT("/Game/Maps/L_JakWorld_Hybrid");
+	if (TargetGame == EJakGameId::Jak2) TargetMap = TEXT("/Game/Jak2/Maps/L_Jak2World_Hybrid");
+	else if (TargetGame == EJakGameId::Jak3) TargetMap = TEXT("/Game/Jak3/Maps/L_Jak3World_Hybrid");
+	UGameplayStatics::OpenLevel(World, FName(TargetMap));
+	return true;
+}
+
+bool UJakBridgeSubsystem::CopyLatestOverlay(TArray<uint8>& OutRGBA, uint32& OutWidth, uint32& OutHeight, bool& bOutActive, uint64& InOutLastSeq)
+{
+	if (!OverlayShmPtr || OverlayShmPtr->magic != JAK_BRIDGE_MAGIC || OverlayShmPtr->version != JAK_BRIDGE_VERSION)
+	{
+		return false;
+	}
+	const uint64 Pub = OverlayShmPtr->published_seq.load(std::memory_order_acquire);
+	if (Pub == 0 || Pub == InOutLastSeq)
+	{
+		return false;
+	}
+
+	int32 BestIdx = 0;
+	if (OverlayShmPtr->slots[1].seq == Pub ||
+		(OverlayShmPtr->slots[0].seq != Pub && OverlayShmPtr->slots[1].seq > OverlayShmPtr->slots[0].seq))
+	{
+		BestIdx = 1;
+	}
+	const JakBridgeOverlaySlot& Slot = OverlayShmPtr->slots[BestIdx];
+	const uint64 SeqBefore = Slot.seq;
+	std::atomic_thread_fence(std::memory_order_acquire);
+	if (SeqBefore == 0 || SeqBefore == InOutLastSeq)
+	{
+		return false;
+	}
+
+	if (Slot.active == 0 || Slot.width == 0 || Slot.height == 0 ||
+		Slot.width > JAK_OVERLAY_MAX_W || Slot.height > JAK_OVERLAY_MAX_H)
+	{
+		std::atomic_thread_fence(std::memory_order_acquire);
+		if (Slot.seq != SeqBefore)
+		{
+			return false;
+		}
+		OutWidth = 0;
+		OutHeight = 0;
+		bOutActive = false;
+		InOutLastSeq = SeqBefore;
+		return true;
+	}
+
+	const uint32 W = Slot.width;
+	const uint32 H = Slot.height;
+	const uint32 RowBytes = W * 4u;
+	OutRGBA.SetNumUninitialized(static_cast<int32>(RowBytes * H));
+	if (Slot.flip_y != 0)
+	{
+		for (uint32 Y = 0; Y < H; ++Y)
+		{
+			const uint32 SrcRow = H - 1u - Y;
+			FMemory::Memcpy(
+				OutRGBA.GetData() + static_cast<SIZE_T>(Y) * RowBytes,
+				Slot.rgba + static_cast<SIZE_T>(SrcRow) * RowBytes,
+				RowBytes);
+		}
+	}
+	else
+	{
+		FMemory::Memcpy(OutRGBA.GetData(), Slot.rgba, static_cast<SIZE_T>(RowBytes) * H);
+	}
+	std::atomic_thread_fence(std::memory_order_acquire);
+	if (Slot.seq != SeqBefore)
+	{
+		return false;
+	}
+
+	OutWidth = W;
+	OutHeight = H;
+	bOutActive = true;
+	InOutLastSeq = SeqBefore;
+	return true;
 }

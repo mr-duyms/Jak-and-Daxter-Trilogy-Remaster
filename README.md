@@ -1,6 +1,6 @@
 # Jak & Daxter Hybrid — OpenGOAL + Unreal Engine 5.9 / 5.8
 
-> **Status (16 Dec 2026): early proof of concept, Stage 2 core portability in progress.** See [Current state](#current-state) and [Two File Sets & Launcher Plan](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md) before you start.
+> **Status (16 Dec 2026): Stage 2 + Stage 3 Launcher, OG 2D Overlay, Zoomer Boat, Continuous Trilogy, and Custom Overrides landed (verified on UE 5.8.4 with UE 5.9 upgrade ready).** See [Current state](#current-state), [Two File Sets & Launcher Plan](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md), [Continuous Trilogy & Cross-Game Systems](docs/CONTINUOUS_TRILOGY_AND_CROSS_GAME.md), and [Custom Assets & Overrides](docs/CUSTOM_ASSETS_AND_OVERRIDES.md) before you start.
 
 A personal, non-commercial fan project that runs *Jak and Daxter: The Precursor Legacy* (plus early *Jak II* & *Jak 3* support in the shared Trilogy Lobby) with the open-source **OpenGOAL** engine doing the gameplay and audio, and **Unreal Engine 5.9** (with **UE 5.8** fallback) doing the rendering (Lumen/Nanite + `SingleLayerWater`).
 
@@ -40,6 +40,17 @@ cd Jak-n-Daxter
 
 If you cloned without submodules: `git submodule update --init --recursive`
 
+## Upgrading to Unreal Engine 5.9
+
+This checkout builds cleanly on **UE 5.8.4** with forward-compatible UE 5.9 APIs (including non-deprecated `RHICmdList.UpdateTexture2D`):
+
+1. Open **Epic Games Launcher -> Unreal Engine -> Library -> Engine Versions (+)** and install **Unreal Engine 5.9** (uncheck Android / iOS / Linux target platforms under **Options** to keep the Win64 install compact at ~35 GB).
+2. Close any running Unreal Editor windows and run:
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\upgrade_to_ue59.ps1
+   ```
+3. Launch via `Play.cmd` (auto-detects UE 5.9 first, falling back to UE 5.8 if 5.9 is not installed).
+
 ## Setup
 
 Double-click `Setup.cmd` (or run `Setup.ps1`). It will:
@@ -59,7 +70,14 @@ Setup can be run again; finished steps are skipped (`-Force` redoes everything, 
 
 Double-click `Play.cmd`. It finds UE 5.9 (or UE 5.8 fallback via `UE_ROOT`, `setup_settings.json`, or the default install folder) and opens the launcher menu. Choose **JAK AND DAXTER**.
 
-When the launcher Setup screen is built, the flow will be: **Setup** (pick ISO, extract, convert, progress bar) then **Play**.
+When the launcher Setup screen is opened (`SETUP & OVERRIDES` / `[O]`), pick your PS2 ISO via the Windows file dialog, run `Setup.ps1` with the live progress log, or reload contributor asset manifests from `CustomOverrides/override_manifest.json`.
+
+## Continuous Trilogy, OG 2D Overlay & Cross-Game Powers
+
+- **Trilogy Hub (`SJakTrilogyLauncher`):** Full SDL3 + XInput controller navigation, `CONTINUE TRILOGY` unified campaign resume (`JakTrilogyCampaign.json`), per-game `[READY]`/`[NEEDS ISO]` status badges, `Fast World` vs `Full OG Title & Intro` start mode, and the `SETUP & OVERRIDES` drawer (`[O]`).
+- **Authentic OG Menus & Cutscenes (`--ue-overlay`):** Composites OpenGOAL's hidden `1280x720` OpenGL overlay into UE5 via `Local\JakPoC_Overlay_SHM_v1`. Controller `Start` opens OpenGOAL's original PS2 Progress Ring / Pause Menu while `Esc`/`Tab`/`P`/`Select` opens the UE5 Remaster Settings menu.
+- **Zoomer-Physics Boat Mode (`[B]`):** Hover, boost (`Shift`/`L1`), and carving roll physics replacing the spooled Jak 1 boat ride.
+- **Precursor Rift Gates & Backported Powers:** Enter glowing Rift Gates (`[F]`/`Triangle`) linking Jak 1 <-> Jak II <-> Jak 3, or activate **Dark Jak Surge (`[Z]`)**, **Light Jak Glide (`[G]` / hold `[Space]`)**, and **Light Jak Flash Freeze (`[X]`)**. See [docs/CONTINUOUS_TRILOGY_AND_CROSS_GAME.md](docs/CONTINUOUS_TRILOGY_AND_CROSS_GAME.md) and [docs/CUSTOM_ASSETS_AND_OVERRIDES.md](docs/CUSTOM_ASSETS_AND_OVERRIDES.md).
 
 ## Current state
 
@@ -76,7 +94,8 @@ See [docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md](docs/TWO_FILE_SETS_AND_LAUNCHER_PL
 | Path | What |
 |---|---|
 | `JakHybridUE/` | UE 5.8 project: `Source/`, `Config/`, `Plugins/JakBridge/` (our C++ bridge, HUD, launcher menu). No `Content/` is committed. |
-| `Shared/JakBridgeShared.h` | Shared-memory layout used by both gk and UE. |
+| `Shared/JakBridgeShared.h` | Shared-memory layout (`Local\JakPoC_Bridge_SHM_v1` & `Local\JakPoC_Overlay_SHM_v1`). |
+| `CustomOverrides/` | Example contributor override manifest (`override_manifest.example.json`) for custom meshes/textures. |
 | `external/opengoal/` | OpenGOAL (git submodule, pinned). |
 | `patches/` | Our OpenGOAL changes: `opengoal-ue-bridge.patch` + new bridge source files. Applied by Setup. |
 | `opengoal_config/` | OpenGOAL settings used by the bridge. |
@@ -92,8 +111,10 @@ See [docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md](docs/TWO_FILE_SETS_AND_LAUNCHER_PL
 | Punch | F / left mouse | X |
 | Spin | E / right mouse | B |
 | Crouch / roll | Ctrl / C | LB |
-| Status HUD | Tab | Y |
-| Pause | P | Start |
+| Status HUD | H / L2 | Y |
+| Pause / Progress Ring (OG) | Start (via controller) | Start |
+| UE5 Remaster Settings Menu | Esc / Tab / P | Select / Share |
+| Zoomer Boat / Powers / Rift Gate | B / Z / G / X / F | L1+Cross / Triangle |
 | Console | ~ | |
 
 ## Known issues

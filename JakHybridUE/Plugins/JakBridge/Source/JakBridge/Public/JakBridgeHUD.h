@@ -50,6 +50,8 @@ private:
 	void DrawAuthenticOGHud(const JakBridgeFrameSlot& Frame, float CanvasW, float CanvasH, float HudAlpha);
 	void DrawTrilogyHud(const JakBridgeFrameSlot& Frame, EJakGameId GameId, float CanvasW, float CanvasH, float HudAlpha);
 	void DrawProgressRingMenu(const JakBridgeFrameSlot& Frame);
+	void UpdateAndDrawOgOverlay(UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot& Frame);
+	void DrawTrilogyGameplayOverlays(const JakBridgeFrameSlot& Frame, UJakBridgeSubsystem* Bridge);
 	void TickAutoVerifyPhase12(APlayerController* PC, UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot& Frame);
 
 	bool bMenuOpen = false;
@@ -121,6 +123,19 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> TrilogyTexGun[4];
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> OverlayTexture;
+
+	TArray<uint8> OverlayScratchRGBA;
+	uint64 LastOverlaySeq = 0;
+	uint32 OverlayTexW = 0;
+	uint32 OverlayTexH = 0;
+	bool bOverlayActive = false;
+	int32 OgOverlayModeIdx = 0;      // 0=Auto (Menus & Cutscenes), 1=Always On, 2=Off
+	int32 TrilogyJumpGameIdx = 0;    // 0=Jak 1, 1=Jak 2, 2=Jak 3
+	float GlideSpaceHoldSec = 0.0f;
+	bool bGlideSpaceActive = false;
 
 	int32 ActiveMenuTab = 0;      // 0=Settings, 1=Dev Options, 2=Progress & Saves
 	int32 SelectedIndex = 0;

@@ -525,6 +525,26 @@ void AJakBridgeActorVisual::UpdateEcoGlow(uint8 EcoType, float EcoLevel, float D
 	EcoGlowLight->SetVisibility(false, true);
 }
 
+void AJakBridgeActorVisual::UpdateTrilogyPowerGlow(uint32 TrilogyFlags)
+{
+	if (!EcoGlowLight)
+	{
+		return;
+	}
+	if ((TrilogyFlags & JAK_TRILOGY_FLAG_DARK_SURGE) != 0)
+	{
+		EcoGlowLight->SetLightColor(FLinearColor(0.68f, 0.14f, 1.0f, 1.0f));
+		EcoGlowLight->SetIntensity(4200.0f);
+		EcoGlowLight->SetVisibility(true, true);
+	}
+	else if ((TrilogyFlags & (JAK_TRILOGY_FLAG_LIGHT_GLIDE | JAK_TRILOGY_FLAG_LIGHT_FREEZE)) != 0)
+	{
+		EcoGlowLight->SetLightColor(FLinearColor(1.0f, 0.94f, 0.68f, 1.0f));
+		EcoGlowLight->SetIntensity(4000.0f);
+		EcoGlowLight->SetVisibility(true, true);
+	}
+}
+
 void AJakBridgeActorVisual::ApplyFrameActor(
 	const JakBridgeActor& Actor,
 	const JakMat4f* BonePool,

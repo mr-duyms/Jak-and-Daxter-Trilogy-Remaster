@@ -18,9 +18,13 @@ public class JakBridge : ModuleRules
 			"InputCore",
 			"Json",
 			"JsonUtilities",
+			"RenderCore",
+			"RHI",
 			"Slate",
 			"SlateCore",
 			"UMG"
 		});
+
+		PublicSystemLibraries.Add("Comdlg32.lib");
 	}
 }
