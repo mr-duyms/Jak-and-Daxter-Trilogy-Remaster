@@ -44,6 +44,7 @@ tools/joint_dumps/
 JakHybridUE/Plugins/WaterPhysics/
 JakHybridUE/Plugins/CustomWater/
 JakHybridUE/Plugins/FluidForge/
+/Water/
 JakHybridUE/Content/AzielArts_Material/
 JakHybridUE/Content/MWLandscapeAutoMaterial/
 JakHybridUE/Content/StylizedWater/
@@ -92,10 +93,6 @@ setup_settings.json
 # These existing files contain personal absolute paths (or a generated token)
 # and may not be edited in Stage 1 (HARD RULE). Remove each line in Stage 2
 # once the file is made path-portable. See docs/GITHUB_RELEASE_LOG.md.
-/JakHybridUE/Config/DefaultEngine.ini
-/JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeHUD.cpp
-/JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeSubsystem.cpp
-/JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeWorldManager.cpp
 /PROJECT_BIBLE.md
 /Play_Jak1_UE5.cmd
 /Play_Jak2_UE5.cmd

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Developer setup (path A) for the Jak & Daxter OpenGOAL + UE 5.8 hybrid.
+  Developer setup (path A) for the Jak & Daxter OpenGOAL + UE 5.9 / 5.8 hybrid.
 
 .DESCRIPTION
   Bring-your-own-ISO. This script never downloads game data. Every step is
@@ -9,7 +9,7 @@
 
   Steps:
     1 prereqs   Check Windows x64, git, git-lfs, Python 3.10+, VS 2022 C++ tools
-                (CMake, Ninja), NASM, Unreal Engine 5.8. Nothing is installed.
+                (CMake, Ninja), NASM, Unreal Engine 5.9 (or 5.8 fallback). Nothing is installed.
     2 opengoal  git submodule update --init; apply patches\opengoal-ue-bridge.patch
                 and copy patches\opengoal-ue-bridge-files\ (idempotent).
     3 iso       Ask for (or take -IsoPath) the path to YOUR OWN Jak 1 ISO.
@@ -97,23 +97,41 @@ function Find-Nasm {
   foreach ($p in @("$env:LOCALAPPDATA\bin\NASM\nasm.exe", "$env:ProgramFiles\NASM\nasm.exe")) { if (Test-Path $p) { return $p } }
   return $null
 }
+$script:DetectedUEVersion = $null
 function Find-UE {
-  if ($UERoot -and (Test-Path (Join-Path $UERoot "Engine\Binaries\Win64\UnrealEditor.exe"))) { return $UERoot }
-  if ($env:UE_ROOT -and (Test-Path (Join-Path $env:UE_ROOT "Engine\Binaries\Win64\UnrealEditor.exe"))) { return $env:UE_ROOT }
-  try {
-    $r = Get-ItemProperty -Path "HKLM:\SOFTWARE\EpicGames\Unreal Engine\5.8" -Name InstalledDirectory -ErrorAction Stop
-    if ($r.InstalledDirectory -and (Test-Path $r.InstalledDirectory)) { return $r.InstalledDirectory }
-  } catch {}
-  $dat = Join-Path $env:ProgramData "Epic\UnrealEngineLauncher\LauncherInstalled.dat"
-  if (Test-Path $dat) {
-    try {
-      $j = Get-Content -LiteralPath $dat -Raw | ConvertFrom-Json
-      $hit = $j.InstallationList | Where-Object { $_.AppName -eq "UE_5.8" } | Select-Object -First 1
-      if ($hit -and (Test-Path $hit.InstallLocation)) { return $hit.InstallLocation }
-    } catch {}
+  if ($UERoot -and (Test-Path (Join-Path $UERoot "Engine\Binaries\Win64\UnrealEditor.exe"))) {
+    $script:DetectedUEVersion = if ($UERoot -match "5\.9") { "5.9" } elseif ($UERoot -match "5\.8") { "5.8" } else { "custom" }
+    return $UERoot
   }
-  $def = Join-Path $env:ProgramFiles "Epic Games\UE_5.8"
-  if (Test-Path (Join-Path $def "Engine\Binaries\Win64\UnrealEditor.exe")) { return $def }
+  if ($env:UE_ROOT -and (Test-Path (Join-Path $env:UE_ROOT "Engine\Binaries\Win64\UnrealEditor.exe"))) {
+    $script:DetectedUEVersion = if ($env:UE_ROOT -match "5\.9") { "5.9" } elseif ($env:UE_ROOT -match "5\.8") { "5.8" } else { "custom" }
+    return $env:UE_ROOT
+  }
+  foreach ($ver in @("5.9", "5.8")) {
+    try {
+      $r = Get-ItemProperty -Path "HKLM:\SOFTWARE\EpicGames\Unreal Engine\$ver" -Name InstalledDirectory -ErrorAction Stop
+      if ($r.InstalledDirectory -and (Test-Path (Join-Path $r.InstalledDirectory "Engine\Binaries\Win64\UnrealEditor.exe"))) {
+        $script:DetectedUEVersion = $ver
+        return $r.InstalledDirectory
+      }
+    } catch {}
+    $dat = Join-Path $env:ProgramData "Epic\UnrealEngineLauncher\LauncherInstalled.dat"
+    if (Test-Path $dat) {
+      try {
+        $j = Get-Content -LiteralPath $dat -Raw | ConvertFrom-Json
+        $hit = $j.InstallationList | Where-Object { $_.AppName -eq "UE_$ver" } | Select-Object -First 1
+        if ($hit -and (Test-Path (Join-Path $hit.InstallLocation "Engine\Binaries\Win64\UnrealEditor.exe"))) {
+          $script:DetectedUEVersion = $ver
+          return $hit.InstallLocation
+        }
+      } catch {}
+    }
+    $def = Join-Path $env:ProgramFiles "Epic Games\UE_$ver"
+    if (Test-Path (Join-Path $def "Engine\Binaries\Win64\UnrealEditor.exe")) {
+      $script:DetectedUEVersion = $ver
+      return $def
+    }
+  }
   return $null
 }
 
@@ -142,13 +160,14 @@ Invoke-Step "prereqs" "Check prerequisites" {
     if (-not (Test-Path (Join-Path $cm "Ninja\ninja.exe")))     { $missing += "Ninja (installed with 'C++ CMake tools for Windows')" }
   }
   if (-not $Nasm) { $missing += "NASM: https://www.nasm.us (put nasm.exe on PATH or in %LOCALAPPDATA%\bin\NASM)" }
-  if (-not $UE)   { $missing += "Unreal Engine 5.8 via the Epic Games Launcher (free): https://www.unrealengine.com  (or set UE_ROOT / pass -UERoot)" }
+  if (-not $UE)   { $missing += "Unreal Engine 5.9 (or 5.8) via the Epic Games Launcher (free): https://www.unrealengine.com  (or set UE_ROOT / pass -UERoot)" }
   if ($missing.Count) {
     Write-Log "Missing prerequisites (nothing was installed):" "Yellow"
     $missing | ForEach-Object { Write-Log "  - $_" "Yellow" }
     Fail "Install the items above, then run Setup again."
   }
-  Write-Log "   VS: $VS"; Write-Log "   NASM: $Nasm"; Write-Log "   UE 5.8: $UE"
+  $ueLabel = if ($script:DetectedUEVersion -eq "5.8") { "UE 5.8 (fallback; UE 5.9 not installed yet)" } elseif ($script:DetectedUEVersion) { "UE $($script:DetectedUEVersion)" } else { "UE" }
+  Write-Log "   VS: $VS"; Write-Log "   NASM: $Nasm"; Write-Log "   ${ueLabel}: $UE"
 }
 if ($CheckOnly) { Write-Log "CheckOnly: stopping after prerequisites." "White"; exit 0 }
 
@@ -230,7 +249,7 @@ Invoke-Step "import" "Import levels/actors into the Unreal project (editor, head
     Write-Log "   Re-run with -ForceImport once the tools are path-portable." "Yellow"
     return
   }
-  if (-not $UE) { Fail "Unreal Engine 5.8 not found." }
+  if (-not $UE) { Fail "Unreal Engine 5.9/5.8 not found." }
   $cmdExe = Join-Path $UE "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
   foreach ($s in @("sanitize_gltf_joints.py", "build_sandover_scene.py", "import_all_merc_actors.py")) {
     $sp = Join-Path $Repo "tools\$s"
@@ -244,7 +263,7 @@ if (-not $ForceImport) {
 
 # ---------- 7. build UE editor target ----------
 Invoke-Step "uebuild" "Build JakHybridUEEditor (Win64 Development)" {
-  if (-not $UE) { Fail "Unreal Engine 5.8 not found." }
+  if (-not $UE) { Fail "Unreal Engine 5.9/5.8 not found." }
   $bat = Join-Path $UE "Engine\Build\BatchFiles\Build.bat"
   Invoke-Logged $bat @("JakHybridUEEditor", "Win64", "Development", "-Project=`"$UProject`"", "-WaitMutex", "-NoHotReloadFromIDE")
 }

@@ -1,0 +1,1766 @@
+#include "JakBridgeWorldManager.h"
+#include "JakBridgeActorVisual.h"
+#include "JakBridgeModule.h"
+#include "JakBridgeSubsystem.h"
+#include "JakCoordMath.h"
+
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LevelStreamingDynamic.h"
+#include "Engine/PostProcessVolume.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/SkyLight.h"
+#include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
+#include "GenericPlatform/GenericPlatformMisc.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/PackageName.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+#if WITH_EDITOR
+#include "TextureCompiler.h"
+#endif
+
+static TAutoConsoleVariable<int32> CVarJakDebugBones(
+	TEXT("jak.DebugBones"),
+	0,
+	TEXT("Draw live OpenGOAL world-space bones and labels in UE5 (0=off, 1=on)"),
+	ECVF_Default);
+
+AJakBridgeWorldManager::AJakBridgeWorldManager()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PrePhysics;
+}
+
+static FString NormalizeModelKey(const FString& ModelName)
+{
+	FString Key = ModelName.ToLower();
+	for (const TCHAR* Suffix : { TEXT("-lod0"), TEXT("-lod1"), TEXT("-lod2"), TEXT("-lod3") })
+	{
+		if (Key.EndsWith(Suffix))
+		{
+			Key.LeftChopInline(FCString::Strlen(Suffix));
+			break;
+		}
+	}
+	if (Key.EndsWith(TEXT("-geo")))
+	{
+		Key.LeftChopInline(4);
+	}
+	return Key;
+}
+
+void AJakBridgeWorldManager::ResolveDefaultAssets()
+{
+	FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
+	IAssetRegistry& AssetRegistry = AssetRegistryModule.Get();
+
+	if (ActiveGameId != EJakGameId::Jak1)
+	{
+		const FString GameNs = (ActiveGameId == EJakGameId::Jak2) ? TEXT("Jak2") : TEXT("Jak3");
+		const FString MercRoot = FString::Printf(TEXT("/Game/%s/MercActors"), *GameNs);
+		const FString SearchPrefix = FString::Printf(TEXT("/game/%s/mercactors/"), *GameNs.ToLower());
+
+		TArray<FString> ScanPaths = { MercRoot };
+		AssetRegistry.ScanPathsSynchronous(ScanPaths, true);
+
+		FARFilter Filter;
+		Filter.PackagePaths.Add(FName(*MercRoot));
+		Filter.bRecursivePaths = true;
+		Filter.ClassPaths.Add(USkeletalMesh::StaticClass()->GetClassPathName());
+		Filter.ClassPaths.Add(UStaticMesh::StaticClass()->GetClassPathName());
+
+		TArray<FAssetData> Assets;
+		AssetRegistry.GetAssets(Filter, Assets);
+
+		const FTopLevelAssetPath SkelClassPath = USkeletalMesh::StaticClass()->GetClassPathName();
+		const FTopLevelAssetPath StatClassPath = UStaticMesh::StaticClass()->GetClassPathName();
+
+		for (const FAssetData& AssetData : Assets)
+		{
+			const FString FullPath = AssetData.GetSoftObjectPath().ToString().ToLower();
+			const FSoftObjectPath SoftPath = AssetData.GetSoftObjectPath();
+			const int32 MercIdx = FullPath.Find(SearchPrefix);
+			if (MercIdx == INDEX_NONE) continue;
+			FString Rem = FullPath.Mid(MercIdx + SearchPrefix.Len());
+			FString Key;
+			if (!Rem.Split(TEXT("/"), &Key, nullptr) || Key.IsEmpty()) continue;
+
+			if (AssetData.AssetClassPath == SkelClassPath && !SkelMeshPaths.Contains(Key))
+			{
+				SkelMeshPaths.Add(Key, SoftPath);
+			}
+			else if (AssetData.AssetClassPath == StatClassPath && !StaticMeshPaths.Contains(Key))
+			{
+				StaticMeshPaths.Add(Key, SoftPath);
+			}
+		}
+
+		USkeletalMesh* DummySkel = nullptr;
+		UStaticMesh* DummyStat = nullptr;
+		for (const TCHAR* CoreKey : { TEXT("jakb"), TEXT("jakb-c"), TEXT("daxter"), TEXT("crate"), TEXT("gem"), TEXT("skill") })
+		{
+			ResolveModelMeshes(CoreKey, DummySkel, DummyStat);
+		}
+		UE_LOG(LogJakBridge, Log, TEXT("[%s] Indexed %d SkelMeshPaths and %d StaticMeshPaths under %s"),
+			*GameNs, SkelMeshPaths.Num(), StaticMeshPaths.Num(), *MercRoot);
+		return;
+	}
+
+	TArray<FString> ScanPaths = {
+		TEXT("/Game/Characters"),
+		TEXT("/Game/NPCs"),
+		TEXT("/Game/Collectables"),
+		TEXT("/Game/RiggedProps"),
+		TEXT("/Game/Props"),
+		TEXT("/Game/MercActors")
+	};
+	AssetRegistry.ScanPathsSynchronous(ScanPaths, true);
+
+	FARFilter Filter;
+	Filter.PackagePaths.Add(FName(TEXT("/Game/Characters")));
+	Filter.PackagePaths.Add(FName(TEXT("/Game/NPCs")));
+	Filter.PackagePaths.Add(FName(TEXT("/Game/Collectables")));
+	Filter.PackagePaths.Add(FName(TEXT("/Game/RiggedProps")));
+	Filter.PackagePaths.Add(FName(TEXT("/Game/Props")));
+	Filter.PackagePaths.Add(FName(TEXT("/Game/MercActors")));
+	Filter.bRecursivePaths = true;
+	Filter.ClassPaths.Add(USkeletalMesh::StaticClass()->GetClassPathName());
+	Filter.ClassPaths.Add(UStaticMesh::StaticClass()->GetClassPathName());
+
+	TArray<FAssetData> Assets;
+	AssetRegistry.GetAssets(Filter, Assets);
+
+	const FTopLevelAssetPath SkelClassPath = USkeletalMesh::StaticClass()->GetClassPathName();
+	const FTopLevelAssetPath StatClassPath = UStaticMesh::StaticClass()->GetClassPathName();
+
+	for (const FAssetData& AssetData : Assets)
+	{
+		const FString LowerName = AssetData.AssetName.ToString().ToLower();
+		const FString FullPathStr = AssetData.GetSoftObjectPath().ToString();
+		const FString FullPath = FullPathStr.ToLower();
+		const FSoftObjectPath SoftPath = AssetData.GetSoftObjectPath();
+
+		if (AssetData.AssetClassPath == SkelClassPath)
+		{
+			auto BindSkelPath = [this, &SoftPath](const TCHAR* ModelKey)
+			{
+				SkelMeshPaths.Add(ModelKey, SoftPath);
+			};
+
+			if (FullPath.Contains(TEXT("/authenticjak/")))
+			{
+				AuthenticSkelMeshPaths.Add(TEXT("eichar"), SoftPath);
+			}
+			else if (FullPath.Contains(TEXT("/authenticdaxter/")))
+			{
+				AuthenticSkelMeshPaths.Add(TEXT("sidekick"), SoftPath);
+			}
+			else if (FullPath.Contains(TEXT("/characters/jak/")))
+			{
+				BindSkelPath(TEXT("eichar"));
+			}
+			else if (FullPath.Contains(TEXT("/characters/daxter/")))
+			{
+				BindSkelPath(TEXT("sidekick"));
+			}
+			else if (LowerName.Contains(TEXT("fuel-cell")) || LowerName.Contains(TEXT("fuelcell")) || FullPath.Contains(TEXT("/collectables/fuel-cell")))
+			{
+				BindSkelPath(TEXT("fuel-cell"));
+			}
+			else if (FullPath.Contains(TEXT("/collectables/")) && LowerName.Contains(TEXT("buzzer")))
+			{
+				BindSkelPath(TEXT("buzzer"));
+			}
+			else if (FullPath.Contains(TEXT("/npcs/")) && LowerName.Contains(TEXT("sage")) && !LowerName.Contains(TEXT("sagesail")))
+			{
+				BindSkelPath(TEXT("sage"));
+			}
+			else if (FullPath.Contains(TEXT("/npcs/")) && LowerName.Contains(TEXT("assistant")))
+			{
+				BindSkelPath(TEXT("assistant"));
+			}
+			else if (FullPath.Contains(TEXT("/npcs/")) && LowerName.Contains(TEXT("mayor")))
+			{
+				BindSkelPath(TEXT("mayor"));
+			}
+			else if (FullPath.Contains(TEXT("/npcs/")) && (LowerName.Contains(TEXT("sculptor-muse")) || LowerName.Contains(TEXT("muse"))))
+			{
+				BindSkelPath(TEXT("sculptor-muse"));
+			}
+			else if (FullPath.Contains(TEXT("/npcs/")) && LowerName.Contains(TEXT("sculptor")))
+			{
+				BindSkelPath(TEXT("sculptor"));
+			}
+			else if (FullPath.Contains(TEXT("/npcs/")) && LowerName.Contains(TEXT("explorer")))
+			{
+				BindSkelPath(TEXT("explorer"));
+			}
+			else if (FullPath.Contains(TEXT("/npcs/")) && LowerName.Contains(TEXT("farmer")))
+			{
+				BindSkelPath(TEXT("farmer"));
+			}
+			else if (FullPath.Contains(TEXT("/npcs/")) && LowerName.Contains(TEXT("fisher")) && !LowerName.Contains(TEXT("boat")))
+			{
+				BindSkelPath(TEXT("fisher"));
+			}
+			else if (FullPath.Contains(TEXT("/npcs/")) && LowerName.Contains(TEXT("oracle")))
+			{
+				BindSkelPath(TEXT("oracle"));
+			}
+			else if (FullPath.Contains(TEXT("/npcs/")) && LowerName.Contains(TEXT("yakow")))
+			{
+				BindSkelPath(TEXT("yakow"));
+			}
+			else if (FullPath.Contains(TEXT("/npcs/")) && LowerName.Contains(TEXT("sharkey")))
+			{
+				BindSkelPath(TEXT("sharkey"));
+			}
+			else if (FullPath.Contains(TEXT("/riggedprops/")) && (FullPath.Contains(TEXT("ropebridge-32")) || LowerName.Contains(TEXT("ropebridge-32"))))
+			{
+				BindSkelPath(TEXT("ropebridge-32"));
+			}
+			else if (FullPath.Contains(TEXT("/riggedprops/")) && (FullPath.Contains(TEXT("ropebridge-36")) || LowerName.Contains(TEXT("ropebridge-36"))))
+			{
+				BindSkelPath(TEXT("ropebridge-36"));
+			}
+			else if (FullPath.Contains(TEXT("/riggedprops/")) && (FullPath.Contains(TEXT("ropebridge-52")) || LowerName.Contains(TEXT("ropebridge-52"))))
+			{
+				BindSkelPath(TEXT("ropebridge-52"));
+			}
+			else if (FullPath.Contains(TEXT("/riggedprops/")) && (FullPath.Contains(TEXT("ropebridge-70")) || LowerName.Contains(TEXT("ropebridge-70"))))
+			{
+				BindSkelPath(TEXT("ropebridge-70"));
+			}
+			else
+			{
+				const int32 MercIdx = FullPath.Find(TEXT("/game/mercactors/"));
+				if (MercIdx != INDEX_NONE)
+				{
+					FString Rem = FullPath.Mid(MercIdx + 17);
+					FString Key;
+					if (Rem.Split(TEXT("/"), &Key, nullptr) && !Key.IsEmpty() && !SkelMeshPaths.Contains(Key))
+					{
+						SkelMeshPaths.Add(Key, SoftPath);
+					}
+				}
+			}
+		}
+		else if (AssetData.AssetClassPath == StatClassPath)
+		{
+			auto BindStatPath = [this, &SoftPath](const TCHAR* ModelKey)
+			{
+				StaticMeshPaths.Add(ModelKey, SoftPath);
+			};
+
+			if (FullPath.Contains(TEXT("/props/")) && (LowerName.Contains(TEXT("orb-cache")) || FullPath.Contains(TEXT("orb-cache-top"))))
+			{
+				BindStatPath(TEXT("orb-cache-top"));
+			}
+			else if (FullPath.Contains(TEXT("/collectables/")) && FullPath.Contains(TEXT("sm_jakorb_clean")))
+			{
+				CuratedStaticOverridePaths.Add(TEXT("money"), SoftPath);
+				BindStatPath(TEXT("money"));
+			}
+			else if (FullPath.Contains(TEXT("/collectables/")) && FullPath.Contains(TEXT("sm_jakcratewoodv2_aligned")))
+			{
+				CuratedStaticOverridePaths.Add(TEXT("crate-wood"), SoftPath);
+				CuratedStaticOverridePaths.Add(TEXT("crate"), SoftPath);
+				BindStatPath(TEXT("crate-wood"));
+				BindStatPath(TEXT("crate"));
+			}
+			else if (FullPath.Contains(TEXT("/collectables/")) && FullPath.Contains(TEXT("sm_jakcrateironv2_aligned")))
+			{
+				CuratedStaticOverridePaths.Add(TEXT("crate-iron"), SoftPath);
+				BindStatPath(TEXT("crate-iron"));
+			}
+			else if (FullPath.Contains(TEXT("/collectables/")) && LowerName.Contains(TEXT("orb")) && !CuratedStaticOverridePaths.Contains(TEXT("money")))
+			{
+				BindStatPath(TEXT("money"));
+			}
+			else if (FullPath.Contains(TEXT("/collectables/")) && LowerName.Contains(TEXT("crate")) && LowerName.Contains(TEXT("iron")) && !CuratedStaticOverridePaths.Contains(TEXT("crate-iron")))
+			{
+				BindStatPath(TEXT("crate-iron"));
+			}
+			else if (FullPath.Contains(TEXT("/collectables/")) && LowerName.Contains(TEXT("crate")) && !CuratedStaticOverridePaths.Contains(TEXT("crate")))
+			{
+				BindStatPath(TEXT("crate"));
+			}
+			else if (FullPath.Contains(TEXT("/props/")) && (LowerName.Contains(TEXT("fishermans")) || LowerName.Contains(TEXT("boat"))))
+			{
+				BindStatPath(TEXT("fishermans-boat"));
+			}
+			else if (FullPath.Contains(TEXT("/props/")) && LowerName.Contains(TEXT("warp-gate-switch")))
+			{
+				BindStatPath(TEXT("warp-gate-switch"));
+			}
+			else if (FullPath.Contains(TEXT("/props/")) && LowerName.Contains(TEXT("warpgate")))
+			{
+				BindStatPath(TEXT("warpgate"));
+			}
+			else if (FullPath.Contains(TEXT("/props/")) && LowerName.Contains(TEXT("windmill")))
+			{
+				BindStatPath(TEXT("windmill-sail"));
+			}
+			else if (FullPath.Contains(TEXT("/props/")) && LowerName.Contains(TEXT("windspinner")))
+			{
+				BindStatPath(TEXT("windspinner"));
+			}
+			else if (FullPath.Contains(TEXT("/props/")) && LowerName.Contains(TEXT("sagesail")))
+			{
+				BindStatPath(TEXT("sagesail"));
+			}
+			else if (FullPath.Contains(TEXT("/props/")) && LowerName.Contains(TEXT("hutlamp")))
+			{
+				BindStatPath(TEXT("hutlamp"));
+			}
+			else if (FullPath.Contains(TEXT("/props/")) && LowerName.Contains(TEXT("revcycleprop")))
+			{
+				BindStatPath(TEXT("revcycleprop"));
+			}
+			else
+			{
+				const int32 MercIdx = FullPath.Find(TEXT("/game/mercactors/"));
+				if (MercIdx != INDEX_NONE)
+				{
+					FString Rem = FullPath.Mid(MercIdx + 17);
+					FString Key;
+					if (Rem.Split(TEXT("/"), &Key, nullptr) && !Key.IsEmpty() && !StaticMeshPaths.Contains(Key))
+					{
+						StaticMeshPaths.Add(Key, SoftPath);
+					}
+				}
+			}
+		}
+	}
+
+	// Eagerly preload core player & pickup meshes so frame 0 has zero stall
+	USkeletalMesh* DummySkel = nullptr;
+	UStaticMesh* DummyStat = nullptr;
+	for (const TCHAR* CoreKey : { TEXT("eichar"), TEXT("sidekick"), TEXT("money"), TEXT("crate-wood"), TEXT("crate"), TEXT("crate-iron") })
+	{
+		ResolveModelMeshes(CoreKey, DummySkel, DummyStat);
+	}
+	UE_LOG(LogJakBridge, Log, TEXT("Indexed %d SkelMeshPaths (%d Authentic), %d CuratedOverrides, %d StaticMeshPaths across curated + /Game/MercActors"),
+		SkelMeshPaths.Num(), AuthenticSkelMeshPaths.Num(), CuratedStaticOverridePaths.Num(), StaticMeshPaths.Num());
+}
+
+void AJakBridgeWorldManager::ResolveModelMeshes(const FString& NormKey, USkeletalMesh*& OutSkel, UStaticMesh*& OutStat)
+{
+	OutSkel = nullptr;
+	OutStat = nullptr;
+	bool bDidLazyLoad = false;
+
+	// Curated StaticMesh overrides (e.g. Bronze SM_JakOrb_Clean, bottom-aligned V2 crates) beat legacy MercActors
+	if (const FSoftObjectPath* OverridePath = CuratedStaticOverridePaths.Find(NormKey))
+	{
+		if (TObjectPtr<UStaticMesh>* FoundStat = StaticMeshCache.Find(NormKey))
+		{
+			OutStat = FoundStat->Get();
+		}
+		else if (UStaticMesh* Loaded = Cast<UStaticMesh>(OverridePath->TryLoad()))
+		{
+			StaticMeshCache.Add(NormKey, Loaded);
+			OutStat = Loaded;
+			bDidLazyLoad = true;
+			UE_LOG(LogJakBridge, Log, TEXT("Lazy-loaded Curated Override StaticMesh for '%s': %s"), *NormKey, *OverridePath->ToString());
+		}
+	}
+
+	if (!OutStat && bUseAuthenticCharacters)
+	{
+		if (TObjectPtr<USkeletalMesh>* FoundAuth = AuthenticSkelMeshCache.Find(NormKey))
+		{
+			OutSkel = FoundAuth->Get();
+		}
+		else if (const FSoftObjectPath* AuthPath = AuthenticSkelMeshPaths.Find(NormKey))
+		{
+			if (USkeletalMesh* Loaded = Cast<USkeletalMesh>(AuthPath->TryLoad()))
+			{
+				AuthenticSkelMeshCache.Add(NormKey, Loaded);
+				OutSkel = Loaded;
+				bDidLazyLoad = true;
+				UE_LOG(LogJakBridge, Log, TEXT("Lazy-loaded Authentic SkeletalMesh for '%s': %s"), *NormKey, *AuthPath->ToString());
+			}
+		}
+	}
+
+	if (!OutStat && !OutSkel)
+	{
+		if (TObjectPtr<USkeletalMesh>* FoundSkel = SkelMeshCache.Find(NormKey))
+		{
+			OutSkel = FoundSkel->Get();
+		}
+		else if (const FSoftObjectPath* SkelPath = SkelMeshPaths.Find(NormKey))
+		{
+			if (USkeletalMesh* Loaded = Cast<USkeletalMesh>(SkelPath->TryLoad()))
+			{
+				SkelMeshCache.Add(NormKey, Loaded);
+				OutSkel = Loaded;
+				bDidLazyLoad = true;
+				UE_LOG(LogJakBridge, Log, TEXT("Lazy-loaded SkeletalMesh for '%s': %s"), *NormKey, *SkelPath->ToString());
+			}
+		}
+	}
+
+	if (!OutStat && !OutSkel)
+	{
+		if (TObjectPtr<UStaticMesh>* FoundStat = StaticMeshCache.Find(NormKey))
+		{
+			OutStat = FoundStat->Get();
+		}
+		else if (const FSoftObjectPath* StatPath = StaticMeshPaths.Find(NormKey))
+		{
+			if (UStaticMesh* Loaded = Cast<UStaticMesh>(StatPath->TryLoad()))
+			{
+				StaticMeshCache.Add(NormKey, Loaded);
+				OutStat = Loaded;
+				bDidLazyLoad = true;
+				UE_LOG(LogJakBridge, Log, TEXT("Lazy-loaded StaticMesh for '%s': %s"), *NormKey, *StatPath->ToString());
+			}
+		}
+	}
+
+#if WITH_EDITOR
+	if (bDidLazyLoad && FTextureCompilingManager::Get().GetNumRemainingTextures() > 0)
+	{
+		FTextureCompilingManager::Get().FinishAllCompilation();
+	}
+#endif
+}
+
+void AJakBridgeWorldManager::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UJakBridgeSubsystem* Bridge = GI->GetSubsystem<UJakBridgeSubsystem>())
+		{
+			ActiveGameId = Bridge->GetActiveGameId();
+		}
+	}
+	int32 AuthCharsFlag = 1;
+	FParse::Value(FCommandLine::Get(), TEXT("JakAuthenticChars="), AuthCharsFlag);
+	bUseAuthenticCharacters = (AuthCharsFlag > 0);
+	ResolveDefaultAssets();
+
+	FParse::Value(FCommandLine::Get(), TEXT("JakAutoVerifyShot="), AutoVerifyShotFrame);
+	FParse::Value(FCommandLine::Get(), TEXT("JakAutoVerifyAction="), AutoVerifyActionMode);
+	FParse::Value(FCommandLine::Get(), TEXT("JakAutoShot="), AutoShotPath);
+	AutoShotStartWallTime = FPlatformTime::Seconds();
+	AutoShotCapturedWallTime = 0.0;
+	BridgeTickCounter = 0;
+	AutoShotVisibleTicks = 0;
+	bRequestedAutoShot = false;
+	bCapturedActionIdleShot = false;
+	bCapturedActionMoveShot = false;
+	StartActionPosGoal = FVector::ZeroVector;
+	MaxActionJumpGoal = 0.0f;
+
+	if (UWorld* World = GetWorld())
+	{
+		TArray<ADirectionalLight*> DirLights;
+		for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+		{
+			DirLights.Add(*It);
+		}
+		ADirectionalLight* ChosenSun = nullptr;
+		for (ADirectionalLight* DL : DirLights)
+		{
+			if (DL && DL->GetActorNameOrLabel().Contains(TEXT("Sun_DirectionalLight")))
+			{
+				ChosenSun = DL;
+				break;
+			}
+		}
+		if (!ChosenSun && DirLights.Num() > 0)
+		{
+			ChosenSun = DirLights[0];
+		}
+		if (ChosenSun)
+		{
+			CachedSunLight = ChosenSun;
+			if (UDirectionalLightComponent* LightComp = Cast<UDirectionalLightComponent>(ChosenSun->GetLightComponent()))
+			{
+				LightComp->SetForwardShadingPriority(1);
+				LightComp->SetEnableLightShaftBloom(true);
+				LightComp->SetBloomScale(0.22f);
+				LightComp->SetBloomThreshold(1.15f);
+				LightComp->SetBloomTint(FColor(255, 228, 178));
+				LightComp->SetLightSourceAngle(1.8f);
+			}
+		}
+		for (ADirectionalLight* DL : DirLights)
+		{
+			if (DL && DL != ChosenSun)
+			{
+				if (DL->GetActorNameOrLabel().Contains(TEXT("Jak_MoonLight")))
+				{
+					CachedMoonLight = DL;
+					continue;
+				}
+				DL->SetActorHiddenInGame(true);
+				if (UDirectionalLightComponent* ExtraComp = Cast<UDirectionalLightComponent>(DL->GetLightComponent()))
+				{
+					ExtraComp->SetVisibility(false);
+					ExtraComp->SetForwardShadingPriority(0);
+				}
+			}
+		}
+		if (!CachedMoonLight.IsValid())
+		{
+			FActorSpawnParameters MoonParams;
+			MoonParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			if (ADirectionalLight* Moon = World->SpawnActor<ADirectionalLight>(
+					ADirectionalLight::StaticClass(),
+					FVector(0.0f, 0.0f, 600.0f),
+					FRotator(-42.0f, 55.0f, 0.0f),
+					MoonParams))
+			{
+				Moon->SetActorLabel(TEXT("Jak_MoonLight"));
+				if (UDirectionalLightComponent* MC = Cast<UDirectionalLightComponent>(Moon->GetLightComponent()))
+				{
+					MC->SetMobility(EComponentMobility::Movable);
+					MC->SetLightColor(FLinearColor(0.46f, 0.66f, 1.0f));
+					MC->SetIntensity(0.0f);
+					MC->SetCastShadows(true);
+					MC->SetAtmosphereSunLight(false);
+					MC->SetForwardShadingPriority(0);
+				}
+				CachedMoonLight = Moon;
+			}
+		}
+
+		for (TActorIterator<APostProcessVolume> It(World); It; ++It)
+		{
+			if (APostProcessVolume* PPV = *It)
+			{
+				CachedPostProcess = PPV;
+				PPV->Settings.bOverride_AutoExposureMinBrightness = true;
+				PPV->Settings.AutoExposureMinBrightness = -1.0f;
+				PPV->Settings.bOverride_AutoExposureMaxBrightness = true;
+				PPV->Settings.AutoExposureMaxBrightness = 2.0f;
+				PPV->Settings.bOverride_AutoExposureBias = true;
+				PPV->Settings.AutoExposureBias = 0.25f;
+				break;
+			}
+		}
+
+		for (TActorIterator<ASkyLight> It(World); It; ++It)
+		{
+			CachedSkyLight = *It;
+			break;
+		}
+		for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
+		{
+			CachedHeightFog = *It;
+			break;
+		}
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			AActor* Act = *It;
+			if (!Act) continue;
+			const FString Lbl = Act->GetActorNameOrLabel();
+			if (Lbl.Contains(TEXT("Global_OceanGrid")) || Lbl.Contains(TEXT("Sandover_OceanGrid")))
+			{
+				CachedOceanActor = Act;
+				break;
+			}
+		}
+
+		// Live instanced billboard renderers for bridged OpenGOAL BucketId::SPRITE effects (additive & alpha)
+		SpriteAdditiveMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Sandover/M_JakSpriteAdditive.M_JakSpriteAdditive"));
+		SpriteAlphaMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Sandover/M_JakSpriteAlpha.M_JakSpriteAlpha"));
+		if (UStaticMesh* SpritePlaneMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")))
+		{
+			SpriteAdditiveISM = NewObject<UInstancedStaticMeshComponent>(this, TEXT("JakSpriteAdditiveISM"));
+			if (SpriteAdditiveISM)
+			{
+				SpriteAdditiveISM->SetStaticMesh(SpritePlaneMesh);
+				if (SpriteAdditiveMaterial)
+				{
+					SpriteAdditiveISM->SetMaterial(0, SpriteAdditiveMaterial);
+				}
+				SpriteAdditiveISM->SetAbsolute(true, true, true);
+				SpriteAdditiveISM->SetMobility(EComponentMobility::Movable);
+				SpriteAdditiveISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				SpriteAdditiveISM->SetCastShadow(false);
+				SpriteAdditiveISM->bAffectDistanceFieldLighting = false;
+				SpriteAdditiveISM->NumCustomDataFloats = 5;
+				SetRootComponent(SpriteAdditiveISM);
+				SpriteAdditiveISM->RegisterComponent();
+			}
+
+			SpriteAlphaISM = NewObject<UInstancedStaticMeshComponent>(this, TEXT("JakSpriteAlphaISM"));
+			if (SpriteAlphaISM)
+			{
+				SpriteAlphaISM->SetStaticMesh(SpritePlaneMesh);
+				if (SpriteAlphaMaterial)
+				{
+					SpriteAlphaISM->SetMaterial(0, SpriteAlphaMaterial);
+				}
+				SpriteAlphaISM->SetAbsolute(true, true, true);
+				SpriteAlphaISM->SetMobility(EComponentMobility::Movable);
+				SpriteAlphaISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				SpriteAlphaISM->SetCastShadow(false);
+				SpriteAlphaISM->bAffectDistanceFieldLighting = false;
+				SpriteAlphaISM->NumCustomDataFloats = 5;
+				if (SpriteAdditiveISM)
+				{
+					SpriteAlphaISM->AttachToComponent(SpriteAdditiveISM, FAttachmentTransformRules::KeepWorldTransform);
+				}
+				SpriteAlphaISM->RegisterComponent();
+			}
+		}
+	}
+}
+
+void AJakBridgeWorldManager::SetUseAuthenticCharacters(bool bAuthentic)
+{
+	if (bUseAuthenticCharacters == bAuthentic)
+	{
+		return;
+	}
+	bUseAuthenticCharacters = bAuthentic;
+	for (const auto& Pair : ActiveActors)
+	{
+		AJakBridgeActorVisual* Visual = Pair.Value.Get();
+		if (!Visual)
+		{
+			continue;
+		}
+		const FString NormKey = NormalizeModelKey(Visual->GetModelName());
+		if (NormKey != TEXT("eichar") && NormKey != TEXT("sidekick"))
+		{
+			continue;
+		}
+		USkeletalMesh* TargetSkel = nullptr;
+		UStaticMesh* DummyStat = nullptr;
+		ResolveModelMeshes(NormKey, TargetSkel, DummyStat);
+		if (TargetSkel)
+		{
+			Visual->ConfigureModel(Visual->GetModelName(), TargetSkel, nullptr);
+		}
+	}
+}
+
+void AJakBridgeWorldManager::SetFoliageDensityMode(int32 Mode)
+{
+	FoliageDensityMode = FMath::Clamp(Mode, 0, 4);
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const bool bVisible = (FoliageDensityMode > 0);
+	int32 GrassStart = 7500;
+	int32 GrassEnd   = 13500;
+	int32 FolStart   = 11500;
+	int32 FolEnd     = 17500;
+	switch (FoliageDensityMode)
+	{
+		case 1: GrassStart = 2400; GrassEnd = 4200;  FolStart = 5000;  FolEnd = 8500;  break; // Low
+		case 2: GrassStart = 4500; GrassEnd = 7800;  FolStart = 8500;  FolEnd = 13500; break; // Normal
+		case 3: GrassStart = 7500; GrassEnd = 13500; FolStart = 11500; FolEnd = 17500; break; // Lush (Default)
+		case 4: GrassStart = 9800; GrassEnd = 16500; FolStart = 14000; FolEnd = 22000; break; // Ultra Lush
+		default: break;
+	}
+
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		AActor* Act = *It;
+		if (!Act) continue;
+		const FString Label = Act->GetActorNameOrLabel();
+		const bool bIsGrass = Label.Contains(TEXT("_GrassHISM"));
+		const bool bIsFol = Label.Contains(TEXT("_FoliageBoostHISM"));
+		if (!bIsGrass && !bIsFol)
+		{
+			continue;
+		}
+		Act->SetActorHiddenInGame(!bVisible);
+		TArray<UHierarchicalInstancedStaticMeshComponent*> Comps;
+		Act->GetComponents<UHierarchicalInstancedStaticMeshComponent>(Comps);
+		for (UHierarchicalInstancedStaticMeshComponent* HISM : Comps)
+		{
+			if (!HISM) continue;
+			HISM->SetVisibility(bVisible, true);
+			if (bIsGrass)
+			{
+				HISM->SetCullDistances(GrassStart, GrassEnd);
+			}
+			else
+			{
+				HISM->SetCullDistances(FolStart, FolEnd);
+			}
+			HISM->MarkRenderStateDirty();
+		}
+	}
+}
+
+void AJakBridgeWorldManager::SetVolumetricCloudsEnabled(bool bEnable)
+{
+	bVolumetricCloudsEnabled = bEnable;
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		AActor* Act = *It;
+		if (!Act) continue;
+		const FString Lbl = Act->GetActorNameOrLabel();
+		const FString Cls = Act->GetClass() ? Act->GetClass()->GetName() : TEXT("");
+		if (Lbl.Contains(TEXT("VolumetricCloud")) || Cls.Contains(TEXT("VolumetricCloud")))
+		{
+			Act->SetActorHiddenInGame(!bEnable);
+			TArray<UActorComponent*> Comps;
+			Act->GetComponents(Comps);
+			for (UActorComponent* C : Comps)
+			{
+				if (USceneComponent* SC = Cast<USceneComponent>(C))
+				{
+					SC->SetVisibility(bEnable, true);
+				}
+			}
+		}
+	}
+}
+
+void AJakBridgeWorldManager::SetPostProcessVisualOverrides(float InExposureBias, float InColorVibrance, float InBloomIntensity)
+{
+	bHasUserPostOverrides = true;
+	UserExposureBias = InExposureBias;
+	UserColorVibrance = InColorVibrance;
+	UserBloomIntensity = InBloomIntensity;
+	SetVisualGradePreset(VisualGradePreset);
+}
+
+void AJakBridgeWorldManager::SetVisualGradePreset(int32 PresetIdx)
+{
+	VisualGradePreset = FMath::Clamp(PresetIdx, 0, 3);
+	APostProcessVolume* PPV = CachedPostProcess.Get();
+	if (!PPV)
+	{
+		return;
+	}
+	float GradeSat = bHasUserPostOverrides ? UserColorVibrance : 1.08f;
+	float GradeBloom = bHasUserPostOverrides ? UserBloomIntensity : 0.30f;
+	float GradeExpDelta = 0.0f;
+	FLinearColor Tint(1.0f, 1.0f, 1.0f, 1.0f);
+
+	switch (VisualGradePreset)
+	{
+		case 1: // Tropical Vibrant
+			GradeSat = FMath::Max(GradeSat, 1.14f);
+			GradeBloom = FMath::Max(GradeBloom, 0.34f);
+			GradeExpDelta = 0.04f;
+			Tint = FLinearColor(1.01f, 1.01f, 0.99f, 1.0f);
+			break;
+		case 2: // Golden Sunset
+			GradeSat = FMath::Max(GradeSat, 1.20f);
+			GradeBloom = FMath::Max(GradeBloom, 0.48f);
+			GradeExpDelta = 0.08f;
+			Tint = FLinearColor(1.04f, 0.95f, 0.86f, 1.0f);
+			break;
+		case 3: // Crisp Classic HD
+			GradeSat = 1.04f;
+			GradeBloom = 0.24f;
+			break;
+		default: // Auto Biome
+			break;
+	}
+
+	PPV->Settings.bOverride_AutoExposureBias = true;
+	PPV->Settings.AutoExposureBias = (bHasUserPostOverrides ? UserExposureBias : BiomeExpBias) + GradeExpDelta;
+	PPV->Settings.bOverride_ColorSaturation = true;
+	PPV->Settings.ColorSaturation = FVector4(GradeSat, GradeSat, GradeSat, 1.0);
+	PPV->Settings.bOverride_BloomIntensity = true;
+	PPV->Settings.BloomIntensity = GradeBloom;
+	PPV->Settings.bOverride_SceneColorTint = (VisualGradePreset != 0);
+	PPV->Settings.SceneColorTint = Tint;
+}
+
+static void GatherHubHorizonNeighbors(EJakGameId GameId, const FString& PrimaryLvl, TArray<FString>& OutNeighbors)
+{
+	if (GameId == EJakGameId::Jak2)
+	{
+		if (PrimaryLvl == TEXT("prison") || PrimaryLvl == TEXT("forexita") || PrimaryLvl == TEXT("forexitb"))
+		{
+			OutNeighbors = { TEXT("prison"), TEXT("forexita"), TEXT("forexitb") };
+		}
+		else if (PrimaryLvl.StartsWith(TEXT("cty")))
+		{
+			OutNeighbors = { TEXT("ctywide"), TEXT("ctyport"), TEXT("ctysluma"), TEXT("ctyslumb"), TEXT("ctyslumc"),
+			                 TEXT("ctymarka"), TEXT("ctymarkb"), TEXT("ctygena"), TEXT("ctygenb"),
+			                 TEXT("ctyinda"), TEXT("ctyindb"), TEXT("ctyasha"), TEXT("ctyfarma"), TEXT("ctyfarmb"), TEXT("ctypal") };
+		}
+		else if (PrimaryLvl.StartsWith(TEXT("forest")))
+		{
+			OutNeighbors = { TEXT("forest"), TEXT("forestb") };
+		}
+		else if (PrimaryLvl.StartsWith(TEXT("sew")))
+		{
+			OutNeighbors = { TEXT("sewer"), TEXT("sewerb"), TEXT("sewesc") };
+		}
+		else if (PrimaryLvl.StartsWith(TEXT("atoll")))
+		{
+			OutNeighbors = { TEXT("atoll"), TEXT("atollext") };
+		}
+		return;
+	}
+	if (GameId == EJakGameId::Jak3)
+	{
+		// NEVER prefetch waspala over wascitya/waswide: Spargus Palace floor sits at Z=+24m directly overhead!
+		if (PrimaryLvl == TEXT("wascitya") || PrimaryLvl == TEXT("wascityb") || PrimaryLvl == TEXT("waswide") ||
+		    PrimaryLvl == TEXT("wasall") || PrimaryLvl == TEXT("wasdoors") || PrimaryLvl == TEXT("wasstada") || PrimaryLvl == TEXT("wasstadb"))
+		{
+			OutNeighbors = { TEXT("wascitya"), TEXT("wascityb"), TEXT("waswide"), TEXT("wasall"), TEXT("wasdoors") };
+		}
+		else if (PrimaryLvl == TEXT("waspala") || PrimaryLvl == TEXT("waspalb"))
+		{
+			OutNeighbors = { TEXT("waspala"), TEXT("waspalb"), TEXT("wascityb"), TEXT("waswide") };
+		}
+		else if (PrimaryLvl.StartsWith(TEXT("desert")) || PrimaryLvl == TEXT("oasis"))
+		{
+			OutNeighbors = { TEXT("deserta"), TEXT("desertb"), TEXT("desertc"), TEXT("desertd"), TEXT("deserte"), TEXT("oasis") };
+		}
+		else if (PrimaryLvl.StartsWith(TEXT("cty")))
+		{
+			OutNeighbors = { TEXT("ctywide"), TEXT("ctyport"), TEXT("ctysluma"), TEXT("ctyslumb"),
+			                 TEXT("ctygenb"), TEXT("ctyinda"), TEXT("ctyindb"), TEXT("ctypal") };
+		}
+		else if (PrimaryLvl.StartsWith(TEXT("forest")))
+		{
+			OutNeighbors = { TEXT("foresta"), TEXT("forestb") };
+		}
+		return;
+	}
+	if (PrimaryLvl == TEXT("village1"))
+	{
+		OutNeighbors = { TEXT("beach"), TEXT("jungle"), TEXT("misty"), TEXT("firecanyon"), TEXT("training") };
+	}
+	else if (PrimaryLvl == TEXT("beach"))
+	{
+		OutNeighbors = { TEXT("village1"), TEXT("jungle"), TEXT("misty") };
+	}
+	else if (PrimaryLvl == TEXT("jungle"))
+	{
+		OutNeighbors = { TEXT("village1"), TEXT("beach"), TEXT("jungleb") };
+	}
+	else if (PrimaryLvl == TEXT("training"))
+	{
+		OutNeighbors = { TEXT("village1"), TEXT("beach") };
+	}
+	else if (PrimaryLvl == TEXT("misty"))
+	{
+		OutNeighbors = { TEXT("village1"), TEXT("beach") };
+	}
+	else if (PrimaryLvl == TEXT("firecanyon"))
+	{
+		OutNeighbors = { TEXT("village1"), TEXT("village2") };
+	}
+	else if (PrimaryLvl == TEXT("village2"))
+	{
+		OutNeighbors = { TEXT("firecanyon"), TEXT("sunken"), TEXT("rolling"), TEXT("swamp"), TEXT("ogre") };
+	}
+	else if (PrimaryLvl == TEXT("rolling") || PrimaryLvl == TEXT("swamp") || PrimaryLvl == TEXT("sunken"))
+	{
+		OutNeighbors = { TEXT("village2") };
+	}
+	else if (PrimaryLvl == TEXT("ogre"))
+	{
+		OutNeighbors = { TEXT("village2") };
+	}
+	else if (PrimaryLvl == TEXT("village3"))
+	{
+		OutNeighbors = { TEXT("snow"), TEXT("lavatube"), TEXT("maincave"), TEXT("darkcave"), TEXT("robocave") };
+	}
+	else if (PrimaryLvl == TEXT("snow"))
+	{
+		OutNeighbors = { TEXT("village3") };
+	}
+	else if (PrimaryLvl == TEXT("lavatube"))
+	{
+		OutNeighbors = { TEXT("village3"), TEXT("citadel") };
+	}
+	else if (PrimaryLvl == TEXT("citadel") || PrimaryLvl == TEXT("finalboss"))
+	{
+		OutNeighbors = { TEXT("lavatube"), TEXT("citadel"), TEXT("finalboss") };
+	}
+}
+
+void AJakBridgeWorldManager::SyncStreamingLevels(const JakBridgeFrameSlot& Frame)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	const bool bHadNoneYet = StreamedLevels.IsEmpty();
+	bool bNeedFlush = false;
+	FString PrimaryLvl;
+	TArray<FString> ActiveOrder;
+	const uint8 Cnt = FMath::Min(Frame.world.active_level_count, static_cast<uint8>(JAK_BRIDGE_MAX_LEVELS));
+	for (uint8 i = 0; i < Cnt; ++i)
+	{
+		FString Lvl = UTF8_TO_TCHAR(Frame.world.active_levels[i]);
+		Lvl = Lvl.ToLower().TrimStartAndEnd();
+		Lvl.ReplaceInline(TEXT("-vis"), TEXT(""));
+		if (Lvl.IsEmpty() || Lvl == TEXT("none") || Lvl == TEXT("#f") || Lvl == TEXT("title"))
+		{
+			continue;
+		}
+		if (PrimaryLvl.IsEmpty())
+		{
+			PrimaryLvl = Lvl;
+		}
+		ActiveOrder.AddUnique(Lvl);
+		LevelLastSeenFrame.Add(Lvl, Frame.frame_seq);
+	}
+	ActivePrimaryLevels = ActiveOrder;
+
+	TArray<FString> HorizonNeighbors;
+	if (!PrimaryLvl.IsEmpty())
+	{
+		GatherHubHorizonNeighbors(ActiveGameId, PrimaryLvl, HorizonNeighbors);
+	}
+	for (const FString& Nbr : HorizonNeighbors)
+	{
+		LevelLastSeenFrame.Add(Nbr, Frame.frame_seq);
+	}
+
+	const bool bPrimarySwitched = (!PrimaryLvl.IsEmpty() && PrimaryLvl != LastPrimaryStreamLevel);
+	const bool bHubJump = bPrimarySwitched && !LastPrimaryStreamLevel.IsEmpty() &&
+		!ActiveOrder.Contains(LastPrimaryStreamLevel) && !HorizonNeighbors.Contains(LastPrimaryStreamLevel);
+	auto RequestSublevel = [&](const FString& Lvl, bool bBlockingEligible)
+	{
+		const bool bIsPrimary = (Lvl == PrimaryLvl);
+		if (!StreamedLevels.Contains(Lvl))
+		{
+			const FString PkgName = (ActiveGameId == EJakGameId::Jak2)
+				? FString::Printf(TEXT("/Game/Jak2/Maps/Levels/L_%s"), *Lvl)
+				: ((ActiveGameId == EJakGameId::Jak3)
+					? FString::Printf(TEXT("/Game/Jak3/Maps/Levels/L_%s"), *Lvl)
+					: FString::Printf(TEXT("/Game/Maps/Levels/L_%s"), *Lvl));
+			if (FPackageName::DoesPackageExist(PkgName))
+			{
+				bool bOutSuccess = false;
+				ULevelStreamingDynamic* Stream = ULevelStreamingDynamic::LoadLevelInstance(
+					World, PkgName, FVector::ZeroVector, FRotator::ZeroRotator, bOutSuccess);
+				if (bOutSuccess && Stream)
+				{
+					if (bBlockingEligible && (bHadNoneYet || bIsPrimary || bPrimarySwitched || Frame.camera.pmode_alp < 0.85f))
+					{
+						Stream->bShouldBlockOnLoad = true;
+						bNeedFlush = true;
+					}
+					StreamedLevels.Add(Lvl, Stream);
+					LevelFoliageApplied.Add(Lvl, false);
+					UE_LOG(LogJakBridge, Log, TEXT("Streaming in sublevel: %s (blocking=%d)"), *PkgName, bBlockingEligible ? 1 : 0);
+				}
+			}
+		}
+		else if (bBlockingEligible && bPrimarySwitched && bIsPrimary)
+		{
+			if (TObjectPtr<ULevelStreamingDynamic>* Existing = StreamedLevels.Find(Lvl))
+			{
+				if ((*Existing) && !(*Existing)->IsLevelVisible())
+				{
+					(*Existing)->bShouldBlockOnLoad = true;
+					bNeedFlush = true;
+				}
+			}
+		}
+	};
+
+	for (const FString& Lvl : ActiveOrder)
+	{
+		RequestSublevel(Lvl, true);
+	}
+	for (const FString& Nbr : HorizonNeighbors)
+	{
+		if (!ActiveOrder.Contains(Nbr))
+		{
+			RequestSublevel(Nbr, false);
+		}
+	}
+
+	if (!PrimaryLvl.IsEmpty())
+	{
+		LastPrimaryStreamLevel = PrimaryLvl;
+	}
+
+	if (bNeedFlush)
+	{
+		World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+#if WITH_EDITOR
+		if (FTextureCompilingManager::Get().GetNumRemainingTextures() > 0)
+		{
+			FTextureCompilingManager::Get().FinishAllCompilation();
+		}
+#endif
+	}
+
+	// Re-apply foliage density setting and ensure async textures finish DDC compilation once a newly streamed sublevel becomes visible
+	for (const auto& Pair : StreamedLevels)
+	{
+		ULevelStreamingDynamic* Stream = Pair.Value.Get();
+		if (Stream && Stream->IsLevelVisible() && !LevelFoliageApplied.FindRef(Pair.Key))
+		{
+			LevelFoliageApplied.Add(Pair.Key, true);
+#if WITH_EDITOR
+			if (FTextureCompilingManager::Get().GetNumRemainingTextures() > 0)
+			{
+				FTextureCompilingManager::Get().FinishAllCompilation();
+			}
+#endif
+			UE_LOG(LogJakBridge, Log, TEXT("Sublevel visible: L_%s"), *Pair.Key);
+			SetFoliageDensityMode(FoliageDensityMode);
+		}
+	}
+
+	// Unload levels no longer active or in hub horizon immediately on hub warp, or after 600 frames (~10s)
+	TArray<FString> ToUnload;
+	for (const auto& Pair : StreamedLevels)
+	{
+		const bool bKeep = ActiveOrder.Contains(Pair.Key) || HorizonNeighbors.Contains(Pair.Key);
+		if (bHubJump && !bKeep)
+		{
+			ToUnload.Add(Pair.Key);
+		}
+		else
+		{
+			const uint64 LastSeen = LevelLastSeenFrame.FindRef(Pair.Key);
+			if (Frame.frame_seq > LastSeen + 600)
+			{
+				ToUnload.Add(Pair.Key);
+			}
+		}
+	}
+	for (const FString& Key : ToUnload)
+	{
+		if (TObjectPtr<ULevelStreamingDynamic> Removed = StreamedLevels.FindAndRemoveChecked(Key))
+		{
+			Removed->SetIsRequestingUnloadAndRemoval(true);
+			LevelFoliageApplied.Remove(Key);
+			UE_LOG(LogJakBridge, Log, TEXT("Unloading inactive sublevel: L_%s"), *Key);
+		}
+	}
+	if (bHubJump && !ToUnload.IsEmpty())
+	{
+		World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+	}
+}
+
+bool AJakBridgeWorldManager::AreActiveSublevelsVisible() const
+{
+	if (ActivePrimaryLevels.IsEmpty())
+	{
+		return false;
+	}
+	for (const FString& Req : ActivePrimaryLevels)
+	{
+		const TObjectPtr<ULevelStreamingDynamic>* Found = StreamedLevels.Find(Req);
+		if (!Found || !(*Found) || !(*Found)->IsLevelVisible())
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool AJakBridgeWorldManager::IsLevelStreamedAndVisible(const FString& LevelName) const
+{
+	UWorld* World = GetWorld();
+	if (World && World->GetMapName().Contains(TEXT("L_Sandover_Hybrid")))
+	{
+		return true;
+	}
+	FString Norm = LevelName.ToLower().TrimStartAndEnd();
+	Norm.ReplaceInline(TEXT("-vis"), TEXT(""));
+	if (const TObjectPtr<ULevelStreamingDynamic>* Found = StreamedLevels.Find(Norm))
+	{
+		return (*Found) && (*Found)->IsLevelVisible();
+	}
+	return false;
+}
+
+void AJakBridgeWorldManager::UpdateBiomeAtmosphere(const JakBridgeFrameSlot& Frame)
+{
+	FString Primary = (ActiveGameId == EJakGameId::Jak2) ? TEXT("prison") : ((ActiveGameId == EJakGameId::Jak3) ? TEXT("wascitya") : TEXT("village1"));
+	const uint8 Cnt = FMath::Min(Frame.world.active_level_count, static_cast<uint8>(JAK_BRIDGE_MAX_LEVELS));
+	for (uint8 i = 0; i < Cnt; ++i)
+	{
+		FString Lvl = UTF8_TO_TCHAR(Frame.world.active_levels[i]);
+		Lvl = Lvl.ToLower().TrimStartAndEnd();
+		Lvl.ReplaceInline(TEXT("-vis"), TEXT(""));
+		if (Lvl.IsEmpty() || Lvl == TEXT("none") || Lvl == TEXT("#f"))
+		{
+			continue;
+		}
+		Primary = Lvl;
+		break;
+	}
+
+	bool bHasCoastalLevel = false;
+	if (ActiveGameId == EJakGameId::Jak1)
+	{
+		bHasCoastalLevel =
+			(Primary == TEXT("training") || Primary == TEXT("village1") || Primary == TEXT("beach") ||
+			 Primary == TEXT("jungle") || Primary == TEXT("misty") || Primary == TEXT("village2"));
+	}
+	else if (ActiveGameId == EJakGameId::Jak2)
+	{
+		bHasCoastalLevel = (Primary == TEXT("ctyport") || Primary == TEXT("atoll") || Primary == TEXT("atollext"));
+	}
+	else if (ActiveGameId == EJakGameId::Jak3)
+	{
+		bHasCoastalLevel = (Primary == TEXT("wascitya") || Primary == TEXT("wascityb") || Primary == TEXT("waswide") ||
+		                    Primary.StartsWith(TEXT("desert")) || Primary == TEXT("oasis"));
+	}
+
+	if (AActor* Ocean = CachedOceanActor.Get())
+	{
+		Ocean->SetActorHiddenInGame(!bHasCoastalLevel);
+		if (bHasCoastalLevel)
+		{
+			// Track active camera XY so sailing (fishermans-boat clone-anim) never leaves the ocean grid behind
+			const FVector CamUE = FJakCoordMath::GoalPosToUE(Frame.camera.pos);
+			const double SnapX = FMath::GridSnap(static_cast<double>(CamUE.X), 10000.0);
+			const double SnapY = FMath::GridSnap(static_cast<double>(CamUE.Y), 10000.0);
+			Ocean->SetActorLocation(FVector(SnapX, SnapY, -10.0));
+		}
+	}
+
+	if (Primary == CurrentPrimaryBiome)
+	{
+		return;
+	}
+	CurrentPrimaryBiome = Primary;
+
+	float SunInt = 7.2f;
+	FLinearColor SunCol(1.0f, 0.94f, 0.82f);
+	float SkyInt = 1.65f;
+	float FogDen = 0.00078f;
+	float FogFalloff = 0.14f;
+	float FogStartDist = 4800.0f;
+	FLinearColor FogCol(0.54f, 0.74f, 0.94f);
+	FLinearColor DirInscatterCol(1.0f, 0.88f, 0.66f);
+	float ExpBias = 0.20f;
+
+	if (Primary == TEXT("maincave") || Primary == TEXT("darkcave") || Primary == TEXT("robocave") || Primary == TEXT("jungleb"))
+	{
+		SunInt = 1.6f; SunCol = FLinearColor(0.72f, 0.82f, 1.0f); SkyInt = 1.10f;
+		FogDen = 0.0028f; FogFalloff = 0.22f; FogStartDist = 800.0f;
+		FogCol = FLinearColor(0.05f, 0.09f, 0.16f); DirInscatterCol = FLinearColor(0.15f, 0.25f, 0.40f);
+		ExpBias = 0.65f;
+	}
+	else if (Primary == TEXT("sunken") || Primary == TEXT("sunkenb"))
+	{
+		SunInt = 2.2f; SunCol = FLinearColor(0.45f, 0.88f, 1.0f); SkyInt = 1.15f;
+		FogDen = 0.0032f; FogFalloff = 0.22f; FogStartDist = 600.0f;
+		FogCol = FLinearColor(0.02f, 0.22f, 0.34f); DirInscatterCol = FLinearColor(0.18f, 0.62f, 0.75f);
+		ExpBias = 0.45f;
+	}
+	else if (Primary == TEXT("jungle"))
+	{
+		SunInt = 6.8f; SunCol = FLinearColor(0.94f, 1.0f, 0.84f); SkyInt = 1.70f;
+		FogDen = 0.00105f; FogFalloff = 0.16f; FogStartDist = 2600.0f;
+		FogCol = FLinearColor(0.32f, 0.58f, 0.44f); DirInscatterCol = FLinearColor(0.88f, 1.0f, 0.72f);
+		ExpBias = 0.24f;
+	}
+	else if (Primary == TEXT("beach"))
+	{
+		SunInt = 7.6f; SunCol = FLinearColor(1.0f, 0.96f, 0.86f); SkyInt = 1.72f;
+		FogDen = 0.00068f; FogFalloff = 0.12f; FogStartDist = 5200.0f;
+		FogCol = FLinearColor(0.48f, 0.78f, 0.98f); DirInscatterCol = FLinearColor(1.0f, 0.92f, 0.74f);
+		ExpBias = 0.20f;
+	}
+	else if (Primary == TEXT("firecanyon") || Primary == TEXT("lavatube") || Primary == TEXT("village3"))
+	{
+		SunInt = 4.6f; SunCol = FLinearColor(1.0f, 0.74f, 0.46f); SkyInt = 1.28f;
+		FogDen = 0.00145f; FogFalloff = 0.17f; FogStartDist = 2100.0f;
+		FogCol = FLinearColor(0.46f, 0.19f, 0.09f); DirInscatterCol = FLinearColor(1.0f, 0.58f, 0.24f);
+		ExpBias = 0.26f;
+	}
+	else if (Primary == TEXT("snow"))
+	{
+		SunInt = 6.0f; SunCol = FLinearColor(0.92f, 0.96f, 1.0f); SkyInt = 1.55f;
+		FogDen = 0.00072f; FogFalloff = 0.14f; FogStartDist = 3200.0f;
+		FogCol = FLinearColor(0.68f, 0.82f, 0.98f); DirInscatterCol = FLinearColor(0.94f, 0.97f, 1.0f);
+		ExpBias = 0.18f;
+	}
+	else if (Primary == TEXT("misty"))
+	{
+		SunInt = 3.6f; SunCol = FLinearColor(0.84f, 0.80f, 0.92f); SkyInt = 1.26f;
+		FogDen = 0.00185f; FogFalloff = 0.19f; FogStartDist = 1500.0f;
+		FogCol = FLinearColor(0.22f, 0.20f, 0.30f); DirInscatterCol = FLinearColor(0.70f, 0.64f, 0.86f);
+		ExpBias = 0.34f;
+	}
+	else if (Primary == TEXT("swamp"))
+	{
+		SunInt = 3.5f; SunCol = FLinearColor(0.80f, 0.86f, 0.74f); SkyInt = 1.25f;
+		FogDen = 0.0020f; FogFalloff = 0.20f; FogStartDist = 1400.0f;
+		FogCol = FLinearColor(0.18f, 0.24f, 0.16f); DirInscatterCol = FLinearColor(0.60f, 0.72f, 0.52f);
+		ExpBias = 0.35f;
+	}
+	else if (Primary == TEXT("citadel") || Primary == TEXT("finalboss"))
+	{
+		SunInt = 4.8f; SunCol = FLinearColor(0.95f, 0.86f, 1.0f); SkyInt = 1.30f;
+		FogDen = 0.0010f; FogFalloff = 0.18f; FogStartDist = 2200.0f;
+		FogCol = FLinearColor(0.16f, 0.12f, 0.28f); DirInscatterCol = FLinearColor(0.75f, 0.52f, 0.95f);
+		ExpBias = 0.30f;
+	}
+	else if (ActiveGameId == EJakGameId::Jak2)
+	{
+		if (Primary == TEXT("prison") || Primary.StartsWith(TEXT("forexit")) || Primary.StartsWith(TEXT("fordump")) ||
+		    Primary.StartsWith(TEXT("strip")) || Primary.StartsWith(TEXT("drill")))
+		{
+			SunInt = 5.4f; SunCol = FLinearColor(0.96f, 0.84f, 0.72f); SkyInt = 1.45f;
+			FogDen = 0.00095f; FogFalloff = 0.16f; FogStartDist = 2400.0f;
+			FogCol = FLinearColor(0.84f, 0.48f, 0.30f); DirInscatterCol = FLinearColor(1.00f, 0.58f, 0.22f);
+			ExpBias = 0.35f;
+		}
+		else if (Primary.StartsWith(TEXT("forest")) || Primary.StartsWith(TEXT("mountain")) || Primary.StartsWith(TEXT("ruins")))
+		{
+			SunInt = 6.6f; SunCol = FLinearColor(0.95f, 1.0f, 0.86f); SkyInt = 1.65f;
+			FogDen = 0.00088f; FogFalloff = 0.15f; FogStartDist = 2800.0f;
+			FogCol = FLinearColor(0.38f, 0.62f, 0.46f); DirInscatterCol = FLinearColor(0.76f, 1.00f, 0.58f);
+			ExpBias = 0.24f;
+		}
+		else if (Primary == TEXT("ctyport") || Primary.StartsWith(TEXT("atoll")))
+		{
+			SunInt = 7.0f; SunCol = FLinearColor(1.0f, 0.95f, 0.86f); SkyInt = 1.68f;
+			FogDen = 0.00068f; FogFalloff = 0.14f; FogStartDist = 4200.0f;
+			FogCol = FLinearColor(0.36f, 0.56f, 0.78f); DirInscatterCol = FLinearColor(0.86f, 0.94f, 1.00f);
+			ExpBias = 0.20f;
+		}
+		else if (Primary.StartsWith(TEXT("sew")) || Primary.StartsWith(TEXT("tomb")) || Primary.StartsWith(TEXT("under")) ||
+		         Primary.StartsWith(TEXT("nest")) || Primary.StartsWith(TEXT("dig")))
+		{
+			SunInt = 2.2f; SunCol = FLinearColor(0.68f, 0.88f, 0.74f); SkyInt = 1.15f;
+			FogDen = 0.0022f; FogFalloff = 0.22f; FogStartDist = 900.0f;
+			FogCol = FLinearColor(0.32f, 0.44f, 0.48f); DirInscatterCol = FLinearColor(0.55f, 0.92f, 0.75f);
+			ExpBias = 0.45f;
+		}
+		else
+		{
+			SunInt = 6.4f; SunCol = FLinearColor(1.0f, 0.92f, 0.78f); SkyInt = 1.55f;
+			FogDen = 0.00078f; FogFalloff = 0.15f; FogStartDist = 3400.0f;
+			FogCol = FLinearColor(0.46f, 0.56f, 0.72f); DirInscatterCol = FLinearColor(0.86f, 0.90f, 1.00f);
+			ExpBias = 0.24f;
+		}
+	}
+	else if (ActiveGameId == EJakGameId::Jak3)
+	{
+		if (Primary.StartsWith(TEXT("desert")) || Primary.StartsWith(TEXT("des")) || Primary == TEXT("oasis"))
+		{
+			SunInt = 7.6f; SunCol = FLinearColor(1.0f, 0.94f, 0.78f); SkyInt = 1.70f;
+			FogDen = 0.00052f; FogFalloff = 0.13f; FogStartDist = 4600.0f;
+			FogCol = FLinearColor(0.78f, 0.62f, 0.42f); DirInscatterCol = FLinearColor(1.00f, 0.85f, 0.58f);
+			ExpBias = 0.18f;
+		}
+		else if (Primary.StartsWith(TEXT("forest")))
+		{
+			SunInt = 6.8f; SunCol = FLinearColor(0.95f, 1.0f, 0.86f); SkyInt = 1.65f;
+			FogDen = 0.00085f; FogFalloff = 0.15f; FogStartDist = 3000.0f;
+			FogCol = FLinearColor(0.38f, 0.62f, 0.46f); DirInscatterCol = FLinearColor(0.76f, 1.00f, 0.58f);
+			ExpBias = 0.22f;
+		}
+		else if (Primary.StartsWith(TEXT("sew")) || Primary.StartsWith(TEXT("precur")) || Primary.StartsWith(TEXT("comb")) ||
+		         Primary.StartsWith(TEXT("mine")) || Primary.StartsWith(TEXT("temple")) || Primary.StartsWith(TEXT("nest")))
+		{
+			SunInt = 2.6f; SunCol = FLinearColor(0.72f, 0.92f, 0.86f); SkyInt = 1.20f;
+			FogDen = 0.0018f; FogFalloff = 0.20f; FogStartDist = 1100.0f;
+			FogCol = FLinearColor(0.32f, 0.44f, 0.48f); DirInscatterCol = FLinearColor(0.55f, 0.92f, 0.75f);
+			ExpBias = 0.40f;
+		}
+		else if (Primary.StartsWith(TEXT("volcano")) || Primary.StartsWith(TEXT("fac")) || Primary.StartsWith(TEXT("mhcity")))
+		{
+			SunInt = 5.4f; SunCol = FLinearColor(1.0f, 0.78f, 0.54f); SkyInt = 1.38f;
+			FogDen = 0.00115f; FogFalloff = 0.16f; FogStartDist = 2400.0f;
+			FogCol = FLinearColor(0.84f, 0.48f, 0.30f); DirInscatterCol = FLinearColor(1.00f, 0.58f, 0.22f);
+			ExpBias = 0.28f;
+		}
+		else
+		{
+			SunInt = 7.2f; SunCol = FLinearColor(1.0f, 0.95f, 0.84f); SkyInt = 1.65f;
+			FogDen = 0.00058f; FogFalloff = 0.14f; FogStartDist = 4800.0f;
+			FogCol = FLinearColor(0.72f, 0.68f, 0.56f); DirInscatterCol = FLinearColor(1.00f, 0.88f, 0.66f);
+			ExpBias = 0.22f;
+		}
+	}
+
+	BiomeSunInt = SunInt;
+	BiomeSunCol = SunCol;
+	BiomeSkyInt = SkyInt;
+	BiomeFogDen = FogDen;
+	BiomeFogCol = FogCol;
+	BiomeDirInscatterCol = DirInscatterCol;
+	BiomeExpBias = ExpBias;
+	LastAppliedTodHour = -100.0f;
+	LastSkyRecaptureHour = -100.0f;
+
+	if (AExponentialHeightFog* Fog = CachedHeightFog.Get())
+	{
+		if (UExponentialHeightFogComponent* FC = Fog->GetComponent())
+		{
+			FC->SetFogDensity(FogDen);
+			FC->SetFogHeightFalloff(FogFalloff);
+			FC->SetStartDistance(FogStartDist);
+			FC->SetFogInscatteringColor(FogCol);
+			FC->SetDirectionalInscatteringColor(DirInscatterCol);
+		}
+	}
+	UE_LOG(LogJakBridge, Log, TEXT("[Biome] Switched atmosphere for primary level '%s' (Ocean=%d)"), *Primary, bHasCoastalLevel ? 1 : 0);
+}
+
+void AJakBridgeWorldManager::UpdateSunFromTimeOfDay(float TimeOfDayHours)
+{
+	if (!CachedSunLight.IsValid())
+	{
+		return;
+	}
+	UDirectionalLightComponent* LightComp = Cast<UDirectionalLightComponent>(CachedSunLight->GetLightComponent());
+	if (!LightComp)
+	{
+		return;
+	}
+
+	// OpenGOAL ToD is 0..24 hours. Smoothly transition between Dawn, Daylight, Golden Sunset, and Starry Moonlit Night.
+	const float Hour = FMath::Fmod(FMath::Max(0.0f, TimeOfDayHours), 24.0f);
+	if (FMath::Abs(Hour - LastAppliedTodHour) < 0.01f)
+	{
+		return;
+	}
+	LastAppliedTodHour = Hour;
+
+	// Daylight weight: 0.0 during full night (20:15..05:00), 1.0 during day (07:15..17:45)
+	float DayW = 0.0f;
+	if (Hour >= 7.25f && Hour <= 17.75f)
+	{
+		DayW = 1.0f;
+	}
+	else if (Hour > 5.0f && Hour < 7.25f)
+	{
+		DayW = FMath::SmoothStep(5.0f, 7.25f, Hour);
+	}
+	else if (Hour > 17.75f && Hour < 20.25f)
+	{
+		DayW = 1.0f - FMath::SmoothStep(17.75f, 20.25f, Hour);
+	}
+
+	// Golden Dawn / Dusk weight peaking around 06:00 and 19:00
+	float GoldenW = 0.0f;
+	if (Hour >= 5.25f && Hour <= 8.0f)
+	{
+		GoldenW = FMath::Sin(FMath::Clamp((Hour - 5.25f) / 2.75f, 0.0f, 1.0f) * PI);
+	}
+	else if (Hour >= 17.0f && Hour <= 19.75f)
+	{
+		GoldenW = FMath::Sin(FMath::Clamp((Hour - 17.0f) / 2.75f, 0.0f, 1.0f) * PI);
+	}
+
+	// Cross horizon cleanly: at night SunPitch goes positive (+18 deg) so SkyAtmosphere renders dark night sky!
+	const float DayArcFrac = FMath::Clamp((Hour - 5.5f) / 14.0f, 0.0f, 1.0f);
+	const float HighDayPitch = -(20.0f + FMath::Sin(DayArcFrac * PI) * 38.0f);
+	const float SunPitch = FMath::Lerp(18.0f, HighDayPitch, DayW);
+	const float SunYaw = (Hour / 24.0f) * 360.0f - 135.0f;
+	CachedSunLight->SetActorRotation(FRotator(SunPitch, SunYaw, 0.0f));
+
+	const FLinearColor DuskCol(1.0f, 0.56f, 0.28f);
+	const FLinearColor DayWarmCol = FMath::Lerp(BiomeSunCol, DuskCol, GoldenW * 0.72f);
+	LightComp->SetIntensity(BiomeSunInt * DayW);
+	LightComp->SetLightColor(DayWarmCol);
+
+	const float NightW = 1.0f - DayW;
+	if (ADirectionalLight* Moon = CachedMoonLight.Get())
+	{
+		if (UDirectionalLightComponent* MC = Cast<UDirectionalLightComponent>(Moon->GetLightComponent()))
+		{
+			MC->SetIntensity(1.45f * NightW);
+			Moon->SetActorRotation(FRotator(-42.0f, SunYaw + 170.0f, 0.0f));
+		}
+	}
+
+	if (ASkyLight* Sky = CachedSkyLight.Get())
+	{
+		if (USkyLightComponent* SLC = Sky->GetLightComponent())
+		{
+			const float TargetSkyInt = FMath::Lerp(FMath::Max(0.26f, BiomeSkyInt * 0.22f), BiomeSkyInt, DayW);
+			SLC->SetIntensity(TargetSkyInt);
+			if (FMath::Abs(Hour - LastSkyRecaptureHour) > 0.35f)
+			{
+				LastSkyRecaptureHour = Hour;
+				SLC->RecaptureSky();
+			}
+		}
+	}
+
+	if (AExponentialHeightFog* Fog = CachedHeightFog.Get())
+	{
+		if (UExponentialHeightFogComponent* FC = Fog->GetComponent())
+		{
+			const FLinearColor NightFog(0.015f, 0.028f, 0.075f);
+			const FLinearColor NightDir(0.10f, 0.18f, 0.42f);
+			FLinearColor OutFog = FMath::Lerp(NightFog, FMath::Lerp(BiomeFogCol, FLinearColor(0.86f, 0.54f, 0.36f), GoldenW * 0.55f), DayW);
+			FLinearColor OutDir = FMath::Lerp(NightDir, FMath::Lerp(BiomeDirInscatterCol, DuskCol, GoldenW * 0.65f), DayW);
+			FC->SetFogInscatteringColor(OutFog);
+			FC->SetDirectionalInscatteringColor(OutDir);
+		}
+	}
+
+	if (APostProcessVolume* PPV = CachedPostProcess.Get())
+	{
+		PPV->Settings.bOverride_AutoExposureBias = true;
+		const float UserDelta = bHasUserPostOverrides ? (UserExposureBias - 0.25f) : 0.0f;
+		const float TargetExp = FMath::Lerp(BiomeExpBias - 0.35f, BiomeExpBias, DayW) + UserDelta;
+		PPV->Settings.AutoExposureBias = TargetExp;
+		if (VisualGradePreset != 0)
+		{
+			SetVisualGradePreset(VisualGradePreset);
+			PPV->Settings.AutoExposureBias = TargetExp;
+		}
+		else if (bHasUserPostOverrides)
+		{
+			PPV->Settings.bOverride_ColorSaturation = true;
+			PPV->Settings.ColorSaturation = FVector4(UserColorVibrance, UserColorVibrance, UserColorVibrance, 1.0);
+			PPV->Settings.bOverride_BloomIntensity = true;
+			PPV->Settings.BloomIntensity = UserBloomIntensity;
+		}
+	}
+}
+
+void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
+{
+	if (SpriteAdditiveISM)
+	{
+		SpriteAdditiveISM->ClearInstances();
+	}
+	if (SpriteAlphaISM)
+	{
+		SpriteAlphaISM->ClearInstances();
+	}
+	const uint32 Count = FMath::Min(Frame.sprite_count, JAK_BRIDGE_MAX_SPRITES);
+	if (Count > 0)
+	{
+		const FVector CamLoc = FJakCoordMath::GoalPosToUE(Frame.camera.pos);
+		for (uint32 i = 0; i < Count; ++i)
+		{
+			const JakBridgeSprite& Sp = Frame.sprites[i];
+			const FVector Pos = FJakCoordMath::GoalPosToUE(Sp.pos);
+			const FVector Delta = CamLoc - Pos;
+			const float DistSq = Delta.SizeSquared();
+			if (DistSq < (65.0f * 65.0f))
+			{
+				continue;
+			}
+
+			FQuat RotQ = FQuat::Identity;
+			if (Sp.is_3d != 0)
+			{
+				RotQ = FQuat(FVector::UpVector, Sp.rot_rad);
+			}
+			else
+			{
+				const FVector ToCam = Delta / FMath::Sqrt(FMath::Max(DistSq, 1.0f));
+				const FVector UpHint = (FMath::Abs(ToCam.Z) > 0.96f) ? FVector::ForwardVector : FVector::UpVector;
+				const FQuat FaceQ = FRotationMatrix::MakeFromZY(ToCam, UpHint).ToQuat();
+				const FQuat SpinQ(ToCam, Sp.rot_rad);
+				RotQ = SpinQ * FaceQ;
+			}
+
+			const float DiaX = (Sp.pos[3] / 4096.0f) * 100.0f;
+			const float DiaY = (Sp.size_y / 4096.0f) * 100.0f;
+			const float Sx = FMath::Clamp(DiaX / 100.0f, 0.08f, 3.8f) * 0.72f;
+			const float Sy = FMath::Clamp(DiaY / 100.0f, 0.08f, 3.8f) * 0.72f;
+			const FTransform Xf(RotQ, Pos, FVector(Sx, Sy, 1.0f));
+
+			UInstancedStaticMeshComponent* TargetISM = (Sp.blend_mode != 0 && SpriteAlphaISM)
+				? SpriteAlphaISM.Get()
+				: SpriteAdditiveISM.Get();
+			if (!TargetISM)
+			{
+				continue;
+			}
+			const int32 Idx = TargetISM->AddInstance(Xf, true);
+			const float CellIdx = (Sp.tex_id < 48)
+				? static_cast<float>(Sp.tex_id)
+				: ((Sp.blend_mode == 0) ? 17.0f : 0.0f);
+			const float R = FMath::Clamp(static_cast<float>(Sp.rgba[0]) / 128.0f, 0.0f, 1.35f);
+			const float G = FMath::Clamp(static_cast<float>(Sp.rgba[1]) / 128.0f, 0.0f, 1.35f);
+			const float B = FMath::Clamp(static_cast<float>(Sp.rgba[2]) / 128.0f, 0.0f, 1.35f);
+			const float A = FMath::Clamp(static_cast<float>(Sp.rgba[3]) / 128.0f, 0.05f, 1.0f) *
+				((Sp.blend_mode == 0) ? 0.65f : 0.64f);
+
+			TargetISM->SetCustomDataValue(Idx, 0, R, false);
+			TargetISM->SetCustomDataValue(Idx, 1, G, false);
+			TargetISM->SetCustomDataValue(Idx, 2, B, false);
+			TargetISM->SetCustomDataValue(Idx, 3, A, false);
+			TargetISM->SetCustomDataValue(Idx, 4, CellIdx, false);
+		}
+	}
+	if (SpriteAdditiveISM)
+	{
+		SpriteAdditiveISM->MarkRenderStateDirty();
+	}
+	if (SpriteAlphaISM)
+	{
+		SpriteAlphaISM->MarkRenderStateDirty();
+	}
+}
+
+void AJakBridgeWorldManager::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	UGameInstance* GI = GetGameInstance();
+	UJakBridgeSubsystem* Bridge = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+	UWorld* World = GetWorld();
+	if (!Bridge || !World || !Bridge->HasValidFrame())
+	{
+		return;
+	}
+
+	const JakBridgeFrameSlot& Frame = Bridge->GetCurrentFrame();
+	SyncStreamingLevels(Frame);
+	UpdateBiomeAtmosphere(Frame);
+	UpdateSunFromTimeOfDay(Frame.world.time_of_day);
+
+	const bool bDebugBones = (CVarJakDebugBones.GetValueOnGameThread() != 0);
+	const uint32 ActorCount = FMath::Min(Frame.actor_count, JAK_BRIDGE_MAX_ACTORS);
+	const uint32 BonePoolUsed = FMath::Min(Frame.bone_pool_used, JAK_BRIDGE_MAX_BONES);
+
+	const bool bHasPrevValid = Bridge->HasPreviousFrame() &&
+		(Bridge->GetPreviousFrame().frame_seq + 1 == Frame.frame_seq);
+	const JakBridgeFrameSlot& PrevFrame = Bridge->GetPreviousFrame();
+	const uint32 PrevActorCount = bHasPrevValid ? FMath::Min(PrevFrame.actor_count, JAK_BRIDGE_MAX_ACTORS) : 0;
+	const uint32 PrevBonePoolUsed = bHasPrevValid ? FMath::Min(PrevFrame.bone_pool_used, JAK_BRIDGE_MAX_BONES) : 0;
+	const float Alpha = Bridge->GetInterpolationAlpha();
+
+	TMap<uint32, uint32> PrevActorById;
+	if (bHasPrevValid)
+	{
+		PrevActorById.Reserve(PrevActorCount);
+		for (uint32 k = 0; k < PrevActorCount; ++k)
+		{
+			PrevActorById.Add(PrevFrame.actors[k].actor_id, k);
+		}
+	}
+
+	for (uint32 i = 0; i < ActorCount; ++i)
+	{
+		const JakBridgeActor& ActorData = Frame.actors[i];
+		if ((ActorData.flags & JAK_ACTOR_HUD_SPACE) != 0)
+		{
+			continue;
+		}
+
+		const FString ModelName = UTF8_TO_TCHAR(ActorData.model_name);
+		// Skip background LOD proxies rendered by Sandover/Beach static meshes already
+		if (ModelName.StartsWith(TEXT("medres-")))
+		{
+			continue;
+		}
+
+		const FString NormKey = NormalizeModelKey(ModelName);
+		TObjectPtr<AJakBridgeActorVisual>* Found = ActiveActors.Find(ActorData.actor_id);
+		AJakBridgeActorVisual* Visual = Found ? Found->Get() : nullptr;
+
+		if (!Visual)
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Visual = World->SpawnActor<AJakBridgeActorVisual>(AJakBridgeActorVisual::StaticClass(), FTransform::Identity, Params);
+			if (!Visual)
+			{
+				continue;
+			}
+
+			USkeletalMesh* Skel = nullptr;
+			UStaticMesh* Stat = nullptr;
+			ResolveModelMeshes(NormKey, Skel, Stat);
+			Visual->ConfigureModel(ModelName, Skel, Stat);
+			ActiveActors.Add(ActorData.actor_id, Visual);
+		}
+		else if (Visual->IsHidden())
+		{
+			Visual->SetActorHiddenInGame(false);
+		}
+
+		const JakBridgeActor* PrevActorPtr = nullptr;
+		if (bHasPrevValid)
+		{
+			if (const uint32* PrevIdx = PrevActorById.Find(ActorData.actor_id))
+			{
+				PrevActorPtr = &PrevFrame.actors[*PrevIdx];
+			}
+		}
+
+		Visual->ApplyFrameActor(
+			ActorData,
+			Frame.bone_pool,
+			Frame.skin_pool,
+			BonePoolUsed,
+			PrevActorPtr,
+			bHasPrevValid ? PrevFrame.bone_pool : nullptr,
+			bHasPrevValid ? PrevFrame.skin_pool : nullptr,
+			PrevBonePoolUsed,
+			Alpha,
+			Frame.frame_seq,
+			bDebugBones);
+
+		if (NormKey == TEXT("eichar") || NormKey == TEXT("jakb") || NormKey == TEXT("jakb-c") || NormKey == TEXT("jakc-highres"))
+		{
+			Visual->UpdateEcoGlow(Frame.world.eco_type, Frame.world.eco_level, Frame.world.dark_eco, Frame.world.light_eco, Frame.world.gun_type);
+		}
+	}
+
+	// Hide briefly unseen actors instead of thrash-destroying; reap only after 300 frames (5s)
+	TArray<uint32> StaleIds;
+	for (const auto& Pair : ActiveActors)
+	{
+		if (!Pair.Value || (Frame.frame_seq > Pair.Value->GetLastSeenFrameSeq() + 300))
+		{
+			StaleIds.Add(Pair.Key);
+		}
+		else if (Frame.frame_seq > Pair.Value->GetLastSeenFrameSeq() + 2)
+		{
+			if (!Pair.Value->IsHidden())
+			{
+				Pair.Value->SetActorHiddenInGame(true);
+			}
+		}
+	}
+	for (uint32 Id : StaleIds)
+	{
+		if (TObjectPtr<AJakBridgeActorVisual> Removed = ActiveActors.FindAndRemoveChecked(Id))
+		{
+			Removed->Destroy();
+		}
+	}
+
+	UpdateEcoSprites(Frame);
+
+	if (AutoVerifyActionMode > 0)
+	{
+		BridgeTickCounter++;
+		if (BridgeTickCounter == 150 && !bCapturedActionIdleShot)
+		{
+			bCapturedActionIdleShot = true;
+			StartActionPosGoal = FVector(Frame.world.jak_pos[0], Frame.world.jak_pos[1], Frame.world.jak_pos[2]);
+			MaxActionJumpGoal = Frame.world.jak_pos[1];
+			FScreenshotRequest::RequestScreenshot(
+				FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("../tools/verify_sandover_idle.png"))),
+				false,
+				false);
+		}
+		else if (BridgeTickCounter >= 155 && BridgeTickCounter <= 240)
+		{
+			uint16 Buttons = 0;
+			if (BridgeTickCounter >= 170 && BridgeTickCounter <= 190)
+			{
+				Buttons |= JAK_BTN_CROSS;
+			}
+			if (BridgeTickCounter >= 205 && BridgeTickCounter <= 230)
+			{
+				Buttons |= JAK_BTN_CIRCLE;
+			}
+			Bridge->SetSyntheticInputOverride(true, Buttons, 127, 0, 127, 127);
+
+			if (Frame.world.jak_pos[1] > MaxActionJumpGoal)
+			{
+				MaxActionJumpGoal = Frame.world.jak_pos[1];
+			}
+
+			if (BridgeTickCounter == 225 && !bCapturedActionMoveShot)
+			{
+				bCapturedActionMoveShot = true;
+				const float DX = Frame.world.jak_pos[0] - StartActionPosGoal.X;
+				const float DZ = Frame.world.jak_pos[2] - StartActionPosGoal.Z;
+				const float HorizDistM = FMath::Sqrt(DX * DX + DZ * DZ) / 4096.0f;
+				const float MaxJumpM = (MaxActionJumpGoal - StartActionPosGoal.Y) / 4096.0f;
+				const float UEFps = (DeltaTime > 1e-5f) ? (1.0f / DeltaTime) : 0.0f;
+				UE_LOG(LogJakBridge, Log, TEXT("[AutoVerifyAction] HorizDist_m=%.2f MaxJump_m=%.2f UE_FPS=%.1f OpenGOAL_Hz=%.2f ActiveActors=%u"),
+					HorizDistM, MaxJumpM, UEFps, Bridge->GetOpenGoalHz(), Frame.actor_count);
+				FScreenshotRequest::RequestScreenshot(
+					FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("../tools/verify_sandover_action.png"))),
+					false,
+					false);
+			}
+		}
+		else if (BridgeTickCounter >= 255)
+		{
+			Bridge->SetSyntheticInputOverride(false);
+			UE_LOG(LogJakBridge, Log, TEXT("[AutoVerifyAction] Exiting cleanly after action verification."));
+			Bridge->StopBridge();
+			FGenericPlatformMisc::RequestExit(false);
+		}
+	}
+	else if (AutoVerifyShotFrame > 0)
+	{
+		BridgeTickCounter++;
+		if (!bRequestedAutoShot && BridgeTickCounter >= AutoVerifyShotFrame)
+		{
+			bRequestedAutoShot = true;
+			UE_LOG(LogJakBridge, Log, TEXT("[AutoVerify] Frame=%llu OpenGOAL_Hz=%.2f Actors=%u Jak=(%.1f, %.1f, %.1f)"),
+				static_cast<unsigned long long>(Frame.frame_seq),
+				Bridge->GetOpenGoalHz(),
+				Frame.actor_count,
+				Frame.world.jak_pos[0], Frame.world.jak_pos[1], Frame.world.jak_pos[2]);
+			FScreenshotRequest::RequestScreenshot(
+				FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("../tools/verify_sandover.png"))),
+				false,
+				false);
+		}
+		else if (bRequestedAutoShot && BridgeTickCounter >= AutoVerifyShotFrame + 30)
+		{
+			UE_LOG(LogJakBridge, Log, TEXT("[AutoVerify] Exiting cleanly after screenshot."));
+			Bridge->StopBridge();
+			FGenericPlatformMisc::RequestExit(false);
+		}
+	}
+	else if (!AutoShotPath.IsEmpty())
+	{
+		const double ElapsedWall = FPlatformTime::Seconds() - AutoShotStartWallTime;
+		if (Bridge->HasValidFrame() && Frame.frame_seq >= 60 && AreActiveSublevelsVisible())
+		{
+			AutoShotVisibleTicks++;
+		}
+		if (!bRequestedAutoShot && ((AutoShotVisibleTicks >= 90 && Frame.frame_seq >= 120) || ElapsedWall > 60.0))
+		{
+			bRequestedAutoShot = true;
+			AutoShotCapturedWallTime = FPlatformTime::Seconds();
+			const FVector CamUE = FJakCoordMath::GoalPosToUE(Frame.camera.pos);
+			const FVector JakUE = FJakCoordMath::GoalPosToUE(Frame.world.jak_pos);
+			UE_LOG(LogJakBridge, Log, TEXT("[AutoShot] Captured %s Game=%d Level=%s Hz=%.2f Actors=%u CamUE=(%.1f,%.1f,%.1f) JakUE=(%.1f,%.1f,%.1f)"),
+				*AutoShotPath,
+				static_cast<int32>(ActiveGameId),
+				ActivePrimaryLevels.Num() > 0 ? *ActivePrimaryLevels[0] : TEXT("none"),
+				Bridge->GetOpenGoalHz(),
+				Frame.actor_count,
+				CamUE.X, CamUE.Y, CamUE.Z,
+				JakUE.X, JakUE.Y, JakUE.Z);
+			FScreenshotRequest::RequestScreenshot(AutoShotPath, true, false);
+		}
+		else if (bRequestedAutoShot && (FPlatformTime::Seconds() - AutoShotCapturedWallTime) >= 1.5)
+		{
+			Bridge->StopBridge();
+			FGenericPlatformMisc::RequestExit(false);
+		}
+	}
+}

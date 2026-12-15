@@ -1,7 +1,4 @@
-﻿GITHUB_AUDIT.txt - staged files for Stage 1 commit (15 Dec 2026)
-Generated with: git diff --cached --name-only, sizes in bytes
-external/opengoal = git submodule (gitlink, pinned acf0c39262c03b9df5f4e2b7ff377c593cd2ae88), no file content
-
+﻿           0 external/opengoal (submodule/gitlink)
           39 JakHybridUE/Source/JakHybridUE/JakHybridUE.h
          110 .gitmodules
          136 JakHybridUE/Config/DefaultGame.ini
@@ -25,11 +22,12 @@ external/opengoal = git submodule (gitlink, pinned acf0c39262c03b9df5f4e2b7ff377
          679 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeGameMode.h
          727 tools/sync_sandover.py
          772 tools/merc_keys_jak2_slice.txt
-        1056 Play.cmd
+        1214 Play.cmd
         1384 tools/fix_trilogy_texture_wrap.py
         1389 tools/merc_keys_jak3_slice.txt
         1601 patches/opengoal-ue-bridge-files/game/bridge/ue_bridge_shm.h
-        1631 docs/GITHUB_RELEASE_LOG.md
+        1631 JakHybridUE/Config/DefaultEngine.ini
+        1909 CONTRIBUTING.md
         1910 opengoal_config/OpenGOAL/jak2/settings/pc-settings.gc
         2067 opengoal_config/OpenGOAL/jak3/settings/pc-settings.gc
         2106 LICENSE
@@ -37,30 +35,36 @@ external/opengoal = git submodule (gitlink, pinned acf0c39262c03b9df5f4e2b7ff377
         2417 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakTrilogyLauncher.h
         2868 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeActorVisual.h
         3122 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakRemasterMenu.h
-        3912 .gitignore
+        3128 docs/WATER_EVALUATION.md
+        3575 CONTRIBUTOR_AGREEMENT.md
+        3646 .gitignore
         3925 docs/README_DRAFT.md
+        4046 docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md
+        4235 docs/GITHUB_AUDIT.txt
         4349 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeWorldManager.h
         4427 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeSubsystem.h
+        4469 tools/export_full_backup.ps1
+        4630 tools/upgrade_to_ue59.ps1
         5533 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakCoordMath.h
-        5995 README.md
         6109 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeCameraActor.cpp
         6240 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeHUD.h
+        6885 README.md
         7688 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeGameMode.cpp
         9136 tools/sanitize_gltf_joints.py
         9498 Shared/JakBridgeShared.h
         9575 JakHybridUE/Config/DefaultInput.ini
+       10386 docs/GITHUB_RELEASE_LOG.md
        11437 docs/OVERNIGHT_TRILOGY_LOG.md
-       13848 Setup.ps1
+       14759 Setup.ps1
        14919 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakTrilogyLauncher.cpp
+       16057 tools/rebuild_water_single_layer.py
        19815 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakRemasterMenu.cpp
        21302 tools/alpha_masked_manifest.json
+       21769 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeSubsystem.cpp
        25594 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeActorVisual.cpp
        27909 patches/opengoal-ue-bridge.patch
        36031 patches/opengoal-ue-bridge-files/game/graphics/pipelines/ue_bridge.cpp
+       38292 jak-remake-contributor-agreement.docx
+       60688 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeWorldManager.cpp
        64782 patches/opengoal-ue-bridge-files/game/bridge/ue_bridge_shm.cpp
-
-Files (excluding submodule gitlink): 56
-Total bytes: 345265
-Files > 5 MB: none
-Path grep (iso|bin|glb|gltf|uasset|umap|vag|sbk|png|jpg|tga|blend|zip, iso_data, decompiler_out, RawAssets, Content/, Textures_For_AI_Upscale, UserArtKit, AzielArts, StylizedWater, MWLandscape, WaterPhysics, CustomWater): no hits
-Text grep (token, password, api key, personal user paths, Documents/active): no hits except the .gitignore comment and release-log wording; tools/generate_trilogy_joint_dumps.py was unstaged and held
+       99274 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeHUD.cpp

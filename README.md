@@ -1,8 +1,8 @@
-# Jak & Daxter Hybrid — OpenGOAL + Unreal Engine 5.8
+# Jak & Daxter Hybrid — OpenGOAL + Unreal Engine 5.9 / 5.8
 
-> **Status (15 Dec 2026): early proof of concept, developer setup only.** See [Current state](#current-state) before you start.
+> **Status (16 Dec 2026): early proof of concept, Stage 2 core portability in progress.** See [Current state](#current-state) and [Two File Sets & Launcher Plan](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md) before you start.
 
-A personal, non-commercial fan project that runs *Jak and Daxter: The Precursor Legacy* with the open-source **OpenGOAL** engine doing the gameplay and audio, and **Unreal Engine 5.8** doing the rendering (Lumen/Nanite).
+A personal, non-commercial fan project that runs *Jak and Daxter: The Precursor Legacy* (plus early *Jak II* & *Jak 3* support in the shared Trilogy Lobby) with the open-source **OpenGOAL** engine doing the gameplay and audio, and **Unreal Engine 5.9** (with **UE 5.8** fallback) doing the rendering (Lumen/Nanite + `SingleLayerWater`).
 
 This project is **not affiliated with, endorsed by, or sponsored by Naughty Dog or Sony Interactive Entertainment**. Jak and Daxter is their property.
 
@@ -16,7 +16,7 @@ Do not share extracted game files or generated Unreal content with anyone.
 
 1. OpenGOAL's tools extract and compile the game from your ISO.
 2. A headless OpenGOAL `gk.exe --ue-bridge` runs the original gameplay, physics, AI, checkpoints, saves and audio at 60 Hz.
-3. The Unreal **JakBridge** plugin reads that state through shared memory and draws the world in UE 5.8.
+3. The Unreal **JakBridge** plugin reads that state through shared memory and draws the world in UE 5.9 / 5.8.
 4. Our launcher menu (the trilogy lobby) is where you set up and start the game.
 
 ## Requirements
@@ -26,8 +26,8 @@ Do not share extracted game files or generated Unreal content with anyone.
 - Git and Git LFS
 - Python 3.10 or newer
 - Visual Studio 2022 Build Tools (MSVC C++ tools, CMake, Ninja) and NASM
-- **Developer path for now:** Unreal Engine 5.8 (Epic Games Launcher, free for personal use)
-- A GPU that runs UE 5.8 with Lumen
+- **Developer path for now:** Unreal Engine 5.9 or 5.8 (Epic Games Launcher, free for personal use). See `tools/upgrade_to_ue59.ps1` for migrating an existing UE 5.8 checkout to UE 5.9.
+- A GPU that runs UE 5 with Lumen and `SingleLayerWater`
 
 > Planned: a packaged release that does not need the Unreal Editor. Setup will run inside our launcher: pick your ISO, watch the progress bar while it extracts and converts, then press Play.
 
@@ -57,19 +57,19 @@ Setup can be run again; finished steps are skipped (`-Force` redoes everything, 
 
 ## Play
 
-Double-click `Play.cmd`. It finds UE 5.8 (`UE_ROOT`, then `setup_settings.json`, then the default install folder) and opens the launcher menu. Choose **JAK AND DAXTER**.
+Double-click `Play.cmd`. It finds UE 5.9 (or UE 5.8 fallback via `UE_ROOT`, `setup_settings.json`, or the default install folder) and opens the launcher menu. Choose **JAK AND DAXTER**.
 
 When the launcher Setup screen is built, the flow will be: **Setup** (pick ISO, extract, convert, progress bar) then **Play**.
 
 ## Current state
 
-This repo is being prepared in stages. Stage 1 (repo, docs, scripts) is done. Until Stage 2 lands:
+This repo is being prepared in stages. Stage 1 (repo, docs, scripts) is done, and Stage 2 core portability (`DefaultEngine.ini`, `JakBridgeSubsystem`, `JakBridgeHUD`, `JakBridgeWorldManager`, `SingleLayerWater` material builder, UE 5.9 script support, Contributor Agreement) has landed. Until the rest of Stage 2 lands:
 
-- The Unreal import scripts in `tools/`, the old `Play_*.cmd` launchers and a few source/config files still contain absolute paths from the original development PC. Those files are held back from the repo for now, so **a fresh clone does not build yet**, and `Setup` skips the import step (unless `-ForceImport`).
+- The Unreal import scripts in `tools/` and the legacy `Play_*.cmd` launchers still contain personal paths from the original development PC and remain held out of the repo for now, so **a fresh clone does not build full visual maps yet**, and `Setup` skips the import step (unless `-ForceImport`).
 - A fresh clone has **no Unreal content at all** (no maps, meshes or materials). Everything visual has to be generated on your PC from your own ISO.
 - The `extract` step's data-folder layout has not been tested end to end on a clean machine.
 
-Planned: Stage 2 portability, Stage 3 Setup screen inside the launcher menu, Stage 4 runtime asset loading (no Unreal Editor needed), Stage 5 packaged release.
+See [docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md) and [docs/WATER_EVALUATION.md](docs/WATER_EVALUATION.md) for the roadmap: Stage 2 full tool portability, Stage 3 Setup screen inside the launcher menu, Stage 4 runtime asset loading (no Unreal Editor needed), Stage 5 packaged release.
 
 ## Repository layout
 
@@ -108,6 +108,10 @@ Planned: Stage 2 portability, Stage 3 Setup screen inside the launcher menu, Sta
 - **OpenGOAL team and contributors** — the open-source engine and tools this project is built on (ISC licence): https://github.com/open-goal/jak-project
 - Naughty Dog — the original *Jak and Daxter: The Precursor Legacy*.
 - Epic Games — Unreal Engine 5.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CONTRIBUTOR_AGREEMENT.md](CONTRIBUTOR_AGREEMENT.md) before contributing code, art, shaders, or documentation.
 
 ## Licence
 

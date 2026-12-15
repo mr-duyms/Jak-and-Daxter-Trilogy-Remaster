@@ -69,3 +69,26 @@ Why hold instead of commit: history can't be rewritten under this job's rules, s
 ## Next step
 Joshua reviews this report, then approves Stage 2 (which needs edits to existing files).
 Stage 1 is finished. Stopped here.
+
+
+---
+
+# STAGE 2 (CORE PORTABILITY, WATER FIX, UE 5.9 PREP & CONTRIBUTOR DOCS — 16 Dec 2026)
+
+## Changes included
+- **Core C++ & Config Portability:**
+  - `JakHybridUE/Config/DefaultEngine.ini`: removed generated `AndroidFileServerRuntimeSettings` `SecurityToken`.
+  - `JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeSubsystem.cpp`: replaced hardcoded personal `active/<game>/data` path with `ResolveGameDataDir` (`JAK_DATA_ROOT` env var -> `setup_settings.json` -> `<repo>/gamedata/<game>/data` -> `UserDir()/active/<game>/data` fallback) and added `external/opengoal` `gk.exe` lookup fallback.
+  - `JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeHUD.cpp` & `JakBridgeWorldManager.cpp`: replaced hardcoded `tools/verify_*.png` paths with `FPaths::ProjectDir()/../tools/...`.
+  - Built `JakHybridUEEditor Win64 Development` cleanly (`Result: Succeeded`).
+- **Water Overhaul (`SingleLayerWater`):**
+  - Evaluated `Water/{CustomWater,FluidForge,WaterPhysics}` in `docs/WATER_EVALUATION.md`; excluded all 3 (license/redundancy/debug-grid reasons).
+  - Created `tools/rebuild_water_single_layer.py` to rebuild `/Game/Sandover/M_SandoverOcean` with native UE5 `MSM_SINGLE_LAYER_WATER` (`SceneDepthWithoutWater - PixelDepth` shoreline foam + 3-octave normal ripples + gentle swell).
+  - Verified live in Sandover Village (`logs/verify_water_single_layer.png`, 60.00 Hz, zero stripes).
+- **UE 5.9 Migration Prep:**
+  - Updated `Setup.ps1` and `Play.cmd` to prefer UE 5.9 with UE 5.8 fallback; added `tools/upgrade_to_ue59.ps1` for one-step upgrade once UE 5.9 is installed.
+  - Verified `Setup.ps1 -CheckOnly` (PASS, UE 5.8 fallback detected).
+- **Contributor Agreement & Two-File-Sets Plan:**
+  - Added `CONTRIBUTOR_AGREEMENT.md`, `CONTRIBUTING.md`, `jak-remake-contributor-agreement.docx`, `docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md`, and `tools/export_full_backup.ps1` (`-DryRun` PASS: 19.84 GB across 62,814 files).
+- **`.gitignore` & `README.md`:**
+  - Added `/Water/` to `.gitignore` and removed the 4 portable core files from the Stage 1 hold list.
