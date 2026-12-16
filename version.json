@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0-alpha",
+  "released": "2026-12-16",
+  "changed_zips": [
+    "01_Core_Project_Code_Binaries_Jak1World.zip"
+  ],
+  "release_url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.0-alpha",
+  "notes": "Initial UE 5.9 Trilogy Hub alpha: OpenGOAL 60 Hz bridge, authentic PS2 2D overlay, Zoomer boat, Furry Daxter, live 8x5 Eye Atlas, and 327 remastered meshes & AI-upscaled/HD PBR textures."
+}

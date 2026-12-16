@@ -19,4 +19,5 @@ if not exist "%UE_EXE%" (
 )
 title Jak and Daxter Trilogy Remaster (UE 5.9 + OpenGOAL)
 echo Opening the Jak and Daxter Trilogy Remaster launcher menu.
+powershell.exe -NoProfile -Command "$ErrorActionPreference='SilentlyContinue'; try { $lv='0.0.0'; if (Test-Path -LiteralPath '%REPO%version.json') { $lv=(Get-Content -LiteralPath '%REPO%version.json' -Raw | ConvertFrom-Json).version }; $r=Invoke-RestMethod -Uri 'https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/latest.json' -TimeoutSec 3; if ($r.version -and $r.version -ne $lv) { Write-Host ''; Write-Host ('  [UPDATE AVAILABLE] v' + $r.version + ' is out! (installed: v' + $lv + ')') -ForegroundColor Yellow; if ($r.changed_zips) { Write-Host ('  Changed playtester zip(s): ' + ($r.changed_zips -join ', ')) -ForegroundColor Cyan }; Write-Host '  Changelog & update guide: https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/#updates' -ForegroundColor Yellow; Write-Host '' } elseif ($r.version) { Write-Host ('Up to date (v' + $lv + ').') -ForegroundColor DarkGray } } catch {}"
 "%UE_EXE%" "%UPROJECT%" /Game/Maps/L_JakTrilogy_Launcher -game -windowed -ResX=1920 -ResY=1080 %*

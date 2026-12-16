@@ -57,6 +57,7 @@ $IncludeRootFiles = @(
   "Run_Sandover_Hybrid.cmd",
   "Setup.cmd",
   "Setup.ps1",
+  "version.json",
   "README.md",
   "PROJECT_BIBLE.md",
   "LICENSE",
