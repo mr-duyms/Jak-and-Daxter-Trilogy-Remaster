@@ -41,6 +41,7 @@ public:
 
 	void LoadCustomOverridesManifest();
 	bool IsNearRiftGate(FString& OutLabel, EJakGameId& OutTargetGame) const;
+	bool IsAtStoryProgressionSpot(FString& OutLabel, EJakGameId& OutNextGame, bool& OutUnlockedByDevOnly) const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -125,15 +126,15 @@ private:
 	TWeakObjectPtr<AExponentialHeightFog> CachedHeightFog;
 	TWeakObjectPtr<APostProcessVolume> CachedPostProcess;
 	TWeakObjectPtr<AActor> CachedOceanActor;
-	TWeakObjectPtr<AActor> RiftGateActor;
-	TWeakObjectPtr<class UStaticMeshComponent> RiftGateMesh;
-	TWeakObjectPtr<class UPointLightComponent> RiftGateLight;
 	bool bHasRiftGatePos = false;
 	FVector RiftGateLocationUE = FVector::ZeroVector;
 	EJakGameId RiftGateTargetGame = EJakGameId::Jak2;
 	FString RiftGateLabel;
-	float RiftGatePulsePhase = 0.0f;
 	bool bPlayerNearRiftGate = false;
+	bool bAtStoryProgressionSpot = false;
+	bool bStoryProgressionDevOnly = false;
+	EJakGameId StoryProgressionTargetGame = EJakGameId::Jak2;
+	FString StoryProgressionLabel;
 
 	TWeakObjectPtr<AActor> ZoomerBoatActor;
 	TWeakObjectPtr<class UStaticMeshComponent> ZoomerBoatMesh;
@@ -142,6 +143,7 @@ private:
 	EJakGameId ActiveGameId = EJakGameId::Jak1;
 	int32 AutoVerifyShotFrame = 0;
 	int32 AutoVerifyActionMode = 0;
+	int32 AutoVerifyBoatMode = 0;
 	int32 BridgeTickCounter = 0;
 	int32 AutoShotVisibleTicks = 0;
 	FString AutoShotPath;
@@ -152,4 +154,11 @@ private:
 	bool bCapturedActionMoveShot = false;
 	FVector StartActionPosGoal = FVector::ZeroVector;
 	float MaxActionJumpGoal = 0.0f;
+	bool bBoatVerifyBoarded = false;
+	bool bBoatVerifyShot = false;
+	bool bBoatVerifyDismounted = false;
+	FVector BoatStartPosGoal = FVector::ZeroVector;
+	float BoatMaxSpeedMps = 0.0f;
+	float BoatMinYM = 999.0f;
+	float BoatMaxYM = -999.0f;
 };

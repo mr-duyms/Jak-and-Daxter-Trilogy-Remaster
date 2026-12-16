@@ -91,12 +91,17 @@ float g_locked_tod_hour = -1.0f;  // <0: normal OpenGOAL cycle; >=0: time-locked
 
 // Zoomer-Physics Boat Mode & Cross-Game Trilogy Powers state
 bool g_boat_zoomer_active = false;
+bool g_boat_prev_active = false;
+bool g_boat_near_player = false;
+int g_boat_board_suppress_frames = 0;
 float g_boat_yaw_rad = 0.0f;
 float g_boat_roll_rad = 0.0f;
 float g_boat_speed_mps = 0.0f;
 float g_boat_vel_xz_mps[2] = {0.0f, 0.0f};
 float g_boat_vel_y_mps = 0.0f;
 bool g_boat_prev_cross = false;
+u8 g_last_master_mode = JAK_MODE_GAME;
+bool g_last_progress_active = false;
 
 bool g_trilogy_dark_surge = false;
 bool g_trilogy_light_glide = false;
@@ -782,6 +787,7 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
       std::lock_guard<std::mutex> lk(g_hint_mtx);
       g_pending_continue_warp = pending_cmd_arg;
     } else if (pending_cmd_type == 6) {
+      g_boat_prev_active = g_boat_zoomer_active;
       if (strncmp(pending_cmd_arg, "on", 2) == 0) g_boat_zoomer_active = true;
       else if (strncmp(pending_cmd_arg, "off", 3) == 0) g_boat_zoomer_active = false;
       else g_boat_zoomer_active = !g_boat_zoomer_active;
@@ -790,6 +796,8 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
       g_boat_vel_y_mps = 0.0f;
       g_boat_speed_mps = 0.0f;
       g_boat_roll_rad = 0.0f;
+      g_boat_prev_cross = false;
+      g_boat_board_suppress_frames = 15;
       lg::info("[UEBridge] Zoomer-Physics Boat Mode -> {}", g_boat_zoomer_active ? "ON" : "OFF");
     } else if (pending_cmd_type == 7) {
       if (strcmp(pending_cmd_arg, "dark:1") == 0) g_trilogy_dark_surge = true;
@@ -835,6 +843,7 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   bool did_teleport = false;
   float tp_x = 0.0f, tp_y = 0.0f, tp_z = 0.0f;
   bool boat_nearby_moving = false;
+  g_boat_near_player = false;
   if (const u32 sym_off = resolve_cached_sym(g_sym_cache.target, "*target*");
       sym_off != 0) {
     u32 target = 0;
@@ -862,7 +871,11 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
                 static_cast<u32>(act.bone_offset) + 3u < slot.bone_pool_used) {
               const JakMat4f& bmat = slot.bone_pool[act.bone_offset + 3];
               const float dx = (bmat.m[3][0] - cur_pos[0]) / 4096.0f;
+              const float dy = (bmat.m[3][1] - cur_pos[1]) / 4096.0f;
               const float dz = (bmat.m[3][2] - cur_pos[2]) / 4096.0f;
+              if ((dx * dx + dz * dz) < (6.2f * 6.2f) && std::fabs(dy) < 5.0f) {
+                g_boat_near_player = true;
+              }
               if ((dx * dx + dz * dz) < (16.0f * 16.0f)) {
                 const float bx_m = bmat.m[3][0] / 4096.0f;
                 const float bz_m = bmat.m[3][2] / 4096.0f;
@@ -924,8 +937,47 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
           }
         }
 
+        // Handle Zoomer-Physics Boat Mode mount / dismount transitions cleanly
+        if (g_boat_board_suppress_frames > 0) {
+          g_boat_board_suppress_frames--;
+        }
+        if (is_j1 && pending_cmd_type == 6) {
+          if (g_boat_zoomer_active && !g_boat_prev_active) {
+            if (g_hint_cutscene || strstr(target_state_name, "clone-anim") != nullptr || boat_nearby_moving) {
+              std::lock_guard<std::mutex> lk(g_hint_mtx);
+              g_pending_continue_warp = (cur_pos[2] / 4096.0f > 420.0f) ? "misty-start" : "village1-hut";
+            } else {
+              const float fx = slot.camera.inv_camera_rot[2][0];
+              const float fz = slot.camera.inv_camera_rot[2][2];
+              if ((fx * fx + fz * fz) > 1e-4f) {
+                g_boat_yaw_rad = std::atan2(fx, fz);
+              }
+            }
+          } else if (!g_boat_zoomer_active && g_boat_prev_active) {
+            float pos_m[3] = {cur_pos[0] / 4096.0f, cur_pos[1] / 4096.0f, cur_pos[2] / 4096.0f};
+            const float sand_dx = pos_m[0] - (-21.6f);
+            const float sand_dz = pos_m[2] - 104.0f;
+            const float misty_dx = pos_m[0] - 12.2f;
+            const float misty_dz = pos_m[2] - 714.0f;
+            float hop_vel[3] = {0.0f, 6.5f * 4096.0f, 0.0f};
+            if ((sand_dx * sand_dx + sand_dz * sand_dz) < (35.0f * 35.0f) ||
+                (misty_dx * misty_dx + misty_dz * misty_dz) < (35.0f * 35.0f)) {
+              pos_m[1] = std::max(pos_m[1] + 0.6f, 3.2f);
+              hop_vel[1] = 2.0f * 4096.0f;
+            } else {
+              pos_m[1] += 1.6f;
+            }
+            float new_pos_goal[3] = {pos_m[0] * 4096.0f, pos_m[1] * 4096.0f, pos_m[2] * 4096.0f};
+            memcpy(g_ee_main_mem + root + 12, new_pos_goal, sizeof(new_pos_goal));
+            memcpy(g_ee_main_mem + root + 60, hop_vel, sizeof(hop_vel));
+            memcpy(cur_pos, new_pos_goal, sizeof(cur_pos));
+          }
+          g_boat_prev_active = g_boat_zoomer_active;
+        }
+
         // --- Zoomer-Physics Boat Mode (Jak 1: replaces rigid-body / spooled boat with responsive Zoomer hover dynamics) ---
-        if (is_j1 && g_boat_zoomer_active && !g_hint_cutscene) {
+        if (is_j1 && g_boat_zoomer_active && !g_hint_cutscene &&
+            slot.world.master_mode == JAK_MODE_GAME && slot.world.progress_active == 0) {
           const bool ue_conn = (g_shm && (g_shm->input.flags & JAK_INPUT_UE_CONNECTED) != 0);
           u16 b_btns = (ue_conn ? g_shm->input.buttons : 0) | (g_sdl_connected ? g_sdl_buttons : 0);
           auto pick_ax = [](u8 a, u8 b) -> u8 {
@@ -936,31 +988,25 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
 
           const float steer = std::clamp((static_cast<float>(lx) - 127.0f) / 127.0f, -1.0f, 1.0f);
           const float throttle = std::clamp(-(static_cast<float>(ly) - 127.0f) / 127.0f, -1.0f, 1.0f);
-          const bool boost = (b_btns & JAK_BTN_R1) != 0;
+          const bool boost = ((b_btns & (JAK_BTN_R1 | JAK_BTN_L1)) != 0);
           const bool cross = (b_btns & JAK_BTN_CROSS) != 0;
           const float dt = 1.0f / 60.0f;
 
-          // Initialize boat heading from camera forward on first tick
-          if (std::fabs(g_boat_speed_mps) < 0.01f && std::fabs(steer) < 0.05f && std::fabs(throttle) < 0.05f) {
-            const float fx = slot.camera.inv_camera_rot[2][0];
-            const float fz = slot.camera.inv_camera_rot[2][2];
-            if ((fx * fx + fz * fz) > 1e-4f) {
-              g_boat_yaw_rad = std::atan2(fx, fz);
-            }
-          }
-
-          g_boat_yaw_rad += steer * 2.15f * dt;
-          const float max_spd = boost ? 38.0f : 27.0f;
-          const float accel = boost ? 42.0f : 28.0f;
+          g_boat_yaw_rad += steer * 2.25f * dt;
+          const float max_spd = boost ? 38.0f : 26.0f;
+          const float accel = boost ? 44.0f : 30.0f;
           const float dir_x = std::sin(g_boat_yaw_rad);
           const float dir_z = std::cos(g_boat_yaw_rad);
 
-          // Zoomer-style thrust + lateral carve damping
-          g_boat_vel_xz_mps[0] += dir_x * throttle * accel * dt;
-          g_boat_vel_xz_mps[1] += dir_z * throttle * accel * dt;
-          const float drag = std::fabs(throttle) > 0.05f ? 0.972f : 0.935f;
-          g_boat_vel_xz_mps[0] *= drag;
-          g_boat_vel_xz_mps[1] *= drag;
+          // Zoomer-style thrust + strong lateral carve grip
+          float v_fwd = g_boat_vel_xz_mps[0] * dir_x + g_boat_vel_xz_mps[1] * dir_z;
+          float v_lat = g_boat_vel_xz_mps[0] * dir_z - g_boat_vel_xz_mps[1] * dir_x;
+          v_fwd += throttle * accel * dt;
+          v_fwd *= (std::fabs(throttle) > 0.05f ? 0.978f : 0.935f);
+          v_lat *= 0.84f;
+          g_boat_vel_xz_mps[0] = v_fwd * dir_x + v_lat * dir_z;
+          g_boat_vel_xz_mps[1] = v_fwd * dir_z - v_lat * dir_x;
+
           const float spd = std::sqrt(g_boat_vel_xz_mps[0] * g_boat_vel_xz_mps[0] +
                                       g_boat_vel_xz_mps[1] * g_boat_vel_xz_mps[1]);
           if (spd > max_spd) {
@@ -971,16 +1017,16 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
           } else {
             g_boat_speed_mps = spd;
           }
-          const float target_roll = -steer * 0.32f * std::clamp(g_boat_speed_mps / 18.0f, 0.15f, 1.0f);
-          g_boat_roll_rad += (target_roll - g_boat_roll_rad) * 0.16f;
+          const float target_roll = steer * 0.28f * std::clamp(g_boat_speed_mps / 16.0f, 0.20f, 1.0f);
+          g_boat_roll_rad += (target_roll - g_boat_roll_rad) * 0.18f;
 
           float pos_m[3] = {cur_pos[0] / 4096.0f, cur_pos[1] / 4096.0f, cur_pos[2] / 4096.0f};
           pos_m[0] += g_boat_vel_xz_mps[0] * dt;
           pos_m[2] += g_boat_vel_xz_mps[1] * dt;
 
-          const float water_hover_y = 0.65f + 0.08f * std::sin(static_cast<float>(slot.frame_seq) * 0.08f);
-          if (cross && !g_boat_prev_cross && pos_m[1] <= water_hover_y + 0.45f) {
-            g_boat_vel_y_mps = 13.5f;
+          const float water_hover_y = 1.45f + 0.08f * std::sin(static_cast<float>(slot.frame_seq) * 0.08f);
+          if (cross && !g_boat_prev_cross && pos_m[1] <= water_hover_y + 0.55f) {
+            g_boat_vel_y_mps = 14.0f;
           }
           g_boat_prev_cross = cross;
           if (pos_m[1] > water_hover_y + 0.05f || g_boat_vel_y_mps > 0.0f) {
@@ -991,13 +1037,17 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
               g_boat_vel_y_mps = 0.0f;
             }
           } else {
-            pos_m[1] += (water_hover_y - pos_m[1]) * 0.25f;
+            pos_m[1] += (water_hover_y - pos_m[1]) * 0.28f;
             g_boat_vel_y_mps = 0.0f;
           }
 
           float new_pos_goal[3] = {pos_m[0] * 4096.0f, pos_m[1] * 4096.0f, pos_m[2] * 4096.0f};
           float new_vel_goal[3] = {g_boat_vel_xz_mps[0] * 4096.0f, g_boat_vel_y_mps * 4096.0f, g_boat_vel_xz_mps[1] * 4096.0f};
+          const float half_yaw = g_boat_yaw_rad * 0.5f;
+          float new_quat[4] = {0.0f, std::sin(half_yaw), 0.0f, std::cos(half_yaw)};
           memcpy(g_ee_main_mem + root + 12, new_pos_goal, sizeof(new_pos_goal));
+          memcpy(g_ee_main_mem + root + 28, new_quat, sizeof(new_quat));
+          memcpy(g_ee_main_mem + root + 108, new_quat, sizeof(new_quat));
           memcpy(g_ee_main_mem + root + 60, new_vel_goal, sizeof(new_vel_goal));
         } else {
           // --- Cross-Game Trilogy Powers (Jak 2 Dark Surge & Jak 3 Light Glide in earlier games) ---
@@ -1245,6 +1295,7 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   }
 
   // *game-info* (basic: ptr points 4 bytes past type tag)
+  bool story_complete = false;
   if (const u32 sym_off = resolve_cached_sym(g_sym_cache.game_info, "*game-info*");
       sym_off != 0) {
     u32 gi = 0;
@@ -1252,6 +1303,7 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
     if (ee_read_sym_val(sym_off, gi) && gi != s7.offset && ee_ptr_valid(gi, gi_req)) {
       if (is_j1) {
         float life = 3.0f, life_max = 3.0f, money = 0.0f, buzzer = 0.0f, fuel = 0.0f;
+        u32 task_perm_ptr = 0;
         u32 cont_ptr = 0;
         ee_read(gi + 8, life);
         ee_read(gi + 12, life_max);
@@ -1281,7 +1333,22 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
         }
         ee_read(gi + 88, buzzer);
         ee_read(gi + 92, fuel);
+        ee_read(gi + 100, task_perm_ptr);
         ee_read(gi + 104, cont_ptr);
+        if (task_perm_ptr != s7.offset && ee_ptr_valid(task_perm_ptr, 16)) {
+          s32 perm_len = 0;
+          constexpr u32 kJak1FinalBossMovies = 112u;
+          constexpr u16 kRealCompleteBit = (1u << 8);
+          if (ee_read(task_perm_ptr + 0, perm_len) &&
+              perm_len > static_cast<s32>(kJak1FinalBossMovies) &&
+              ee_ptr_valid(task_perm_ptr + 12u + kJak1FinalBossMovies * 16u, 16u)) {
+            u16 status = 0;
+            if (ee_read(task_perm_ptr + 12u + kJak1FinalBossMovies * 16u + 8u, status) &&
+                (status & kRealCompleteBit) != 0) {
+              story_complete = true;
+            }
+          }
+        }
         if (life_max >= 1.0f && life_max <= 10.0f) {
           slot.world.health_max = life_max;
           if (slot.world.health <= 0.0f) {
@@ -1354,6 +1421,28 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
           ee_read(cont_ptr + 0, cont_name_ptr);
           ee_read_goal_string(cont_name_ptr, slot.world.current_continue, sizeof(slot.world.current_continue));
         }
+        if (is_j2) {
+          u32 sub_task_ptr = 0;
+          constexpr u32 kJak2NestBossResolution = 245u;
+          constexpr u32 kGameTaskNodeInfoFlagsOff = 16u;
+          if (ee_read(gi + 248u, sub_task_ptr) &&
+              sub_task_ptr != s7.offset && ee_ptr_valid(sub_task_ptr, 16u)) {
+            s32 arr_len = 0;
+            if (ee_read(sub_task_ptr + 0, arr_len) &&
+                arr_len > static_cast<s32>(kJak2NestBossResolution) &&
+                ee_ptr_valid(sub_task_ptr + 12u + kJak2NestBossResolution * 4u, 4u)) {
+              u32 node_ptr = 0;
+              if (ee_read(sub_task_ptr + 12u + kJak2NestBossResolution * 4u, node_ptr) &&
+                  node_ptr != s7.offset && ee_ptr_valid(node_ptr, 64u)) {
+                u32 node_flags = 0;
+                if (ee_read(node_ptr + kGameTaskNodeInfoFlagsOff, node_flags) &&
+                    (node_flags & 1u) != 0) {
+                  story_complete = true;
+                }
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -1363,6 +1452,7 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   if (g_trilogy_dark_surge) tflags |= JAK_TRILOGY_FLAG_DARK_SURGE;
   if (g_trilogy_light_glide) tflags |= JAK_TRILOGY_FLAG_LIGHT_GLIDE;
   if (g_trilogy_light_freeze) tflags |= JAK_TRILOGY_FLAG_LIGHT_FREEZE;
+  if (story_complete) tflags |= JAK_TRILOGY_FLAG_STORY_COMPLETE;
   slot.world.active_trilogy_flags = tflags;
   slot.world.boat_yaw_rad = g_boat_yaw_rad;
   slot.world.boat_roll_rad = g_boat_roll_rad;
@@ -1411,6 +1501,8 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
     const bool ov_always = (g_shm && (g_shm->input.flags & JAK_INPUT_OVERLAY_ALWAYS) != 0);
     g_overlay_capture_needed = ov_always || (slot.world.progress_active != 0) ||
         (slot.world.master_mode != JAK_MODE_GAME) || (slot.camera.is_cutscene != 0) || has_title;
+    g_last_master_mode = slot.world.master_mode;
+    g_last_progress_active = (slot.world.progress_active != 0);
     return;
   }
 
@@ -1488,6 +1580,8 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   const bool ov_always = (g_shm && (g_shm->input.flags & JAK_INPUT_OVERLAY_ALWAYS) != 0);
   g_overlay_capture_needed = ov_always || (slot.world.progress_active != 0) ||
       (slot.world.master_mode != JAK_MODE_GAME) || (slot.camera.is_cutscene != 0) || has_title;
+  g_last_master_mode = slot.world.master_mode;
+  g_last_progress_active = (slot.world.progress_active != 0);
 }
 
 }  // namespace
@@ -2095,9 +2189,23 @@ bool ue_bridge_read_pad(int port, CPadInfo* out_cpad) {
   if ((ue_flags & JAK_INPUT_ALLOW_START) == 0 && !in_cutscene && !(sdl_conn && (sdl_btns & JAK_BTN_START) != 0)) {
     filtered_btns &= static_cast<u16>(~JAK_BTN_START);
   }
-  out_cpad->button0 = filtered_btns;
-  out_cpad->leftx = pick_axis(ue_conn ? g_shm->input.left_x : 127, sdl_conn ? sdl_lx : 127);
-  out_cpad->lefty = pick_axis(ue_conn ? g_shm->input.left_y : 127, sdl_conn ? sdl_ly : 127);
+  if ((g_game_version == GameVersion::Jak1 && g_boat_near_player) || g_boat_board_suppress_frames > 0) {
+    filtered_btns &= static_cast<u16>(~JAK_BTN_CIRCLE);
+  }
+  const bool boat_override_pad =
+      (g_game_version == GameVersion::Jak1) && g_boat_zoomer_active &&
+      !in_cutscene && (g_last_master_mode == JAK_MODE_GAME) && !g_last_progress_active;
+  if (boat_override_pad) {
+    filtered_btns &= static_cast<u16>(
+        ~(JAK_BTN_CROSS | JAK_BTN_CIRCLE | JAK_BTN_SQUARE | JAK_BTN_TRIANGLE | JAK_BTN_L1 | JAK_BTN_R1));
+    out_cpad->button0 = filtered_btns;
+    out_cpad->leftx = 127;
+    out_cpad->lefty = 127;
+  } else {
+    out_cpad->button0 = filtered_btns;
+    out_cpad->leftx = pick_axis(ue_conn ? g_shm->input.left_x : 127, sdl_conn ? sdl_lx : 127);
+    out_cpad->lefty = pick_axis(ue_conn ? g_shm->input.left_y : 127, sdl_conn ? sdl_ly : 127);
+  }
   out_cpad->rightx = pick_axis(ue_conn ? g_shm->input.right_x : 127, sdl_conn ? sdl_rx : 127);
   out_cpad->righty = pick_axis(ue_conn ? g_shm->input.right_y : 127, sdl_conn ? sdl_ry : 127);
   if (ue_conn) {

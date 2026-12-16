@@ -559,6 +559,7 @@ void AJakBridgeWorldManager::BeginPlay()
 
 	FParse::Value(FCommandLine::Get(), TEXT("JakAutoVerifyShot="), AutoVerifyShotFrame);
 	FParse::Value(FCommandLine::Get(), TEXT("JakAutoVerifyAction="), AutoVerifyActionMode);
+	FParse::Value(FCommandLine::Get(), TEXT("JakAutoVerifyBoat="), AutoVerifyBoatMode);
 	FParse::Value(FCommandLine::Get(), TEXT("JakAutoShot="), AutoShotPath);
 	AutoShotStartWallTime = FPlatformTime::Seconds();
 	AutoShotCapturedWallTime = 0.0;
@@ -569,6 +570,13 @@ void AJakBridgeWorldManager::BeginPlay()
 	bCapturedActionMoveShot = false;
 	StartActionPosGoal = FVector::ZeroVector;
 	MaxActionJumpGoal = 0.0f;
+	bBoatVerifyBoarded = false;
+	bBoatVerifyShot = false;
+	bBoatVerifyDismounted = false;
+	BoatStartPosGoal = FVector::ZeroVector;
+	BoatMaxSpeedMps = 0.0f;
+	BoatMinYM = 999.0f;
+	BoatMaxYM = -999.0f;
 
 	if (UWorld* World = GetWorld())
 	{
@@ -1030,6 +1038,10 @@ void AJakBridgeWorldManager::SyncStreamingLevels(const JakBridgeFrameSlot& Frame
 		FString Lvl = UTF8_TO_TCHAR(Frame.world.active_levels[i]);
 		Lvl = Lvl.ToLower().TrimStartAndEnd();
 		Lvl.ReplaceInline(TEXT("-vis"), TEXT(""));
+		if (ActiveGameId == EJakGameId::Jak3 && Lvl == TEXT("dst"))
+		{
+			Lvl = TEXT("desert");
+		}
 		if (Lvl.IsEmpty() || Lvl == TEXT("none") || Lvl == TEXT("#f") || Lvl == TEXT("title"))
 		{
 			continue;
@@ -1212,35 +1224,87 @@ bool AJakBridgeWorldManager::IsLevelStreamedAndVisible(const FString& LevelName)
 void AJakBridgeWorldManager::UpdateBiomeAtmosphere(const JakBridgeFrameSlot& Frame)
 {
 	FString Primary = (ActiveGameId == EJakGameId::Jak2) ? TEXT("prison") : ((ActiveGameId == EJakGameId::Jak3) ? TEXT("wascitya") : TEXT("village1"));
+	TArray<FString> ActiveLvls = ActivePrimaryLevels;
 	const uint8 Cnt = FMath::Min(Frame.world.active_level_count, static_cast<uint8>(JAK_BRIDGE_MAX_LEVELS));
 	for (uint8 i = 0; i < Cnt; ++i)
 	{
 		FString Lvl = UTF8_TO_TCHAR(Frame.world.active_levels[i]);
 		Lvl = Lvl.ToLower().TrimStartAndEnd();
 		Lvl.ReplaceInline(TEXT("-vis"), TEXT(""));
+		if (ActiveGameId == EJakGameId::Jak3 && Lvl == TEXT("dst"))
+		{
+			Lvl = TEXT("desert");
+		}
 		if (Lvl.IsEmpty() || Lvl == TEXT("none") || Lvl == TEXT("#f"))
 		{
 			continue;
 		}
-		Primary = Lvl;
-		break;
+		ActiveLvls.AddUnique(Lvl);
+	}
+	if (ActiveLvls.Num() > 0)
+	{
+		Primary = ActiveLvls[0];
 	}
 
+	auto HasAnyLevel = [&ActiveLvls](std::initializer_list<const TCHAR*> Names) -> bool
+	{
+		for (const TCHAR* Name : Names)
+		{
+			if (ActiveLvls.Contains(Name))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+
 	bool bHasCoastalLevel = false;
+	double OceanZ = -10.0;
 	if (ActiveGameId == EJakGameId::Jak1)
 	{
-		bHasCoastalLevel =
-			(Primary == TEXT("training") || Primary == TEXT("village1") || Primary == TEXT("beach") ||
-			 Primary == TEXT("jungle") || Primary == TEXT("misty") || Primary == TEXT("village2"));
+		bHasCoastalLevel = HasAnyLevel({
+			TEXT("training"), TEXT("village1"), TEXT("beach"),
+			TEXT("jungle"), TEXT("misty"), TEXT("village2")
+		});
+		OceanZ = -10.0;
 	}
 	else if (ActiveGameId == EJakGameId::Jak2)
 	{
-		bHasCoastalLevel = (Primary == TEXT("ctyport") || Primary == TEXT("atoll") || Primary == TEXT("atollext"));
+		bHasCoastalLevel = HasAnyLevel({
+			TEXT("ctyport"), TEXT("ctypal"), TEXT("ctygena"), TEXT("ctygenb"), TEXT("ctygenc"),
+			TEXT("ctyslumc"), TEXT("atoll"), TEXT("atollext"), TEXT("forest"), TEXT("forestb"),
+			TEXT("village1"), TEXT("ruins"), TEXT("strip"), TEXT("mountain"),
+			TEXT("casboss"), TEXT("palcab"), TEXT("palboss"), TEXT("palroof")
+		});
+		OceanZ = -10.0;
 	}
 	else if (ActiveGameId == EJakGameId::Jak3)
 	{
-		bHasCoastalLevel = (Primary == TEXT("wascitya") || Primary == TEXT("wascityb") || Primary == TEXT("waswide") ||
-		                    Primary.StartsWith(TEXT("desert")) || Primary == TEXT("oasis"));
+		const bool bHasWascityOrDesertOcean = HasAnyLevel({
+			TEXT("wascityb"), TEXT("waspala"), TEXT("desert"), TEXT("deserta"), TEXT("desertb"),
+			TEXT("desertc"), TEXT("desertd"), TEXT("deserte"), TEXT("desertf"), TEXT("desertg"),
+			TEXT("deserth"), TEXT("oasis"), TEXT("wasintro"), TEXT("templex"), TEXT("hanga")
+		});
+		const bool bHasCityOcean = HasAnyLevel({
+			TEXT("ctyport"), TEXT("ctygenb"), TEXT("ctyslumb"), TEXT("ctyslumc"), TEXT("slumbset"),
+			TEXT("ltowcity"), TEXT("lcitysml"), TEXT("intpfall"), TEXT("lfaccity"), TEXT("lfacctyb")
+		});
+		if (bHasWascityOrDesertOcean)
+		{
+			bHasCoastalLevel = true;
+			OceanZ = 890.0; // +8.90m matching OpenGOAL *ocean-map-wascity*/*ocean-map-desert* (+9.00m without shoreline Z-fight)
+			if (ActivePrimaryLevels.Contains(TEXT("wascitya")) &&
+				!ActivePrimaryLevels.Contains(TEXT("wascityb")) &&
+				!ActivePrimaryLevels.Contains(TEXT("desert")))
+			{
+				bHasCoastalLevel = false;
+			}
+		}
+		else if (bHasCityOcean)
+		{
+			bHasCoastalLevel = true;
+			OceanZ = -10.0;
+		}
 	}
 
 	if (AActor* Ocean = CachedOceanActor.Get())
@@ -1252,7 +1316,7 @@ void AJakBridgeWorldManager::UpdateBiomeAtmosphere(const JakBridgeFrameSlot& Fra
 			const FVector CamUE = FJakCoordMath::GoalPosToUE(Frame.camera.pos);
 			const double SnapX = FMath::GridSnap(static_cast<double>(CamUE.X), 10000.0);
 			const double SnapY = FMath::GridSnap(static_cast<double>(CamUE.Y), 10000.0);
-			Ocean->SetActorLocation(FVector(SnapX, SnapY, -10.0));
+			Ocean->SetActorLocation(FVector(SnapX, SnapY, OceanZ));
 		}
 	}
 
@@ -1764,6 +1828,16 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 		TObjectPtr<AJakBridgeActorVisual>* Found = ActiveActors.Find(ActorData.actor_id);
 		AJakBridgeActorVisual* Visual = Found ? Found->Get() : nullptr;
 
+		if ((Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_BOAT_ZOOMER) != 0 &&
+			NormKey.Contains(TEXT("fishermans-boat")))
+		{
+			if (Visual && !Visual->IsHidden())
+			{
+				Visual->SetActorHiddenInGame(true);
+			}
+			continue;
+		}
+
 		if (!Visual)
 		{
 			FActorSpawnParameters Params;
@@ -1844,7 +1918,79 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 	UpdateRiftGate(Frame, DeltaTime);
 	UpdateZoomerBoatVisual(Frame);
 
-	if (AutoVerifyActionMode > 0)
+	if (AutoVerifyBoatMode > 0)
+	{
+		if (ActiveGameId == EJakGameId::Jak1 && AreActiveSublevelsVisible() && Frame.frame_seq >= 120)
+		{
+			BridgeTickCounter++;
+			if (BridgeTickCounter == 1)
+			{
+				float BoatX = -21.6f;
+				float BoatZ = 104.0f;
+				const uint32 ActCount = FMath::Min(Frame.actor_count, JAK_BRIDGE_MAX_ACTORS);
+				for (uint32 i = 0; i < ActCount; ++i)
+				{
+					const JakBridgeActor& A = Frame.actors[i];
+					if ((A.flags & JAK_ACTOR_WORLD_BONES) != 0 && A.bone_count > 3 &&
+						static_cast<uint32>(A.bone_offset) + 3u < Frame.bone_pool_used &&
+						FString(UTF8_TO_TCHAR(A.model_name)).ToLower().Contains(TEXT("fishermans-boat")))
+					{
+						const JakMat4f& BMat = Frame.bone_pool[A.bone_offset + 3];
+						if (FJakCoordMath::IsNonZeroGoalMat(BMat))
+						{
+							BoatX = BMat.m[3][0] / 4096.0f;
+							BoatZ = BMat.m[3][2] / 4096.0f;
+							break;
+						}
+					}
+				}
+				Bridge->SendTeleportMeters(BoatX, 2.0f, BoatZ + 6.0f);
+			}
+			else if (BridgeTickCounter == 35 && !bBoatVerifyBoarded)
+			{
+				bBoatVerifyBoarded = true;
+				Bridge->SendBoatZoomerMode(1);
+				BoatStartPosGoal = FVector(Frame.world.jak_pos[0], Frame.world.jak_pos[1], Frame.world.jak_pos[2]);
+			}
+			else if (BridgeTickCounter >= 45 && BridgeTickCounter <= 185)
+			{
+				Bridge->SetSyntheticInputOverride(true, JAK_BTN_R1, 155, 0, 127, 127);
+				const float YM = Frame.world.jak_pos[1] / 4096.0f;
+				BoatMinYM = FMath::Min(BoatMinYM, YM);
+				BoatMaxYM = FMath::Max(BoatMaxYM, YM);
+				BoatMaxSpeedMps = FMath::Max(BoatMaxSpeedMps, FMath::Abs(Frame.world.boat_speed_mps));
+				if (BridgeTickCounter == 155 && !bBoatVerifyShot)
+				{
+					bBoatVerifyShot = true;
+					const float DX = (Frame.world.jak_pos[0] - BoatStartPosGoal.X) / 4096.0f;
+					const float DZ = (Frame.world.jak_pos[2] - BoatStartPosGoal.Z) / 4096.0f;
+					const float DistM = FMath::Sqrt(DX * DX + DZ * DZ);
+					const int32 BoatFlag = ((Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_BOAT_ZOOMER) != 0) ? 1 : 0;
+					UE_LOG(LogJakBridge, Log, TEXT("[AutoVerifyBoat] Driving: DistM=%.2f SpeedMps=%.2f MaxSpd=%.2f Y_m=%.2f YRange=[%.2f,%.2f] BoatFlag=%d Yaw=%.2f"),
+						DistM, Frame.world.boat_speed_mps, BoatMaxSpeedMps, YM, BoatMinYM, BoatMaxYM, BoatFlag, Frame.world.boat_yaw_rad);
+					const FString TargetShot = !AutoShotPath.IsEmpty()
+						? AutoShotPath
+						: FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("../tools/verify_boat_driving.png")));
+					FScreenshotRequest::RequestScreenshot(TargetShot, true, false);
+				}
+			}
+			else if (BridgeTickCounter == 190 && !bBoatVerifyDismounted)
+			{
+				bBoatVerifyDismounted = true;
+				Bridge->SetSyntheticInputOverride(false);
+				Bridge->SendBoatZoomerMode(0);
+			}
+			else if (BridgeTickCounter >= 235)
+			{
+				const int32 BoatFlag = ((Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_BOAT_ZOOMER) != 0) ? 1 : 0;
+				UE_LOG(LogJakBridge, Log, TEXT("[AutoVerifyBoat] Dismount: BoatFlag=%d PosM=(%.2f,%.2f,%.2f)"),
+					BoatFlag, Frame.world.jak_pos[0] / 4096.0f, Frame.world.jak_pos[1] / 4096.0f, Frame.world.jak_pos[2] / 4096.0f);
+				Bridge->StopBridge();
+				FGenericPlatformMisc::RequestExit(false);
+			}
+		}
+	}
+	else if (AutoVerifyActionMode > 0)
 	{
 		BridgeTickCounter++;
 		if (BridgeTickCounter == 150 && !bCapturedActionIdleShot)
@@ -1956,164 +2102,132 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 
 void AJakBridgeWorldManager::UpdateRiftGate(const JakBridgeFrameSlot& Frame, float DeltaTime)
 {
+	(void)DeltaTime;
+	bPlayerNearRiftGate = false;
+	bHasRiftGatePos = false;
+
 	UWorld* World = GetWorld();
-	if (!World)
+	if (!World || World->GetMapName().Contains(TEXT("L_JakTrilogy_Launcher")))
 	{
 		return;
 	}
-	if (GetWorld()->GetMapName().Contains(TEXT("L_JakTrilogy_Launcher")))
+	if (!FJakCoordMath::IsValidGoalPos(Frame.world.jak_pos))
 	{
 		return;
-	}
-
-	if (!bHasRiftGatePos)
-	{
-		if (ActiveGameId == EJakGameId::Jak1)
-		{
-			const float PosGoal[4] = { -142.0f * 4096.0f, 30.8f * 4096.0f, 178.0f * 4096.0f, 1.0f };
-			RiftGateLocationUE = FJakCoordMath::GoalPosToUE(PosGoal);
-			RiftGateTargetGame = EJakGameId::Jak2;
-			RiftGateLabel = TEXT("Precursor Rift Gate -> Jak II (Haven City)");
-			bHasRiftGatePos = true;
-		}
-		else if (FJakCoordMath::IsValidGoalPos(Frame.world.jak_pos) &&
-			(FMath::Abs(Frame.world.jak_pos[0]) > 1.0f || FMath::Abs(Frame.world.jak_pos[2]) > 1.0f))
-		{
-			const float PosGoal[4] = {
-				Frame.world.jak_pos[0] + 4.5f * 4096.0f,
-				Frame.world.jak_pos[1],
-				Frame.world.jak_pos[2] + 3.5f * 4096.0f,
-				1.0f
-			};
-			RiftGateLocationUE = FJakCoordMath::GoalPosToUE(PosGoal);
-			RiftGateTargetGame = (ActiveGameId == EJakGameId::Jak2) ? EJakGameId::Jak3 : EJakGameId::Jak1;
-			RiftGateLabel = (ActiveGameId == EJakGameId::Jak2)
-				? TEXT("Precursor Rift Gate -> Jak 3 (Spargus City)")
-				: TEXT("Precursor Rift Gate -> Jak 1 (Sandover Village)");
-			bHasRiftGatePos = true;
-		}
-	}
-
-	if (!bHasRiftGatePos)
-	{
-		return;
-	}
-
-	if (!RiftGateActor.IsValid())
-	{
-		FActorSpawnParameters SpawnParams;
-		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		AActor* GateActor = World->SpawnActor<AActor>(AActor::StaticClass(), RiftGateLocationUE, FRotator::ZeroRotator, SpawnParams);
-		if (GateActor)
-		{
-			USceneComponent* Root = NewObject<USceneComponent>(GateActor, TEXT("RiftGateRoot"));
-			GateActor->SetRootComponent(Root);
-			Root->RegisterComponent();
-			GateActor->SetActorLocation(RiftGateLocationUE);
-
-			const FLinearColor PortalCol = (RiftGateTargetGame == EJakGameId::Jak2)
-				? FLinearColor(0.32f, 0.78f, 1.0f, 1.0f)
-				: (RiftGateTargetGame == EJakGameId::Jak3
-					? FLinearColor(1.0f, 0.78f, 0.18f, 1.0f)
-					: FLinearColor(0.20f, 0.92f, 0.68f, 1.0f));
-			UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-
-			USkeletalMesh* WarpSkel = nullptr;
-			UStaticMesh* WarpStat = nullptr;
-			ResolveModelMeshes(TEXT("warpgate"), WarpSkel, WarpStat);
-			if (WarpSkel)
-			{
-				USkeletalMeshComponent* ArchComp = NewObject<USkeletalMeshComponent>(GateActor, TEXT("RiftGateArch"));
-				ArchComp->SetupAttachment(Root);
-				ArchComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				ArchComp->SetSkinnedAssetAndUpdate(WarpSkel, true);
-				ArchComp->SetRelativeScale3D(FVector(0.85f));
-				ArchComp->RegisterComponent();
-			}
-			else if (WarpStat)
-			{
-				UStaticMeshComponent* ArchComp = NewObject<UStaticMeshComponent>(GateActor, TEXT("RiftGateArch"));
-				ArchComp->SetupAttachment(Root);
-				ArchComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				ArchComp->SetStaticMesh(WarpStat);
-				ArchComp->SetRelativeScale3D(FVector(0.85f));
-				ArchComp->RegisterComponent();
-			}
-			else if (UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
-			{
-				auto AddPillar = [&](const TCHAR* Name, const FVector& RelLoc, const FVector& RelScale)
-				{
-					UStaticMeshComponent* P = NewObject<UStaticMeshComponent>(GateActor, Name);
-					P->SetupAttachment(Root);
-					P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-					P->SetStaticMesh(CubeMesh);
-					P->SetRelativeLocation(RelLoc);
-					P->SetRelativeScale3D(RelScale);
-					if (BaseMat)
-					{
-						UMaterialInstanceDynamic* StoneMID = UMaterialInstanceDynamic::Create(BaseMat, GateActor);
-						if (StoneMID)
-						{
-							StoneMID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.18f, 0.16f, 0.13f, 1.0f));
-							P->SetMaterial(0, StoneMID);
-						}
-					}
-					P->RegisterComponent();
-				};
-				AddPillar(TEXT("RiftPillarL"), FVector(0.0f, -110.0f, 165.0f), FVector(0.45f, 0.45f, 3.3f));
-				AddPillar(TEXT("RiftPillarR"), FVector(0.0f, 110.0f, 165.0f), FVector(0.45f, 0.45f, 3.3f));
-				AddPillar(TEXT("RiftLintel"), FVector(0.0f, 0.0f, 335.0f), FVector(0.55f, 2.75f, 0.45f));
-			}
-
-			UStaticMeshComponent* RingComp = NewObject<UStaticMeshComponent>(GateActor, TEXT("RiftGateRing"));
-			RingComp->SetupAttachment(Root);
-			RingComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			UStaticMesh* RingMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-			if (RingMesh)
-			{
-				RingComp->SetStaticMesh(RingMesh);
-			}
-			RingComp->SetRelativeLocation(FVector(0.0f, 0.0f, 175.0f));
-			RingComp->SetRelativeScale3D(FVector(0.12f, 1.65f, 2.55f));
-			if (BaseMat)
-			{
-				UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(BaseMat, GateActor);
-				if (MID)
-				{
-					MID->SetVectorParameterValue(TEXT("Color"), PortalCol);
-					RingComp->SetMaterial(0, MID);
-				}
-			}
-			RingComp->RegisterComponent();
-
-			UPointLightComponent* LightComp = NewObject<UPointLightComponent>(GateActor, TEXT("RiftGateLight"));
-			LightComp->SetupAttachment(Root);
-			LightComp->SetRelativeLocation(FVector(0.0f, 0.0f, 180.0f));
-			LightComp->SetIntensity(6500.0f);
-			LightComp->SetAttenuationRadius(1100.0f);
-			LightComp->SetLightColor(PortalCol);
-			LightComp->RegisterComponent();
-
-			RiftGateActor = GateActor;
-			RiftGateMesh = RingComp;
-			RiftGateLight = LightComp;
-		}
-	}
-
-	RiftGatePulsePhase += DeltaTime * 2.4f;
-	if (RiftGateMesh.IsValid())
-	{
-		const float Pulse = 1.0f + 0.06f * FMath::Sin(RiftGatePulsePhase);
-		RiftGateMesh->SetRelativeScale3D(FVector(0.12f, 1.65f * Pulse, 2.55f * Pulse));
-	}
-	if (RiftGateLight.IsValid())
-	{
-		RiftGateLight->SetIntensity(5500.0f + 2200.0f * FMath::Sin(RiftGatePulsePhase));
 	}
 
 	const FVector JakUE = FJakCoordMath::GoalPosToUE(Frame.world.jak_pos);
-	const float DistCm = FVector::Dist2D(JakUE, RiftGateLocationUE);
-	bPlayerNearRiftGate = (DistCm <= 620.0f);
+	const uint32 ActCount = FMath::Min(Frame.actor_count, JAK_BRIDGE_MAX_ACTORS);
+	float BestDistCm = 550.0f;
+	FVector BestGateUE = FVector::ZeroVector;
+
+	for (uint32 i = 0; i < ActCount; ++i)
+	{
+		const JakBridgeActor& A = Frame.actors[i];
+		if ((A.flags & JAK_ACTOR_WORLD_BONES) == 0 || A.bone_count == 0)
+		{
+			continue;
+		}
+		const FString ModelLower = FString(UTF8_TO_TCHAR(A.model_name)).ToLower();
+		const bool bIsRealGate =
+			ModelLower.Contains(TEXT("warp-gate")) ||
+			ModelLower.Contains(TEXT("warpgate")) ||
+			ModelLower.Contains(TEXT("rift-ring")) ||
+			ModelLower.Contains(TEXT("under-warp"));
+		if (!bIsRealGate)
+		{
+			continue;
+		}
+
+		if (static_cast<uint32>(A.bone_offset) + static_cast<uint32>(A.bone_count) > Frame.bone_pool_used)
+		{
+			continue;
+		}
+		const JakMat4f* Bones = Frame.bone_pool + A.bone_offset;
+		uint16 RootIdx = (A.bone_count > 3) ? 3 : 0;
+		if (!FJakCoordMath::IsNonZeroGoalMat(Bones[RootIdx]))
+		{
+			RootIdx = 0;
+			for (uint16 b = 0; b < A.bone_count; ++b)
+			{
+				if (FJakCoordMath::IsNonZeroGoalMat(Bones[b]))
+				{
+					RootIdx = b;
+					break;
+				}
+			}
+		}
+		if (!FJakCoordMath::IsNonZeroGoalMat(Bones[RootIdx]))
+		{
+			continue;
+		}
+
+		const FVector GateUE = FJakCoordMath::GoalPosToUE(Bones[RootIdx].m[3]);
+		const float Dist2D = FVector::Dist2D(JakUE, GateUE);
+		if (Dist2D <= BestDistCm && FMath::Abs(JakUE.Z - GateUE.Z) <= 450.0f)
+		{
+			BestDistCm = Dist2D;
+			BestGateUE = GateUE;
+			bHasRiftGatePos = true;
+		}
+	}
+
+	if (bHasRiftGatePos)
+	{
+		bPlayerNearRiftGate = true;
+		RiftGateLocationUE = BestGateUE;
+		RiftGateTargetGame = (ActiveGameId == EJakGameId::Jak1)
+			? EJakGameId::Jak2
+			: ((ActiveGameId == EJakGameId::Jak2) ? EJakGameId::Jak3 : EJakGameId::Jak1);
+		RiftGateLabel = TEXT("Warp Gate  —  Travel to Unlocked Destinations");
+	}
+
+	bAtStoryProgressionSpot = false;
+	bStoryProgressionDevOnly = false;
+	StoryProgressionLabel.Empty();
+
+	const bool bStoryComplete = (Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_STORY_COMPLETE) != 0;
+	UGameInstance* GI = GetGameInstance();
+	UJakBridgeSubsystem* Bridge = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+	const bool bDevMode = Bridge && Bridge->IsDevModeEnabled();
+	if ((bStoryComplete || bDevMode) && Frame.camera.is_cutscene == 0)
+	{
+		if (ActiveGameId == EJakGameId::Jak1 && ActivePrimaryLevels.Contains(TEXT("village1")))
+		{
+			const float HutGoal[3] = { -638860.06f, 139319.7f, 769990.6f };
+			const FVector HutUE = FJakCoordMath::GoalPosToUE(HutGoal);
+			if (bPlayerNearRiftGate || (FVector::Dist2D(JakUE, HutUE) <= 1400.0f && FMath::Abs(JakUE.Z - HutUE.Z) <= 650.0f))
+			{
+				bAtStoryProgressionSpot = true;
+				bStoryProgressionDevOnly = !bStoryComplete;
+				StoryProgressionTargetGame = EJakGameId::Jak2;
+				StoryProgressionLabel = TEXT("Progress to Jak II  (Opening Cutscene)");
+			}
+		}
+		else if (ActiveGameId == EJakGameId::Jak2 &&
+			(ActivePrimaryLevels.Contains(TEXT("ctyport")) ||
+			 ActivePrimaryLevels.Contains(TEXT("ctypal")) ||
+			 ActivePrimaryLevels.Contains(TEXT("ctywide"))))
+		{
+			const float PortGoal[3] = { 790611.94f, 70801.82f, 7184308.0f };
+			const FVector PortUE = FJakCoordMath::GoalPosToUE(PortGoal);
+			if (FVector::Dist2D(JakUE, PortUE) <= 1600.0f && FMath::Abs(JakUE.Z - PortUE.Z) <= 650.0f)
+			{
+				bAtStoryProgressionSpot = true;
+				bStoryProgressionDevOnly = !bStoryComplete;
+				StoryProgressionTargetGame = EJakGameId::Jak3;
+				StoryProgressionLabel = TEXT("Progress to Jak 3  (Opening Cutscene)");
+			}
+		}
+	}
+}
+
+bool AJakBridgeWorldManager::IsAtStoryProgressionSpot(FString& OutLabel, EJakGameId& OutNextGame, bool& OutUnlockedByDevOnly) const
+{
+	OutLabel = StoryProgressionLabel;
+	OutNextGame = StoryProgressionTargetGame;
+	OutUnlockedByDevOnly = bStoryProgressionDevOnly;
+	return bAtStoryProgressionSpot;
 }
 
 void AJakBridgeWorldManager::UpdateZoomerBoatVisual(const JakBridgeFrameSlot& Frame)
@@ -2198,7 +2312,8 @@ void AJakBridgeWorldManager::UpdateZoomerBoatVisual(const JakBridgeFrameSlot& Fr
 		const FVector Fwd(FMath::Sin(Yaw), FMath::Cos(Yaw), 0.0f);
 		const FVector Right(FMath::Cos(Yaw), -FMath::Sin(Yaw), 0.0f);
 		const FVector UpTilted = (FVector::UpVector + Right * FMath::Tan(Roll)).GetSafeNormal();
-		const FRotator BoatRot = FRotationMatrix::MakeFromXZ(Fwd, UpTilted).Rotator();
-		ZoomerBoatActor->SetActorLocationAndRotation(JakUE + FVector(0.0f, 0.0f, -15.0f), BoatRot);
+		const FVector OrthoRight = FVector::CrossProduct(Fwd, UpTilted).GetSafeNormal();
+		const FRotator BoatRot = FMatrix(OrthoRight, Fwd, UpTilted, FVector::ZeroVector).Rotator();
+		ZoomerBoatActor->SetActorLocationAndRotation(JakUE + FVector(0.0f, 0.0f, -60.0f), BoatRot);
 	}
 }

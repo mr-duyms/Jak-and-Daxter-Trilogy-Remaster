@@ -69,10 +69,11 @@ enum JakInputFlags : uint32_t {
 };
 
 enum JakTrilogyFlags : uint32_t {
-  JAK_TRILOGY_FLAG_BOAT_ZOOMER  = 1u << 0,
-  JAK_TRILOGY_FLAG_DARK_SURGE   = 1u << 1,
-  JAK_TRILOGY_FLAG_LIGHT_GLIDE  = 1u << 2,
-  JAK_TRILOGY_FLAG_LIGHT_FREEZE = 1u << 3,
+  JAK_TRILOGY_FLAG_BOAT_ZOOMER    = 1u << 0,
+  JAK_TRILOGY_FLAG_DARK_SURGE     = 1u << 1,
+  JAK_TRILOGY_FLAG_LIGHT_GLIDE    = 1u << 2,
+  JAK_TRILOGY_FLAG_LIGHT_FREEZE   = 1u << 3,
+  JAK_TRILOGY_FLAG_STORY_COMPLETE = 1u << 4,
 };
 
 enum JakActorFlags : uint32_t {

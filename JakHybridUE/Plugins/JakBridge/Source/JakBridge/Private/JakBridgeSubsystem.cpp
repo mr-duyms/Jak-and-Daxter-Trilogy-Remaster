@@ -309,8 +309,7 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 	}
 	else if (Mode == EJakLaunchMode::OriginalTitle)
 	{
-		// Boot directly into OpenGOAL title-start without warping away.
-		PendingContinueWarp.Empty();
+		PendingContinueWarp = TEXT("__title_screen__");
 	}
 	else if (ActiveGameId == EJakGameId::Jak1 && !StartLevel.IsEmpty())
 	{
@@ -885,8 +884,15 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 		if (CurrFrame.world.current_continue[0] != '\0' && (Now - LastCampaignSaveTime) >= 3.0)
 		{
 			const FString CurrCont = UTF8_TO_TCHAR(CurrFrame.world.current_continue);
+			const FString LowerCont = CurrCont.ToLower().TrimStartAndEnd();
+			const bool bSkipTitleIntro =
+				LowerCont == TEXT("title-start") ||
+				LowerCont == TEXT("title-restart") ||
+				LowerCont == TEXT("demo-start") ||
+				LowerCont == TEXT("intro-start") ||
+				LowerCont == TEXT("pre-intro-start");
 			const FString Key = FString::Printf(TEXT("%d:%s"), static_cast<int32>(ActiveGameId), *CurrCont);
-			if (Key != LastSavedCampaignKey)
+			if (!bSkipTitleIntro && Key != LastSavedCampaignKey)
 			{
 				LastCampaignSaveTime = Now;
 				LastSavedCampaignKey = Key;
@@ -921,44 +927,161 @@ bool UJakBridgeSubsystem::IsGameReady(EJakGameId Game) const
 FJakTrilogyCampaignState UJakBridgeSubsystem::LoadTrilogyCampaign() const
 {
 	FJakTrilogyCampaignState State;
+	State.UnlockedDestinations.AddUnique(TEXT("jak1:village1-hut"));
+
 	FString JsonStr;
-	if (!FFileHelper::LoadFileToString(JsonStr, *GetCampaignSavePath()))
+	if (FFileHelper::LoadFileToString(JsonStr, *GetCampaignSavePath()))
 	{
-		return State;
+		TSharedPtr<FJsonObject> Root;
+		const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
+		if (FJsonSerializer::Deserialize(Reader, Root) && Root.IsValid())
+		{
+			FString LastGameStr;
+			if (Root->TryGetStringField(TEXT("last_game"), LastGameStr))
+			{
+				if (LastGameStr.Equals(TEXT("jak2"), ESearchCase::IgnoreCase)) State.LastGame = EJakGameId::Jak2;
+				else if (LastGameStr.Equals(TEXT("jak3"), ESearchCase::IgnoreCase)) State.LastGame = EJakGameId::Jak3;
+				else State.LastGame = EJakGameId::Jak1;
+			}
+			const TSharedPtr<FJsonObject>* CpsObj = nullptr;
+			if (Root->TryGetObjectField(TEXT("checkpoints"), CpsObj) && CpsObj && CpsObj->IsValid())
+			{
+				(*CpsObj)->TryGetStringField(TEXT("jak1"), State.LastCheckpoints[0]);
+				(*CpsObj)->TryGetStringField(TEXT("jak2"), State.LastCheckpoints[1]);
+				(*CpsObj)->TryGetStringField(TEXT("jak3"), State.LastCheckpoints[2]);
+			}
+			const TArray<TSharedPtr<FJsonValue>>* UnlocksArr = nullptr;
+			if (Root->TryGetArrayField(TEXT("unlocked_destinations"), UnlocksArr) && UnlocksArr)
+			{
+				for (const TSharedPtr<FJsonValue>& Val : *UnlocksArr)
+				{
+					FString DestStr;
+					if (Val.IsValid() && Val->TryGetString(DestStr) && !DestStr.IsEmpty())
+					{
+						State.UnlockedDestinations.AddUnique(DestStr.ToLower());
+					}
+				}
+			}
+			Root->TryGetBoolField(TEXT("has_saved_progress"), State.bHasSavedProgress);
+			Root->TryGetStringField(TEXT("updated_at"), State.LastUpdatedIso);
+		}
 	}
-	TSharedPtr<FJsonObject> Root;
-	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
-	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
+
+	const FString RootDir = GetProjectRootDir();
+	auto HasSaveBinsForGame = [&RootDir](const TCHAR* Cli) -> bool
 	{
-		return State;
-	}
-	FString LastGameStr;
-	if (Root->TryGetStringField(TEXT("last_game"), LastGameStr))
+		const FString SaveDir = FPaths::Combine(RootDir, TEXT("opengoal_config"), Cli, TEXT("saves"));
+		for (int32 s = 0; s < 4; ++s)
+		{
+			if (FPaths::FileExists(FPaths::Combine(SaveDir, FString::Printf(TEXT("SAVE%d.bin"), s))) ||
+				FPaths::FileExists(FPaths::Combine(SaveDir, FString::Printf(TEXT("bank%d.bin"), s))))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	if (HasSaveBinsForGame(TEXT("jak2"))) State.UnlockedDestinations.AddUnique(TEXT("jak2:game-start"));
+	if (HasSaveBinsForGame(TEXT("jak3"))) State.UnlockedDestinations.AddUnique(TEXT("jak3:wascitya-start"));
+	if (State.bHasSavedProgress)
 	{
-		if (LastGameStr.Equals(TEXT("jak2"), ESearchCase::IgnoreCase)) State.LastGame = EJakGameId::Jak2;
-		else if (LastGameStr.Equals(TEXT("jak3"), ESearchCase::IgnoreCase)) State.LastGame = EJakGameId::Jak3;
-		else State.LastGame = EJakGameId::Jak1;
+		for (int32 i = 0; i < 3; ++i)
+		{
+			if (!State.LastCheckpoints[i].IsEmpty())
+			{
+				const FString Cli = GetGameCliName(static_cast<EJakGameId>(i + 1));
+				State.UnlockedDestinations.AddUnique(FString::Printf(TEXT("%s:%s"), *Cli, *State.LastCheckpoints[i].ToLower()));
+			}
+		}
 	}
-	const TSharedPtr<FJsonObject>* CpsObj = nullptr;
-	if (Root->TryGetObjectField(TEXT("checkpoints"), CpsObj) && CpsObj && CpsObj->IsValid())
-	{
-		(*CpsObj)->TryGetStringField(TEXT("jak1"), State.LastCheckpoints[0]);
-		(*CpsObj)->TryGetStringField(TEXT("jak2"), State.LastCheckpoints[1]);
-		(*CpsObj)->TryGetStringField(TEXT("jak3"), State.LastCheckpoints[2]);
-	}
-	Root->TryGetBoolField(TEXT("has_saved_progress"), State.bHasSavedProgress);
-	Root->TryGetStringField(TEXT("updated_at"), State.LastUpdatedIso);
 	return State;
+}
+
+static bool IsTitleOrIntroContinue(const FString& Cp)
+{
+	const FString L = Cp.ToLower().TrimStartAndEnd();
+	return L.IsEmpty() ||
+		L == TEXT("title-start") ||
+		L == TEXT("title-restart") ||
+		L == TEXT("demo-start") ||
+		L == TEXT("intro-start") ||
+		L == TEXT("pre-intro-start");
 }
 
 void UJakBridgeSubsystem::SaveTrilogyCampaign(EJakGameId Game, const FString& Checkpoint)
 {
+	if (IsTitleOrIntroContinue(Checkpoint))
+	{
+		return;
+	}
 	FJakTrilogyCampaignState State = LoadTrilogyCampaign();
 	State.LastGame = Game;
 	const int32 Idx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 2);
 	if (!Checkpoint.IsEmpty())
 	{
 		State.LastCheckpoints[Idx] = Checkpoint;
+		const FString Cli = GetGameCliName(Game);
+		const FString LowerCp = Checkpoint.ToLower();
+		State.UnlockedDestinations.AddUnique(FString::Printf(TEXT("%s:%s"), *Cli, *LowerCp));
+
+		if (Game == EJakGameId::Jak1)
+		{
+			if (LowerCp.StartsWith(TEXT("village1")) || LowerCp.StartsWith(TEXT("beach")) ||
+				LowerCp.StartsWith(TEXT("jungle")) || LowerCp.StartsWith(TEXT("misty")) ||
+				LowerCp.StartsWith(TEXT("training")))
+			{
+				State.UnlockedDestinations.AddUnique(TEXT("jak1:village1-hut"));
+			}
+			else if (LowerCp.StartsWith(TEXT("village2")) || LowerCp.StartsWith(TEXT("sunken")) ||
+				LowerCp.StartsWith(TEXT("swamp")) || LowerCp.StartsWith(TEXT("rolling")) ||
+				LowerCp.StartsWith(TEXT("firecanyon")))
+			{
+				State.UnlockedDestinations.AddUnique(TEXT("jak1:village2-start"));
+			}
+			else if (LowerCp.StartsWith(TEXT("village3")) || LowerCp.StartsWith(TEXT("snow")) ||
+				LowerCp.StartsWith(TEXT("maincave")) || LowerCp.StartsWith(TEXT("darkcave")) ||
+				LowerCp.StartsWith(TEXT("robocave")) || LowerCp.StartsWith(TEXT("ogre")))
+			{
+				State.UnlockedDestinations.AddUnique(TEXT("jak1:village3-start"));
+			}
+			else if (LowerCp.StartsWith(TEXT("citadel")) || LowerCp.StartsWith(TEXT("lavatube")) ||
+				LowerCp.StartsWith(TEXT("finalboss")))
+			{
+				State.UnlockedDestinations.AddUnique(TEXT("jak1:citadel-elevator"));
+			}
+		}
+		else if (Game == EJakGameId::Jak2)
+		{
+			if (LowerCp.StartsWith(TEXT("prison")) || LowerCp.StartsWith(TEXT("game-start")) ||
+				LowerCp.StartsWith(TEXT("fortress")))
+			{
+				State.UnlockedDestinations.AddUnique(TEXT("jak2:game-start"));
+			}
+			else
+			{
+				State.UnlockedDestinations.AddUnique(TEXT("jak2:vinroom-start"));
+				if (LowerCp.StartsWith(TEXT("ctyport")) || LowerCp.StartsWith(TEXT("hiphog")))
+				{
+					State.UnlockedDestinations.AddUnique(TEXT("jak2:ctyport-hiphog"));
+				}
+			}
+		}
+		else if (Game == EJakGameId::Jak3)
+		{
+			if (LowerCp.StartsWith(TEXT("was")) || LowerCp.StartsWith(TEXT("desert")) ||
+				LowerCp.StartsWith(TEXT("temple")) || LowerCp.StartsWith(TEXT("volcano")))
+			{
+				State.UnlockedDestinations.AddUnique(TEXT("jak3:wascitya-start"));
+			}
+			else
+			{
+				State.UnlockedDestinations.AddUnique(TEXT("jak3:ctyport-start"));
+				if (LowerCp.StartsWith(TEXT("precur")))
+				{
+					State.UnlockedDestinations.AddUnique(TEXT("jak3:precura-start"));
+				}
+			}
+		}
 	}
 	State.bHasSavedProgress = true;
 	State.LastUpdatedIso = FDateTime::UtcNow().ToIso8601();
@@ -968,9 +1091,16 @@ void UJakBridgeSubsystem::SaveTrilogyCampaign(EJakGameId Game, const FString& Ch
 	CpsObj->SetStringField(TEXT("jak2"), State.LastCheckpoints[1]);
 	CpsObj->SetStringField(TEXT("jak3"), State.LastCheckpoints[2]);
 
+	TArray<TSharedPtr<FJsonValue>> UnlocksJson;
+	for (const FString& Dest : State.UnlockedDestinations)
+	{
+		UnlocksJson.Add(MakeShared<FJsonValueString>(Dest));
+	}
+
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetStringField(TEXT("last_game"), GetGameCliName(State.LastGame));
 	Root->SetObjectField(TEXT("checkpoints"), CpsObj);
+	Root->SetArrayField(TEXT("unlocked_destinations"), UnlocksJson);
 	Root->SetBoolField(TEXT("has_saved_progress"), State.bHasSavedProgress);
 	Root->SetStringField(TEXT("updated_at"), State.LastUpdatedIso);
 
@@ -980,6 +1110,22 @@ void UJakBridgeSubsystem::SaveTrilogyCampaign(EJakGameId Game, const FString& Ch
 	const FString SavePath = GetCampaignSavePath();
 	IFileManager::Get().MakeDirectory(*FPaths::GetPath(SavePath), true);
 	FFileHelper::SaveStringToFile(OutJson, *SavePath);
+}
+
+bool UJakBridgeSubsystem::IsDestinationUnlocked(EJakGameId Game, const FString& ContinueName) const
+{
+	if (IsAnyDevModeActive())
+	{
+		return true;
+	}
+	const FString Key = FString::Printf(TEXT("%s:%s"), *GetGameCliName(Game), *ContinueName.ToLower());
+	const FJakTrilogyCampaignState State = LoadTrilogyCampaign();
+	if (State.UnlockedDestinations.Contains(Key))
+	{
+		return true;
+	}
+	const int32 Idx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 2);
+	return State.bHasSavedProgress && State.LastCheckpoints[Idx].Equals(ContinueName, ESearchCase::IgnoreCase);
 }
 
 bool UJakBridgeSubsystem::TransitionToTrilogyChapter(UWorld* World, EJakGameId TargetGame, bool bStoryIntro, const FString& OptionalCheckpoint)

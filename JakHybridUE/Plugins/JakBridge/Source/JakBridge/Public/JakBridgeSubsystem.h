@@ -30,7 +30,8 @@ enum class EJakLaunchMode : uint8
 struct FJakTrilogyCampaignState
 {
 	EJakGameId LastGame = EJakGameId::Jak1;
-	FString LastCheckpoints[3] = { TEXT("village1-hut"), TEXT("vinroom"), TEXT("wascityb-game-start") };
+	FString LastCheckpoints[3] = { TEXT("village1-hut"), TEXT("vinroom-start"), TEXT("wascitya-start") };
+	TArray<FString> UnlockedDestinations;
 	bool bHasSavedProgress = false;
 	FString LastUpdatedIso;
 };
@@ -109,6 +110,7 @@ public:
 	FString GetCampaignSavePath() const;
 	FJakTrilogyCampaignState LoadTrilogyCampaign() const;
 	void SaveTrilogyCampaign(EJakGameId Game, const FString& Checkpoint);
+	bool IsDestinationUnlocked(EJakGameId Game, const FString& ContinueName) const;
 	void SetFovOffsetDeg(float InOffsetDeg) { FovOffsetDeg = InOffsetDeg; }
 	float GetFovOffsetDeg() const { return FovOffsetDeg; }
 

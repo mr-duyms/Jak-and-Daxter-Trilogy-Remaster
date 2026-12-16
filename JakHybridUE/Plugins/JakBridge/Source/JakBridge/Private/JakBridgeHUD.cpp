@@ -1448,29 +1448,39 @@ void AJakBridgeHUD::DrawInGameHUD(
 	}
 	else if (!bMenuOpen && !bHideGameplayHud && HudModeIdx != 3)
 	{
-		// Contextual prompt when standing next to Fisherman's Boat
-		const FVector JakUE = FJakCoordMath::GoalPosToUE(Frame.world.jak_pos);
-		const uint32 ActCnt = FMath::Min(Frame.actor_count, JAK_BRIDGE_MAX_ACTORS);
-		for (uint32 ai = 0; ai < ActCnt; ++ai)
+		// Contextual prompt when standing next to Fisherman's Boat (Jak 1)
+		bPlayerNearFishermansBoat = false;
+		if (Bridge && Bridge->GetActiveGameId() == EJakGameId::Jak1 &&
+			(Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_BOAT_ZOOMER) == 0)
 		{
-			const JakBridgeActor& A = Frame.actors[ai];
-			if ((A.flags & JAK_ACTOR_WORLD_BONES) == 0 || A.bone_count <= 3) continue;
-			if (FCStringAnsi::Stristr(A.model_name, "fishermans-boat") == nullptr) continue;
-			const uint32 RootPoolIdx = static_cast<uint32>(A.bone_offset) + 3u;
-			if (RootPoolIdx >= Frame.bone_pool_used) continue;
-			const FVector BoatUE = FJakCoordMath::GoalPosToUE(Frame.bone_pool[RootPoolIdx].m[3]);
-			if (FVector::Dist2D(JakUE, BoatUE) < 550.0f)
+			const FVector JakUE = FJakCoordMath::GoalPosToUE(Frame.world.jak_pos);
+			const uint32 ActCnt = FMath::Min(Frame.actor_count, JAK_BRIDGE_MAX_ACTORS);
+			for (uint32 ai = 0; ai < ActCnt; ++ai)
 			{
-				const float PwBoat = 410.0f;
-				const float PxBoat = (CanvasW - PwBoat) * 0.5f;
-				const float PyBoat = CanvasH - 156.0f;
-				DrawRect(kColObsidianDeep, PxBoat, PyBoat, PwBoat, 34.0f);
-				DrawRect(kColGold, PxBoat, PyBoat, 4.0f, 34.0f);
-				DrawText(TEXT("[ CIRCLE / E / RMB ]  Ride Fisherman's Boat"),
-					kColParchment, PxBoat + 18.0f, PyBoat + 9.0f, GEngine->GetMediumFont(), 0.95f);
-				break;
+				const JakBridgeActor& A = Frame.actors[ai];
+				if ((A.flags & JAK_ACTOR_WORLD_BONES) == 0 || A.bone_count <= 3) continue;
+				if (FCStringAnsi::Stristr(A.model_name, "fishermans-boat") == nullptr) continue;
+				const uint32 RootPoolIdx = static_cast<uint32>(A.bone_offset) + 3u;
+				if (RootPoolIdx >= Frame.bone_pool_used) continue;
+				const FVector BoatUE = FJakCoordMath::GoalPosToUE(Frame.bone_pool[RootPoolIdx].m[3]);
+				if (FVector::Dist2D(JakUE, BoatUE) < 550.0f)
+				{
+					bPlayerNearFishermansBoat = true;
+					const float PwBoat = 490.0f;
+					const float PxBoat = (CanvasW - PwBoat) * 0.5f;
+					const float PyBoat = CanvasH - 156.0f;
+					DrawRect(kColObsidianDeep, PxBoat, PyBoat, PwBoat, 34.0f);
+					DrawRect(kColGold, PxBoat, PyBoat, 4.0f, 34.0f);
+					DrawText(TEXT("[ E / CIRCLE / B ]  Drive Fisherman's Boat (Zoomer Physics)"),
+						kColParchment, PxBoat + 18.0f, PyBoat + 9.0f, GEngine->GetMediumFont(), 0.95f);
+					break;
+				}
 			}
 		}
+	}
+	else
+	{
+		bPlayerNearFishermansBoat = false;
 	}
 
 	const bool bWantVisible = !bInCutscene && !bHideGameplayHud && (
@@ -2093,10 +2103,14 @@ void AJakBridgeHUD::TickAutoVerifyPhase12(APlayerController* PC, UJakBridgeSubsy
 					{
 						bCapturedP1Idle = true;
 						const FString Suffix = (AutoVerifyToDHour >= 0.0f) ? FString::Printf(TEXT("_tod%.0f"), AutoVerifyToDHour) : TEXT("");
-						const FString Path = GetToolsOutputPath(FString::Printf(TEXT("verify_level_%s%s.png"), *AutoContinueWarp, *Suffix));
+						const FString Path = AutoShotOverridePath.IsEmpty()
+							? GetToolsOutputPath(FString::Printf(TEXT("verify_level_%s%s.png"), *AutoContinueWarp, *Suffix))
+							: AutoShotOverridePath;
+						const bool bShowUi = !AutoShotOverridePath.IsEmpty() &&
+							(FParse::Param(FCommandLine::Get(), TEXT("JakDevMode")) || FParse::Param(FCommandLine::Get(), TEXT("JakAutoShotWithUI")));
 						UE_LOG(LogJakBridge, Log, TEXT("[AutoVerifyLevel] Capturing continue='%s' levels=%u actors=%u vis=%d tvis=%d texRem=%d alp=%.2f cut=%u tod=%.2f (%s)"),
 							*AutoContinueWarp, Frame.world.active_level_count, Frame.actor_count, bLevelsVis ? 1 : 0, bTargetVis ? 1 : 0, TexRemaining, Frame.camera.pmode_alp, Frame.camera.is_cutscene, Frame.world.time_of_day, *Path);
-						FScreenshotRequest::RequestScreenshot(Path, false, false);
+						FScreenshotRequest::RequestScreenshot(Path, bShowUi, false);
 					}
 					else if (Frame.frame_seq >= WaitUntilSeq + 15)
 					{
@@ -2392,6 +2406,71 @@ void AJakBridgeHUD::DrawTrilogyHud(const JakBridgeFrameSlot& Frame, EJakGameId G
 		FLinearColor(kColParchment.R, kColParchment.G, kColParchment.B, A), Gx + 14.0f + GunIconW, Gy + 28.0f, GEngine->GetMediumFont(), 1.00f);
 }
 
+struct FWarpGateDest
+{
+	EJakGameId Game;
+	FString Label;
+	FString ContinueName;
+	bool bUnlocked;
+	bool bPlayOpeningCutscene = false;
+};
+
+static TArray<FWarpGateDest> BuildWarpGateDestinations(UJakBridgeSubsystem* Bridge, AJakBridgeWorldManager* WM = nullptr)
+{
+	struct FStaticHub { EJakGameId Game; const TCHAR* Label; const TCHAR* Cont; };
+	static constexpr FStaticHub kHubs[] = {
+		{ EJakGameId::Jak1, TEXT("Jak 1  —  Sandover Village (Samos's Hut)"),   TEXT("village1-hut") },
+		{ EJakGameId::Jak1, TEXT("Jak 1  —  Rock Village Hub"),                 TEXT("village2-start") },
+		{ EJakGameId::Jak1, TEXT("Jak 1  —  Volcanic Crater Hub"),              TEXT("village3-start") },
+		{ EJakGameId::Jak1, TEXT("Jak 1  —  Gol & Maia's Citadel"),             TEXT("citadel-elevator") },
+		{ EJakGameId::Jak2, TEXT("Jak II —  Fortress Prison (Start)"),          TEXT("game-start") },
+		{ EJakGameId::Jak2, TEXT("Jak II —  Haven City (Vin's Power Station)"), TEXT("vinroom-start") },
+		{ EJakGameId::Jak2, TEXT("Jak II —  Haven City Port (Hip Hog)"),        TEXT("ctyport-hiphog") },
+		{ EJakGameId::Jak3, TEXT("Jak 3  —  Spargus City (South Gate)"),        TEXT("wascitya-start") },
+		{ EJakGameId::Jak3, TEXT("Jak 3  —  Haven City Port"),                  TEXT("ctyport-start") },
+		{ EJakGameId::Jak3, TEXT("Jak 3  —  Precursor Core"),                   TEXT("precura-start") },
+	};
+	TArray<FWarpGateDest> Out;
+	if (WM)
+	{
+		FString StoryLabel;
+		EJakGameId StoryNext = EJakGameId::Jak2;
+		bool bDevOnly = false;
+		if (WM->IsAtStoryProgressionSpot(StoryLabel, StoryNext, bDevOnly))
+		{
+			const FString RowLabel = bDevOnly
+				? FString::Printf(TEXT("STORY NEXT: %s [DEV]"), *StoryLabel)
+				: FString::Printf(TEXT("STORY NEXT: %s"), *StoryLabel);
+			Out.Add({ StoryNext, RowLabel, FString(), true, true });
+		}
+	}
+	TSet<FString> SeenKeys;
+	for (const FStaticHub& H : kHubs)
+	{
+		const FString Key = FString::Printf(TEXT("%s:%s"), *UJakBridgeSubsystem::GetGameCliName(H.Game), H.Cont).ToLower();
+		SeenKeys.Add(Key);
+		Out.Add({ H.Game, H.Label, H.Cont, Bridge ? Bridge->IsDestinationUnlocked(H.Game, H.Cont) : false, false });
+	}
+	if (Bridge)
+	{
+		const FJakTrilogyCampaignState State = Bridge->LoadTrilogyCampaign();
+		for (const FString& RawKey : State.UnlockedDestinations)
+		{
+			const FString KeyLower = RawKey.ToLower();
+			if (SeenKeys.Contains(KeyLower)) continue;
+			FString CliPart, ContPart;
+			if (!KeyLower.Split(TEXT(":"), &CliPart, &ContPart) || ContPart.IsEmpty()) continue;
+			EJakGameId G = EJakGameId::Jak1;
+			const TCHAR* Prefix = TEXT("Jak 1");
+			if (CliPart == TEXT("jak2")) { G = EJakGameId::Jak2; Prefix = TEXT("Jak II"); }
+			else if (CliPart == TEXT("jak3")) { G = EJakGameId::Jak3; Prefix = TEXT("Jak 3"); }
+			SeenKeys.Add(KeyLower);
+			Out.Add({ G, FString::Printf(TEXT("%s —  Visited Checkpoint (%s)"), Prefix, *ContPart), ContPart, true, false });
+		}
+	}
+	return Out;
+}
+
 void AJakBridgeHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -2471,16 +2550,38 @@ void AJakBridgeHUD::DrawHUD()
 	const bool bGoalRingOpen = Bridge->IsOriginalMenuOrTitleOpen();
 
 	// Esc toggles Original PS2 Pause Ring (or closes Remaster Settings if open); F1/Tab/P/Select toggles Remaster Settings.
+	// Reserve [P] for direct Story Progression when standing beside both a Warp Gate and Story Progression spot in gameplay.
+	bool bReservePForStoryProgress = false;
+	if (!bMenuOpen && !bGoalRingOpen && !bWarpGateMenuOpen && Frame.camera.is_cutscene == 0 &&
+		(Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_BOAT_ZOOMER) == 0)
+	{
+		if (AJakBridgeWorldManager* WM = FindWorldManager())
+		{
+			FString DummyLbl;
+			EJakGameId DummyGateGame = EJakGameId::Jak2, DummyStoryGame = EJakGameId::Jak2;
+			bool bDummyDev = false;
+			bReservePForStoryProgress = WM->IsNearRiftGate(DummyLbl, DummyGateGame) &&
+				WM->IsAtStoryProgressionSpot(DummyLbl, DummyStoryGame, bDummyDev);
+		}
+	}
 	const bool bRemasterTogglePressed =
-		(PC && (PC->WasInputKeyJustPressed(EKeys::F1) || PC->WasInputKeyJustPressed(EKeys::Tab) || PC->WasInputKeyJustPressed(EKeys::P))) ||
+		(PC && (PC->WasInputKeyJustPressed(EKeys::F1) || PC->WasInputKeyJustPressed(EKeys::Tab) ||
+			(!bReservePForStoryProgress && PC->WasInputKeyJustPressed(EKeys::P)))) ||
 		(!bUseSdlCtrl && PC && PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)) ||
 		SdlJustPressed(JAK_BTN_SELECT);
 	const bool bEscPressed = (PC && PC->WasInputKeyJustPressed(EKeys::Escape));
 
 	bool bJustOpenedMenu = false;
+	bool bJustClosedWarpGate = false;
 	if (bEscPressed)
 	{
-		if (bMenuOpen)
+		if (bWarpGateMenuOpen)
+		{
+			bWarpGateMenuOpen = false;
+			bJustClosedWarpGate = true;
+			Bridge->SetMenuPaused(false);
+		}
+		else if (bMenuOpen)
 		{
 			SetMenuOpen(PC, Bridge, false);
 		}
@@ -2491,6 +2592,12 @@ void AJakBridgeHUD::DrawHUD()
 	}
 	else if (bRemasterTogglePressed)
 	{
+		if (bWarpGateMenuOpen)
+		{
+			bWarpGateMenuOpen = false;
+			bJustClosedWarpGate = true;
+			Bridge->SetMenuPaused(false);
+		}
 		const bool bNextOpen = !bMenuOpen;
 		SetMenuOpen(PC, Bridge, bNextOpen);
 		bJustOpenedMenu = bNextOpen;
@@ -2637,11 +2744,87 @@ void AJakBridgeHUD::DrawHUD()
 		PrevStickXDir = 0;
 	}
 
-	if (!bMenuOpen && !bGoalRingOpen && Frame.camera.is_cutscene == 0 && PC)
+	if (bWarpGateMenuOpen && !bJustClosedWarpGate && !bMenuOpen && PC)
 	{
-		if (PC->WasInputKeyJustPressed(EKeys::B) && Bridge->GetActiveGameId() == EJakGameId::Jak1)
+		TArray<FWarpGateDest> Dests = BuildWarpGateDestinations(Bridge, FindWorldManager());
+		const int32 DestCount = Dests.Num();
+		if (DestCount > 0)
 		{
-			Bridge->SendBoatZoomerMode(-1);
+			WarpGateSelectedIdx = FMath::Clamp(WarpGateSelectedIdx, 0, DestCount - 1);
+			const bool bNavUpW =
+				PC->WasInputKeyJustPressed(EKeys::Up) || PC->WasInputKeyJustPressed(EKeys::W) ||
+				(!bUseSdlCtrl && PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up)) ||
+				SdlJustPressed(JAK_BTN_DUP);
+			const bool bNavDownW =
+				PC->WasInputKeyJustPressed(EKeys::Down) || PC->WasInputKeyJustPressed(EKeys::S) ||
+				(!bUseSdlCtrl && PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Down)) ||
+				SdlJustPressed(JAK_BTN_DDOWN);
+			const bool bConfirmW =
+				PC->WasInputKeyJustPressed(EKeys::Enter) || PC->WasInputKeyJustPressed(EKeys::SpaceBar) ||
+				PC->WasInputKeyJustPressed(EKeys::F) ||
+				(!bUseSdlCtrl && PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)) ||
+				SdlJustPressed(JAK_BTN_CROSS);
+			const bool bCancelW =
+				PC->WasInputKeyJustPressed(EKeys::RightMouseButton) ||
+				(!bUseSdlCtrl && PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right)) ||
+				SdlJustPressed(JAK_BTN_CIRCLE);
+
+			if (bNavUpW)   WarpGateSelectedIdx = (WarpGateSelectedIdx - 1 + DestCount) % DestCount;
+			if (bNavDownW) WarpGateSelectedIdx = (WarpGateSelectedIdx + 1) % DestCount;
+			if (bCancelW)
+			{
+				bWarpGateMenuOpen = false;
+				Bridge->SetMenuPaused(false);
+			}
+			else if (bConfirmW)
+			{
+				const FWarpGateDest& Chosen = Dests[WarpGateSelectedIdx];
+				if (Chosen.bUnlocked)
+				{
+					bWarpGateMenuOpen = false;
+					Bridge->SetMenuPaused(false);
+					if (Chosen.bPlayOpeningCutscene)
+					{
+						Bridge->TransitionToTrilogyChapterWithMode(GetWorld(), Chosen.Game, EJakLaunchMode::NewGameCutscenes, FString());
+					}
+					else if (Chosen.Game == Bridge->GetActiveGameId())
+					{
+						Bridge->SendContinueWarp(Chosen.ContinueName);
+					}
+					else
+					{
+						Bridge->TransitionToTrilogyChapterWithMode(GetWorld(), Chosen.Game, EJakLaunchMode::FastSandbox, Chosen.ContinueName);
+					}
+				}
+			}
+		}
+		else
+		{
+			bWarpGateMenuOpen = false;
+			Bridge->SetMenuPaused(false);
+		}
+	}
+	else if (!bMenuOpen && !bGoalRingOpen && !bWarpGateMenuOpen && Frame.camera.is_cutscene == 0 && PC)
+	{
+		const bool bBoatZoomerOn = (Frame.world.active_trilogy_flags & JAK_TRILOGY_FLAG_BOAT_ZOOMER) != 0;
+		if (Bridge->GetActiveGameId() == EJakGameId::Jak1)
+		{
+			if (bBoatZoomerOn)
+			{
+				if (PC->WasInputKeyJustPressed(EKeys::B) ||
+					PC->WasInputKeyJustPressed(EKeys::E) ||
+					SdlJustPressed(JAK_BTN_TRIANGLE))
+				{
+					Bridge->SendBoatZoomerMode(0);
+				}
+			}
+			else if (PC->WasInputKeyJustPressed(EKeys::B) ||
+				(bPlayerNearFishermansBoat && (PC->WasInputKeyJustPressed(EKeys::E) ||
+					PC->WasInputKeyJustPressed(EKeys::RightMouseButton) ||
+					SdlJustPressed(JAK_BTN_CIRCLE))))
+			{
+				Bridge->SendBoatZoomerMode(1);
+			}
 		}
 		if (PC->WasInputKeyJustPressed(EKeys::Z))
 		{
@@ -2679,15 +2862,35 @@ void AJakBridgeHUD::DrawHUD()
 			}
 		}
 
-		if (AJakBridgeWorldManager* WM = FindWorldManager())
+		if (!bBoatZoomerOn)
 		{
-			FString GateLabel;
-			EJakGameId TargetGame = EJakGameId::Jak2;
-			if (WM->IsNearRiftGate(GateLabel, TargetGame))
+			if (AJakBridgeWorldManager* WM = FindWorldManager())
 			{
-				if (PC->WasInputKeyJustPressed(EKeys::F) || SdlJustPressed(JAK_BTN_TRIANGLE))
+				FString GateLabel, StoryLabel;
+				EJakGameId TargetGame = EJakGameId::Jak2;
+				EJakGameId StoryNextGame = EJakGameId::Jak2;
+				bool bStoryDevOnly = false;
+				const bool bNearGate = WM->IsNearRiftGate(GateLabel, TargetGame);
+				const bool bAtStorySpot = WM->IsAtStoryProgressionSpot(StoryLabel, StoryNextGame, bStoryDevOnly);
+				if (bNearGate)
 				{
-					Bridge->TransitionToTrilogyChapter(GetWorld(), TargetGame, false);
+					if (bAtStorySpot && PC->WasInputKeyJustPressed(EKeys::P))
+					{
+						Bridge->TransitionToTrilogyChapterWithMode(GetWorld(), StoryNextGame, EJakLaunchMode::NewGameCutscenes, FString());
+					}
+					else if (PC->WasInputKeyJustPressed(EKeys::F) || SdlJustPressed(JAK_BTN_TRIANGLE))
+					{
+						bWarpGateMenuOpen = true;
+						WarpGateSelectedIdx = 0;
+						Bridge->SetMenuPaused(true);
+					}
+				}
+				else if (bAtStorySpot)
+				{
+					if (PC->WasInputKeyJustPressed(EKeys::F) || SdlJustPressed(JAK_BTN_TRIANGLE))
+					{
+						Bridge->TransitionToTrilogyChapterWithMode(GetWorld(), StoryNextGame, EJakLaunchMode::NewGameCutscenes, FString());
+					}
 				}
 			}
 		}
@@ -2702,6 +2905,10 @@ void AJakBridgeHUD::DrawHUD()
 	UpdateAndDrawOgOverlay(Bridge, Frame);
 	HandleOriginalMenuOverlayUX(PC, Bridge, Frame);
 	DrawTrilogyGameplayOverlays(Frame, Bridge);
+	if (bWarpGateMenuOpen)
+	{
+		DrawWarpGateOverlay(Bridge);
+	}
 
 	if (bMenuOpen)
 	{
@@ -2771,7 +2978,7 @@ void AJakBridgeHUD::UpdateAndDrawOgOverlay(UJakBridgeSubsystem* Bridge, const Ja
 			OverlayTexture->GetResource(),
 			FVector2D(Canvas->ClipX, Canvas->ClipY),
 			FLinearColor::White);
-		Tile.BlendMode = SE_BLEND_Translucent;
+		Tile.BlendMode = SE_BLEND_AlphaComposite;
 		Canvas->DrawItem(Tile);
 	}
 }
@@ -3027,28 +3234,133 @@ void AJakBridgeHUD::DrawTrilogyGameplayOverlays(const JakBridgeFrameSlot& Frame,
 	if ((TFlags & JAK_TRILOGY_FLAG_BOAT_ZOOMER) != 0)
 	{
 		const float Kmh = FMath::Abs(Frame.world.boat_speed_mps) * 3.6f;
-		const float Bw = 460.0f;
+		const float Bw = 600.0f;
 		const float Bx = (CanvasW - Bw) * 0.5f;
 		const float By = CanvasH - 92.0f;
 		DrawBox(kColObsidianDeep, Bx, By, Bw, 34.0f);
 		DrawBox(kColTeal, Bx, By, Bw, 3.0f);
-		DrawText(FString::Printf(TEXT("ZOOMER BOAT   %.0f km/h   |   [L1 / Shift] Boost   |   [B] Exit"), Kmh),
-			kColParchment, Bx + 16.0f, By + 8.0f, GEngine->GetMediumFont(), 0.92f);
+		DrawText(FString::Printf(TEXT("ZOOMER BOAT   %.0f km/h   |   [L1/R1/Shift] Boost   |   [Space/X] Hop   |   [B / E / Triangle] Exit"), Kmh),
+			kColParchment, Bx + 16.0f, By + 8.0f, GEngine->GetMediumFont(), 0.90f);
 	}
 
-	if (AJakBridgeWorldManager* WM = FindWorldManager())
+	if (!bWarpGateMenuOpen && (TFlags & JAK_TRILOGY_FLAG_BOAT_ZOOMER) == 0)
 	{
-		FString GateLabel;
-		EJakGameId TargetGame = EJakGameId::Jak2;
-		if (WM->IsNearRiftGate(GateLabel, TargetGame))
+		if (AJakBridgeWorldManager* WM = FindWorldManager())
 		{
+			FString GateLabel, StoryLabel;
+			EJakGameId TargetGame = EJakGameId::Jak2;
+			EJakGameId StoryNextGame = EJakGameId::Jak2;
+			bool bStoryDevOnly = false;
+			const bool bNearGate = WM->IsNearRiftGate(GateLabel, TargetGame);
+			const bool bAtStorySpot = WM->IsAtStoryProgressionSpot(StoryLabel, StoryNextGame, bStoryDevOnly);
+			const FString DevSuffix = bStoryDevOnly ? TEXT("  [DEV]") : TEXT("");
+
 			const float Gw = 540.0f;
 			const float Gx = (CanvasW - Gw) * 0.5f;
 			const float Gy = CanvasH - 146.0f;
-			DrawBox(kColObsidianDeep, Gx, Gy, Gw, 38.0f);
-			DrawBox(kColGold, Gx, Gy, Gw, 3.0f);
-			DrawText(FString::Printf(TEXT("[F / Triangle]  Enter %s"), *GateLabel),
-				kColGold, Gx + 18.0f, Gy + 9.0f, GEngine->GetMediumFont(), 0.98f);
+
+			if (bAtStorySpot && !bNearGate)
+			{
+				DrawBox(kColObsidianDeep, Gx, Gy, Gw, 38.0f);
+				DrawBox(kColGold, Gx, Gy, Gw, 3.0f);
+				DrawText(FString::Printf(TEXT("[ F / Triangle ]  %s%s"), *StoryLabel, *DevSuffix),
+					kColGold, Gx + 18.0f, Gy + 9.0f, GEngine->GetMediumFont(), 0.96f);
+			}
+			else if (bAtStorySpot && bNearGate)
+			{
+				const float Uy = Gy - 46.0f;
+				DrawBox(kColObsidianDeep, Gx, Uy, Gw, 38.0f);
+				DrawBox(kColTeal, Gx, Uy, Gw, 3.0f);
+				DrawText(FString::Printf(TEXT("[ P ]  %s%s"), *StoryLabel, *DevSuffix),
+					kColGold, Gx + 18.0f, Uy + 9.0f, GEngine->GetMediumFont(), 0.96f);
+
+				DrawBox(kColObsidianDeep, Gx, Gy, Gw, 38.0f);
+				DrawBox(kColGold, Gx, Gy, Gw, 3.0f);
+				DrawText(TEXT("[ F / Triangle ]  Use Warp Gate (Unlocked Travel + Story Next)"),
+					kColGold, Gx + 18.0f, Gy + 9.0f, GEngine->GetMediumFont(), 0.94f);
+			}
+			else if (bNearGate)
+			{
+				DrawBox(kColObsidianDeep, Gx, Gy, Gw, 38.0f);
+				DrawBox(kColGold, Gx, Gy, Gw, 3.0f);
+				DrawText(TEXT("[ F / Triangle ]  Use Warp Gate (Unlocked Travel)"),
+					kColGold, Gx + 18.0f, Gy + 9.0f, GEngine->GetMediumFont(), 0.98f);
+			}
 		}
 	}
+}
+
+void AJakBridgeHUD::DrawWarpGateOverlay(UJakBridgeSubsystem* Bridge)
+{
+	if (!Canvas || !Bridge)
+	{
+		return;
+	}
+
+	const TArray<FWarpGateDest> Rows = BuildWarpGateDestinations(Bridge, FindWorldManager());
+	int32 UnlockedCount = 0;
+	for (const FWarpGateDest& R : Rows)
+	{
+		if (R.bUnlocked)
+		{
+			UnlockedCount++;
+		}
+	}
+
+	const float CanvasW = Canvas->ClipX;
+	const float CanvasH = Canvas->ClipY;
+	const float PanelW = 700.0f;
+	const float RowH = 34.0f;
+	const float PanelH = 126.0f + Rows.Num() * RowH + 44.0f;
+	const float Px = (CanvasW - PanelW) * 0.5f;
+	const float Py = FMath::Max(24.0f, (CanvasH - PanelH) * 0.5f);
+
+	auto DrawBox = [this](const FLinearColor& Col, float X, float Y, float W, float H)
+	{
+		FCanvasTileItem Item(FVector2D(X, Y), FVector2D(W, H), Col);
+		Item.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Item);
+	};
+
+	DrawBox(FLinearColor(0.01f, 0.015f, 0.025f, 0.72f), 0.0f, 0.0f, CanvasW, CanvasH);
+	DrawBox(kColObsidianDeep, Px, Py, PanelW, PanelH);
+	DrawBox(kColGold, Px, Py, PanelW, 3.0f);
+	DrawBox(kColGold, Px, Py + PanelH - 2.0f, PanelW, 2.0f);
+
+	DrawText(TEXT("PRECURSOR WARP GATE  —  UNLOCKED DESTINATIONS"),
+		kColGold, Px + 22.0f, Py + 18.0f, GEngine->GetLargeFont(), 1.0f);
+	DrawText(FString::Printf(TEXT("%d / %d Destinations Unlocked   (Dev Mode [F9] unlocks all for testing)"),
+		UnlockedCount, Rows.Num()),
+		kColTeal, Px + 22.0f, Py + 48.0f, GEngine->GetSmallFont(), 0.92f);
+
+	const int32 Sel = FMath::Clamp(WarpGateSelectedIdx, 0, FMath::Max(0, Rows.Num() - 1));
+	for (int32 i = 0; i < Rows.Num(); ++i)
+	{
+		const float Ry = Py + 82.0f + i * RowH;
+		const bool bSel = (i == Sel);
+		if (bSel)
+		{
+			DrawBox(FLinearColor(0.91f, 0.725f, 0.28f, 0.20f), Px + 14.0f, Ry, PanelW - 28.0f, RowH - 4.0f);
+			DrawBox(kColGold, Px + 14.0f, Ry, 4.0f, RowH - 4.0f);
+		}
+		else
+		{
+			DrawBox(FLinearColor(1.0f, 1.0f, 1.0f, 0.03f), Px + 14.0f, Ry, PanelW - 28.0f, RowH - 4.0f);
+		}
+		const FLinearColor LabelCol = Rows[i].bUnlocked
+			? (bSel ? kColGold : kColParchment)
+			: FLinearColor(0.48f, 0.52f, 0.58f, 0.85f);
+		DrawText(Rows[i].Label, LabelCol, Px + 28.0f, Ry + 6.0f, GEngine->GetMediumFont(), 0.92f);
+
+		const TCHAR* Badge = Rows[i].bPlayOpeningCutscene
+			? TEXT("STORY NEXT")
+			: (Rows[i].bUnlocked ? TEXT("UNLOCKED") : TEXT("LOCKED"));
+		const FLinearColor BadgeCol = Rows[i].bPlayOpeningCutscene
+			? kColGold
+			: (Rows[i].bUnlocked ? kColTeal : FLinearColor(0.55f, 0.35f, 0.35f, 0.90f));
+		DrawText(Badge, BadgeCol, Px + PanelW - 128.0f, Ry + 7.0f, GEngine->GetSmallFont(), 0.90f);
+	}
+
+	DrawText(TEXT("[W/S / D-Pad] Select   |   [Enter / F / Cross] Warp   |   [Esc / Circle / RMB] Close"),
+		kColMuted, Px + 22.0f, Py + PanelH - 30.0f, GEngine->GetSmallFont(), 0.90f);
 }

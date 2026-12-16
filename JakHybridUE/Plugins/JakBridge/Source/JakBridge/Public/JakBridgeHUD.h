@@ -55,6 +55,7 @@ private:
 	void UnmountOgPillBar();
 	void HandleOriginalMenuOverlayUX(APlayerController* PC, UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot& Frame);
 	void DrawTrilogyGameplayOverlays(const JakBridgeFrameSlot& Frame, UJakBridgeSubsystem* Bridge);
+	void DrawWarpGateOverlay(UJakBridgeSubsystem* Bridge);
 	void TickAutoVerifyPhase12(APlayerController* PC, UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot& Frame);
 
 	bool bMenuOpen = false;
@@ -192,6 +193,9 @@ private:
 	bool bCapturedP2Progress = false;
 	bool bCapturedP2Remaster = false;
 	bool bOgMenuCursorActive = false;
+	bool bPlayerNearFishermansBoat = false;
+	bool bWarpGateMenuOpen = false;
+	int32 WarpGateSelectedIdx = 0;
 	bool bAutoPulseStart = false;
 	bool bSentAutoPulseStart = false;
 	int32 AutoPulseWaitTicks = 0;

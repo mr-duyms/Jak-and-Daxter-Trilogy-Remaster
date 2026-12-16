@@ -127,7 +127,8 @@ void AJakBridgeGameMode::BeginPlay()
 
 		FString ShotPath;
 		if (FParse::Value(FCommandLine::Get(), TEXT("JakAutoShot="), ShotPath) && !ShotPath.IsEmpty() &&
-			!FParse::Param(FCommandLine::Get(), TEXT("JakAutoPulseStart")))
+			!FParse::Param(FCommandLine::Get(), TEXT("JakAutoPulseStart")) &&
+			FCString::Stristr(FCommandLine::Get(), TEXT("JakAutoVerifyBoat=")) == nullptr)
 		{
 			const bool bIncludeHud = FParse::Param(FCommandLine::Get(), TEXT("JakDevMode")) ||
 				FParse::Param(FCommandLine::Get(), TEXT("JakAutoShotWithUI")) ||
