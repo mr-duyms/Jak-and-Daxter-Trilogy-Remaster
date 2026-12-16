@@ -1,4 +1,4 @@
-# Contributing to Jak & Daxter Hybrid (OpenGOAL + UE5)
+# Contributing to Jak and Daxter Trilogy Remaster (OpenGOAL + UE5)
 
 Thank you for helping build the *Jak and Daxter* OpenGOAL + Unreal Engine 5 fan project!
 
@@ -17,7 +17,7 @@ Before submitting code, art, shaders, or docs, please read and sign [CONTRIBUTOR
 ## 3. Local Dev Setup
 1. Clone with submodules:
    ```bat
-   git clone --recurse-submodules https://github.com/mr-duyms/Jak-n-Daxter.git
+   git clone --recurse-submodules https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster.git
    ```
 2. Run `Setup.cmd` (or `.\Setup.ps1 -CheckOnly` to verify prerequisites: Unreal Engine 5.9 or 5.8, VS 2022 Build Tools, NASM, Python 3.10+, Git LFS) and supply your own legally owned Jak ISO.
 3. See [docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md) for how the private full-game backup and public launcher repository work together.

@@ -9,7 +9,7 @@ Keep **all three games inside one unified project (`JakHybridUE` + `SJakTrilogyL
 ---
 
 ## 2. Why Not Push the Full 56 GB Game Files to a Private GitHub Repo?
-1. **GitHub technical limits:** GitHub rejects any single file over **100 MB**, warns above **50 MB**, and flags repos over **5 GB** (even private repos). Free GitHub LFS only includes **1 GB** storage / bandwidth, while `JakPoC_HybridUE5` is ~56 GB on disk (`JakHybridUE/Content/` alone is ~20 GB across 62k `.uasset`/`.umap` files, plus `opengoal/decompiler_out/` ~25.7 GB).
+1. **GitHub technical limits:** GitHub rejects any single file over **100 MB**, warns above **50 MB**, and flags repos over **5 GB** (even private repos). Free GitHub LFS only includes **1 GB** storage / bandwidth, while `JakAndDaxterTrilogyRemaster` is ~56 GB on disk (`JakHybridUE/Content/` alone is ~20 GB across 62k `.uasset`/`.umap` files, plus `opengoal/decompiler_out/` ~25.7 GB).
 2. **Copyright / DMCA:** Extracted Naughty Dog geometry, textures, audio, and `.uasset`s converted from them cannot safely be hosted on GitHub — even privately — and conflict with Clause 4 of [CONTRIBUTOR_AGREEMENT.md](CONTRIBUTOR_AGREEMENT.md).
 
 ---
@@ -28,7 +28,7 @@ For your own private backup / external SSD / private cloud drive (to preserve th
   - `opengoal/decompiler_out/`, `JakHybridUE/RawAssets/`, `**/Intermediate/`, `**/Saved/`, `**/DerivedDataCache/`, `logs/`, `BugReports/`
 - **Result:** A clean, immediately playable ~21 GB archive (even smaller if compressed).
 
-### File Set B — Public Code-Only Repo + Our OpenGOAL-Style Launcher (`github.com/mr-duyms/Jak-n-Daxter`)
+### File Set B — Public Code-Only Repo + Our OpenGOAL-Style Launcher (`github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster`)
 100% original code, scripts, patches, and docs (~500 KB total) so anyone can clone/download and build their own playable copy from their own PS2 ISO:
 
 1. **Stage 1 (Done):** Code-only repo skeleton, `external/opengoal` submodule + `patches/opengoal-ue-bridge.patch`, `Setup.ps1` / `Setup.cmd`, `Play.cmd`, `LICENSE`, `.gitignore`.

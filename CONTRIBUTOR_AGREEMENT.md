@@ -1,6 +1,6 @@
-# Contributor Agreement: Jak and Daxter UE5 Fan Remake
+# Contributor Agreement: Jak and Daxter Trilogy Remaster
 
-**Project:** an unofficial, non-commercial fan remake of *Jak and Daxter* in Unreal Engine 5 (the "Project"), run by Joshua Duymel ("Joshua"), Christchurch, New Zealand. Repo: `github.com/mr-duyms/Jak-n-Daxter`.
+**Project:** an unofficial, non-commercial fan remake of *Jak and Daxter* in Unreal Engine 5 (the "Project"), run by Joshua Duymel ("Joshua"), Christchurch, New Zealand. Repo: `github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster`.
 
 The Project is not affiliated with, endorsed by or licensed by Sony Interactive Entertainment or Naughty Dog. They own *Jak and Daxter*, its characters, names and trade marks.
 

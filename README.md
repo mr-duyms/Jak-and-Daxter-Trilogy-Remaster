@@ -1,4 +1,4 @@
-# Jak & Daxter Hybrid — OpenGOAL + Unreal Engine 5.9 / 5.8
+# Jak and Daxter Trilogy Remaster (OpenGOAL + Unreal Engine 5.9 / 5.8)
 
 > **Status (16 Dec 2026): Stage 2 + Stage 3 Launcher, OG 2D Overlay, Zoomer Boat, Continuous Trilogy, and Custom Overrides landed — upgraded and verified live on Unreal Engine 5.9.0 (`5.9.0-61469031`) with UE 5.8 fallback.** See [Current state](#current-state), [Two File Sets & Launcher Plan](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md), [Continuous Trilogy & Cross-Game Systems](docs/CONTINUOUS_TRILOGY_AND_CROSS_GAME.md), and [Custom Assets & Overrides](docs/CUSTOM_ASSETS_AND_OVERRIDES.md) before you start.
 
@@ -34,8 +34,8 @@ Do not share extracted game files or generated Unreal content with anyone.
 ## Getting it
 
 ```bat
-git clone --recurse-submodules https://github.com/mr-duyms/Jak-n-Daxter.git
-cd Jak-n-Daxter
+git clone --recurse-submodules https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster.git
+cd Jak-and-Daxter-Trilogy-Remaster
 ```
 
 If you cloned without submodules: `git submodule update --init --recursive`
@@ -97,7 +97,7 @@ This repo now includes the complete path-portable fresh-clone pipeline:
 This local repository (`main`) is audited for code-only distribution (`docs/GITHUB_AUDIT.txt`). When you are ready to push to a public GitHub repository:
 
 ```bat
-git remote add origin https://github.com/mr-duyms/Jak-n-Daxter.git
+git remote add origin https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster.git
 git push -u origin main
 ```
 
@@ -133,7 +133,7 @@ For backing up your full ~20 GB local playable `Content/` + `opengoal/` snapshot
 
 ## Known issues
 
-- Early proof of concept. Expect bugs, missing effects and rough spots.
+- Early development build. Expect bugs, missing effects and rough spots.
 - The current setup needs the Unreal Editor installed (about 100 GB). The packaged, no-editor release is planned.
 - Jak II and Jak 3 are in the project but are not part of this release.
 - Title and demo sequences are incomplete.

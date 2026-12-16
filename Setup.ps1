@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Developer setup (path A) for the Jak & Daxter OpenGOAL + UE 5.9 / 5.8 hybrid.
+  Developer setup (path A) for Jak and Daxter Trilogy Remaster (OpenGOAL + UE 5.9 / 5.8).
 
 .DESCRIPTION
   Bring-your-own-ISO. This script never downloads game data. Every step is

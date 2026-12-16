@@ -17,6 +17,6 @@ if not exist "%UE_EXE%" (
   pause
   exit /b 1
 )
-title Jak and Daxter Hybrid - OpenGOAL + UE5
-echo Opening the launcher menu. Choose JAK AND DAXTER.
+title Jak and Daxter Trilogy Remaster (UE 5.9 + OpenGOAL)
+echo Opening the Jak and Daxter Trilogy Remaster launcher menu.
 "%UE_EXE%" "%UPROJECT%" /Game/Maps/L_JakTrilogy_Launcher -game -windowed -ResX=1920 -ResY=1080 %*

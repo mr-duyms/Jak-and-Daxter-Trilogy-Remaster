@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Creates File Set A: a clean, playable private backup of JakPoC_HybridUE5
+  Creates File Set A: a clean, playable private backup of Jak and Daxter Trilogy Remaster (JakAndDaxterTrilogyRemaster)
   (~21 GB) without regenerable build intermediates or raw decompiler dumps.
 
 .DESCRIPTION
@@ -12,7 +12,7 @@
 
 .EXAMPLE
   .\tools\export_full_backup.ps1 -DryRun
-  .\tools\export_full_backup.ps1 -Destination "D:\Backups\JakTrilogy_FullPlayable"
+  .\tools\export_full_backup.ps1 -Destination "D:\Backups\JakAndDaxterTrilogyRemaster_FullPlayable"
 #>
 [CmdletBinding()]
 param(

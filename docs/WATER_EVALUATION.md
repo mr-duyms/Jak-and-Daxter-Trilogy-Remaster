@@ -1,6 +1,6 @@
 # Water System Evaluation (`Water/` Plugins vs. UE5 `SingleLayerWater`)
 
-During the 16 Dec 2026 water overhaul for `JakPoC_HybridUE5`, we evaluated the three plugins placed in `Water/` against both **visual quality** (eliminating the harsh cyan/white horizontal zebra stripes from the earlier opaque `M_SandoverOcean` Eikonal shader) and **public GitHub code-only repo compatibility**.
+During the 16 Dec 2026 water overhaul for **Jak and Daxter Trilogy Remaster** (`JakAndDaxterTrilogyRemaster`), we evaluated the three plugins placed in `Water/` against both **visual quality** (eliminating the harsh cyan/white horizontal zebra stripes from the earlier opaque `M_SandoverOcean` Eikonal shader) and **public GitHub code-only repo compatibility**.
 
 ## 1. `Water/WaterPhysics` (v1.4.2, by Mans Isaksson)
 - **What it is:** Commercial Unreal Engine Marketplace plugin for Chaos rigid-body buoyancy and swimming forces (`OceanologyIntegration`, `RiverologyIntegration`, `UEWaterIntegration`).

@@ -2,7 +2,7 @@
     "FileVersion":  3,
     "EngineAssociation":  "5.9",
     "Category":  "",
-    "Description":  "Jak \u0026 Daxter Hybrid OpenGOAL (60Hz Sim/Audio) + UE 5.9 (Lumen/Nanite Visual Body) PoC",
+    "Description":  "Jak and Daxter Trilogy Remaster - OpenGOAL (60Hz Sim/Audio) + UE 5.9 (Lumen/Nanite)",
     "Modules":  [
                     {
                         "Name":  "JakHybridUE",
