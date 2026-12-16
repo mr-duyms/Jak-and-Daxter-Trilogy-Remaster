@@ -1,55 +1,82 @@
-{
-  "version": "0.1.0-alpha",
-  "released": "2026-12-16",
-  "changed_zips": [
-    "01_Core_Project_Code_Binaries_Jak1World.zip"
-  ],
-  "release_url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.0-alpha",
-  "notes": "Initial UE 5.9 Trilogy Hub alpha: OpenGOAL 60 Hz bridge, authentic PS2 2D overlay, Zoomer boat, Furry Daxter, live 8x5 Eye Atlas, and 327 remastered meshes & AI-upscaled/HD PBR textures.",
-  "screenshots": [
-    {
-      "src": "assets/shots/sandover_overlook.jpg",
-      "caption": "Sandover Village Overlook — Lumen GI & SingleLayerWater Ocean"
-    },
-    {
-      "src": "assets/shots/crates_and_orbs.jpg",
-      "caption": "Remastered PBR Eco Crates & Precursor Orbs"
-    },
-    {
-      "src": "assets/shots/trilogy_hub.jpg",
-      "caption": "Unified 3-Game Trilogy Hub over Live 3D Sandover"
-    }
-  ],
-  "recent_fixes": [
-    {
-      "sha": "0d26e99",
-      "date": "2026-12-16",
-      "summary": "Include 327 remastered meshes, AI-upscaled/HD PBR textures & turnkey Setup.ps1 import pipeline",
-      "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/0d26e99"
-    },
-    {
-      "sha": "f8b21f5",
-      "date": "2026-12-16",
-      "summary": "Fix live 8x5 eye atlas, mouth morphs, OG opening cast, furry Daxter, sprites, and sky/warpgate visuals",
-      "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/f8b21f5"
-    },
-    {
-      "sha": "6cd697c",
-      "date": "2026-12-16",
-      "summary": "Pre-release polish: New Game intro cutscenes, full Trilogy Lobby, Ottselesque fonts, PS2 menu overlay & Daxter V3 rig fix",
-      "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/6cd697c"
-    },
-    {
-      "sha": "fcca679",
-      "date": "2026-12-16",
-      "summary": "Upgrade JakHybridUE to Unreal Engine 5.9 and verify live",
-      "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/fcca679"
-    },
-    {
-      "sha": "84c7980",
-      "date": "2026-12-16",
-      "summary": "Continuous Trilogy launcher, authentic OG 2D overlay, Zoomer boat, cross-game powers & custom overrides",
-      "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/84c7980"
-    }
-  ]
+﻿{
+    "version":  "0.1.1-alpha",
+    "released":  "2026-12-17",
+    "changed_zips":  [
+                         "01_Core_Project_Code_Binaries_Jak1World.zip"
+                     ],
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.1-alpha",
+    "notes":  "Major trilogy bug-bash and feature update: restored Jak 1 Progress/Options menu text; fixed Jak 2/3 Progress Ring premultiplied alpha layering; fixed Fisherman\u0027s Boat Zoomer driving, water hover and dock dismount; removed fake warp gates and wired real in-game Warp Gates to unlocked destinations; fixed Original Title Menu boot and Jak 3 pre-intro-start opening cutscene; exported Jak 3 Wasteland HFRAG terrain so the opening desert ground renders cleanly; added story-complete Next-Game Progression at Samos\u0027s Hut (Jak 1 -\u003e Jak II) and Haven City Port (Jak II -\u003e Jak 3); and fixed Jak 2/3 ocean visibility and coastal heights.",
+    "screenshots":  [
+                        {
+                            "src":  "assets/releases/v0.1.1-alpha/shot_01.jpg",
+                            "caption":  "verify_jak3_intro_fixed"
+                        },
+                        {
+                            "src":  "assets/releases/v0.1.1-alpha/shot_02.jpg",
+                            "caption":  "verify_jak3_ctyport_water"
+                        },
+                        {
+                            "src":  "assets/releases/v0.1.1-alpha/shot_03.jpg",
+                            "caption":  "verify_boat_driving"
+                        },
+                        {
+                            "src":  "assets/releases/v0.1.1-alpha/shot_04.jpg",
+                            "caption":  "verify_jak2_ring"
+                        },
+                        {
+                            "src":  "assets/releases/v0.1.1-alpha/shot_05.jpg",
+                            "caption":  "verify_jak1_menu"
+                        }
+                    ],
+    "recent_fixes":  [
+                         {
+                             "sha":  "7d205db",
+                             "date":  "2026-12-17",
+                             "summary":  "Fix Jak 1-3 UI layering, Zoomer Boat driving/dismount, real Warp Gates, story progression \u0026 Jak 3 HFRAG/ocean",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/7d205db"
+                         },
+                         {
+                             "sha":  "53b2e90",
+                             "date":  "2026-12-16",
+                             "summary":  "Fix Jak 1-3 playtest bugs: blerc morph normalization, welded fur/COLOR_0, Misty Dark Eco pool, overlay distorter/glow filtering, Dev Mode debug gating, and Jak 2/3 Progress menus",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/53b2e90"
+                         },
+                         {
+                             "sha":  "898864a",
+                             "date":  "2026-12-16",
+                             "summary":  "Add release testing screenshots and clickable Update Available banner in Trilogy Launcher",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/898864a"
+                         },
+                         {
+                             "sha":  "d8edf93",
+                             "date":  "2026-12-16",
+                             "summary":  "Add CODEOWNERS requiring maintainer review on all PRs",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/d8edf93"
+                         },
+                         {
+                             "sha":  "5336055",
+                             "date":  "2026-12-16",
+                             "summary":  "Add automatic live GitHub commits changelog and release auto-notes",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/5336055"
+                         },
+                         {
+                             "sha":  "848133f",
+                             "date":  "2026-12-16",
+                             "summary":  "Include live website URL in publish_release.ps1 release notes",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/848133f"
+                         },
+                         {
+                             "sha":  "db59416",
+                             "date":  "2026-12-16",
+                             "summary":  "Add release v0.1.0-alpha manifests, Play.cmd auto-update check, and live website changelog",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/db59416"
+                         },
+                         {
+                             "sha":  "86c496b",
+                             "date":  "2026-12-16",
+                             "summary":  "Fix mobile navbar drawer and upgrade website with Trilogy Era switcher, Precursor relics, and Orb Hunt",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/86c496b"
+                         }
+                     ]
 }
+
