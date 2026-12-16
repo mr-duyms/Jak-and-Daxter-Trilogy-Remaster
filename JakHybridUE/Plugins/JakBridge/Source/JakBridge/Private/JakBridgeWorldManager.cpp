@@ -2314,6 +2314,6 @@ void AJakBridgeWorldManager::UpdateZoomerBoatVisual(const JakBridgeFrameSlot& Fr
 		const FVector UpTilted = (FVector::UpVector + Right * FMath::Tan(Roll)).GetSafeNormal();
 		const FVector OrthoRight = FVector::CrossProduct(Fwd, UpTilted).GetSafeNormal();
 		const FRotator BoatRot = FMatrix(OrthoRight, Fwd, UpTilted, FVector::ZeroVector).Rotator();
-		ZoomerBoatActor->SetActorLocationAndRotation(JakUE + FVector(0.0f, 0.0f, -60.0f), BoatRot);
+		ZoomerBoatActor->SetActorLocationAndRotation(JakUE + FVector(0.0f, 0.0f, -65.0f), BoatRot);
 	}
 }

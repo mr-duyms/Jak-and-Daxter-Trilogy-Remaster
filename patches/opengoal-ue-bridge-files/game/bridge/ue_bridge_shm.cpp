@@ -1024,7 +1024,7 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
           pos_m[0] += g_boat_vel_xz_mps[0] * dt;
           pos_m[2] += g_boat_vel_xz_mps[1] * dt;
 
-          const float water_hover_y = 1.45f + 0.08f * std::sin(static_cast<float>(slot.frame_seq) * 0.08f);
+          const float water_hover_y = 0.85f + 0.06f * std::sin(static_cast<float>(slot.frame_seq) * 0.08f);
           if (cross && !g_boat_prev_cross && pos_m[1] <= water_hover_y + 0.55f) {
             g_boat_vel_y_mps = 14.0f;
           }
