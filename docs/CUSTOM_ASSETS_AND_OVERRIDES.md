@@ -1,7 +1,7 @@
 # Custom Assets & Legal BYO-ISO Split
 
-## Code-Only Public Distribution vs. Local Game Assets
-This repository strictly contains **code, shaders, build scripts, and documentation**. It contains **no** Sony / Naughty Dog copyrighted ISOs, extracted `.DGO` / `.fr3` game archives, `.uasset` / `.umap` files, or third-party Marketplace plugins (`Water/`, `Content/`).
+## Bundled Remaster Assets vs. Local Game Content
+This repository includes **code, shaders, build scripts, documentation, and the team's remastered meshes, AI-upscaled PBR textures, HD replacement textures, custom eyes, and HD HUD assets** under `JakHybridUE/RawAssets/` (auto-imported into Unreal by `Setup.ps1` via `tools/import_remaster_assets.py`). It does **not** contain PS2 ISOs, extracted `.DGO` / `.fr3` game archives, compiled `.uasset` / `.umap` files (`JakHybridUE/Content/`), or third-party Marketplace plugins (`Water/`).
 
 Every player builds the base game data legally on their own machine using their own PS2 ISO via **Setup.ps1** (or inside the **Setup & Overrides** drawer in `SJakTrilogyLauncher`).
 

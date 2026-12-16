@@ -13,11 +13,25 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT_DIR / "tools" / "joint_dumps"
 RAW_MERC_DIR = ROOT_DIR / "JakHybridUE" / "RawAssets" / "MercActors"
 
-CANDIDATE_LEVEL_DIRS = [
-    ROOT_DIR / "opengoal" / "decompiler_out" / "jak1" / "levels",
-    Path(r"C:\Users\joshd\Documents\Jak_OldAttempts\JakRemaster\external\opengoal\data\decompiler_out\jak1\levels"),
-    Path(r"C:\Users\joshd\Documents\active\jak1\data\decompiler_out\jak1\levels"),
-]
+def _candidate_level_dirs() -> list[Path]:
+    dirs: list[Path] = []
+    ss_path = ROOT_DIR / "setup_settings.json"
+    if ss_path.is_file():
+        try:
+            cfg = json.loads(ss_path.read_text(encoding="utf-8"))
+            val = cfg.get("jak1_data_root", "")
+            if val:
+                dirs.append(Path(val) / "decompiler_out" / "jak1" / "levels")
+        except Exception:
+            pass
+    dirs.extend([
+        ROOT_DIR / "gamedata" / "jak1" / "data" / "decompiler_out" / "jak1" / "levels",
+        ROOT_DIR / "opengoal" / "decompiler_out" / "jak1" / "levels",
+    ])
+    return dirs
+
+
+CANDIDATE_LEVEL_DIRS = _candidate_level_dirs()
 
 
 def read_glb_json(path: Path) -> dict | None:

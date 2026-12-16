@@ -4,4 +4,7 @@
 *.bat text eol=crlf
 *.ps1 text eol=crlf
 *.patch -text
-# No Git LFS in use: the repo holds no binary assets.
+# Binary remaster meshes & textures (stored in plain Git; ~400 MB total, max 23 MB/file — avoids GitHub Free's 1 GB/month LFS bandwidth cap)
+*.glb binary
+*.png binary
+*.jpg binary

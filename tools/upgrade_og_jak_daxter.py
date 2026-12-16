@@ -16,6 +16,7 @@ NEVER touches sidekick-human.
 """
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -25,10 +26,33 @@ import numpy as np
 from mathutils import Vector  # type: ignore
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEC_LEVELS = Path(r"C:\Users\joshd\Documents\Jak_OldAttempts\JakRemaster\external\opengoal\data\decompiler_out\jak1\levels")
 CHARS_DIR = REPO_ROOT / "JakHybridUE" / "RawAssets" / "Characters"
 NPCS_DIR = REPO_ROOT / "JakHybridUE" / "RawAssets" / "NPCs"
-BABAK_V2_SRC = Path(r"C:\Users\joshd\Documents\Jak_OldAttempts\JakRemasterV2\baked\characters\babak_v2\babak_v2_ue.glb")
+BABAK_V2_SRC = CHARS_DIR / "babak_v2_ue.glb"
+
+
+def _resolve_dec_levels() -> Path:
+    candidates: list[Path] = []
+    ss_path = REPO_ROOT / "setup_settings.json"
+    if ss_path.is_file():
+        try:
+            cfg = json.loads(ss_path.read_text(encoding="utf-8"))
+            val = cfg.get("jak1_data_root", "")
+            if val:
+                candidates.append(Path(val) / "decompiler_out" / "jak1" / "levels")
+        except Exception:
+            pass
+    candidates.extend([
+        REPO_ROOT / "gamedata" / "jak1" / "data" / "decompiler_out" / "jak1" / "levels",
+        REPO_ROOT / "opengoal" / "decompiler_out" / "jak1" / "levels",
+    ])
+    for c in candidates:
+        if c.is_dir():
+            return c
+    return candidates[0]
+
+
+DEC_LEVELS = _resolve_dec_levels()
 
 DAXTER_FUR_MATS = {
     "sk-solidorangefur",

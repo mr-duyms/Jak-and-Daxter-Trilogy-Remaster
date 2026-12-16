@@ -1,4 +1,4 @@
-"""Build c:/Users/joshd/Documents/JakAndDaxterTrilogyRemaster/JakTextureTool/ for reimagining Upgraded OG Jak textures.
+"""Build JakTextureTool/ in repo root for reimagining Upgraded OG Jak textures.
 
 Reads eichar_upgraded_ue.glb / eichar-lod0.glb (exact UV layout & 11 non-eye textures) and
 jak_v3_ue.glb (user's high-poly V3 Jak model as visual reference).
@@ -40,7 +40,28 @@ BLENDER_EXE = Path(r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TOOL_DIR = REPO_ROOT / "JakTextureTool"
 EICHAR_UPGRADED = REPO_ROOT / "JakHybridUE" / "RawAssets" / "Characters" / "eichar_upgraded_ue.glb"
-EICHAR_DEC = Path(r"C:\Users\joshd\Documents\Jak_OldAttempts\JakRemaster\external\opengoal\data\decompiler_out\jak1\levels\common\eichar-lod0.glb")
+def _resolve_eichar_dec() -> Path:
+    candidates: list[Path] = []
+    ss_path = REPO_ROOT / "setup_settings.json"
+    if ss_path.is_file():
+        try:
+            cfg = json.loads(ss_path.read_text(encoding="utf-8"))
+            val = cfg.get("jak1_data_root", "")
+            if val:
+                candidates.append(Path(val) / "decompiler_out" / "jak1" / "levels" / "common" / "eichar-lod0.glb")
+        except Exception:
+            pass
+    candidates.extend([
+        REPO_ROOT / "gamedata" / "jak1" / "data" / "decompiler_out" / "jak1" / "levels" / "common" / "eichar-lod0.glb",
+        REPO_ROOT / "opengoal" / "decompiler_out" / "jak1" / "levels" / "common" / "eichar-lod0.glb",
+    ])
+    for c in candidates:
+        if c.is_file():
+            return c
+    return candidates[0]
+
+
+EICHAR_DEC = _resolve_eichar_dec()
 JAK_V3 = REPO_ROOT / "JakHybridUE" / "RawAssets" / "Characters" / "jak_v3_ue.glb"
 
 TEX_SIZE = 1024

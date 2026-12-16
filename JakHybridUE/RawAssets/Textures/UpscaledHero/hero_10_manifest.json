@@ -1,0 +1,196 @@
+{
+  "hero_sets": [
+    {
+      "key": "01_hut_wood_floor",
+      "ue_prefix": "T_JakUp_01_hut_wood_floor",
+      "description": "Sandover hut interior wood floor",
+      "match_substrings": [
+        "vil-woodfloor"
+      ],
+      "exclude_substrings": [],
+      "apply_detail_normal": false,
+      "files": {
+        "BC": "T_JakUp_01_hut_wood_floor_BC.png",
+        "N": "T_JakUp_01_hut_wood_floor_N.png",
+        "R": "T_JakUp_01_hut_wood_floor_R.png",
+        "H": "T_JakUp_01_hut_wood_floor_H.png"
+      },
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/01_hut_wood_floor.png"
+    },
+    {
+      "key": "02_hut_plank_wood",
+      "ue_prefix": "T_JakUp_02_hut_plank_wood",
+      "description": "Sandover / Beach / Training plank wood & benches",
+      "match_substrings": [
+        "vil-plankwood",
+        "bch-plankwood",
+        "vil-bench-wood",
+        "bch-bench-wood"
+      ],
+      "exclude_substrings": [],
+      "apply_detail_normal": false,
+      "files": {
+        "BC": "T_JakUp_02_hut_plank_wood_BC.png",
+        "N": "T_JakUp_02_hut_plank_wood_N.png",
+        "R": "T_JakUp_02_hut_plank_wood_R.png",
+        "H": "T_JakUp_02_hut_plank_wood_H.png"
+      },
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/02_hut_plank_wood.png"
+    },
+    {
+      "key": "03_hut_wall_plaster",
+      "ue_prefix": "T_JakUp_03_hut_wall_plaster",
+      "description": "Sandover hut exterior plaster walls",
+      "match_substrings": [
+        "vil-wallplaster"
+      ],
+      "exclude_substrings": [],
+      "apply_detail_normal": true,
+      "files": {
+        "BC": "T_JakUp_03_hut_wall_plaster_BC.png",
+        "N": "T_JakUp_03_hut_wall_plaster_N.png",
+        "R": "T_JakUp_03_hut_wall_plaster_R.png",
+        "H": "T_JakUp_03_hut_wall_plaster_H.png"
+      },
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/03_hut_wall_plaster.png"
+    },
+    {
+      "key": "04_hut_roof_tile",
+      "ue_prefix": "T_JakUp_04_hut_roof_tile",
+      "description": "Sandover terracotta hut roof tiles",
+      "match_substrings": [
+        "vil-hut-roof-tile"
+      ],
+      "exclude_substrings": [],
+      "apply_detail_normal": false,
+      "files": {
+        "BC": "T_JakUp_04_hut_roof_tile_BC.png",
+        "N": "T_JakUp_04_hut_roof_tile_N.png",
+        "R": "T_JakUp_04_hut_roof_tile_R.png",
+        "H": "T_JakUp_04_hut_roof_tile_H.png"
+      },
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/04_hut_roof_tile.png"
+    },
+    {
+      "key": "05_hut_straw_roof",
+      "ue_prefix": "T_JakUp_05_hut_straw_roof",
+      "description": "Sandover / Beach thatched straw roofs (excludes cutout trim)",
+      "match_substrings": [
+        "sages-strawroof",
+        "strawroof"
+      ],
+      "exclude_substrings": [
+        "trim"
+      ],
+      "apply_detail_normal": false,
+      "files": {
+        "BC": "T_JakUp_05_hut_straw_roof_BC.png",
+        "N": "T_JakUp_05_hut_straw_roof_N.png",
+        "R": "T_JakUp_05_hut_straw_roof_R.png",
+        "H": "T_JakUp_05_hut_straw_roof_H.png"
+      },
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/05_hut_straw_roof.png"
+    },
+    {
+      "key": "06_samos_rug",
+      "ue_prefix": "T_JakUp_06_samos_rug",
+      "description": "Samos's hut woven rug (excludes cutout fringe edge)",
+      "match_substrings": [
+        "vil-rug"
+      ],
+      "exclude_substrings": [
+        "edge"
+      ],
+      "apply_detail_normal": false,
+      "files": {
+        "BC": "T_JakUp_06_samos_rug_BC.png",
+        "N": "T_JakUp_06_samos_rug_N.png",
+        "R": "T_JakUp_06_samos_rug_R.png",
+        "H": "T_JakUp_06_samos_rug_H.png"
+      },
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/06_samos_rug.png"
+    },
+    {
+      "key": "09_beach_rock",
+      "ue_prefix": "T_JakUp_09_beach_rock",
+      "description": "Sandover / Sentinel Beach / Training / Fire Canyon sandstone cliffs",
+      "match_substrings": [
+        "bch-beachrock",
+        "vil-beachrock",
+        "tra-beachrock"
+      ],
+      "exclude_substrings": [
+        "shrub"
+      ],
+      "apply_detail_normal": true,
+      "files": {
+        "BC": "T_JakUp_09_beach_rock_BC.png",
+        "N": "T_JakUp_09_beach_rock_N.png",
+        "R": "T_JakUp_09_beach_rock_R.png",
+        "H": "T_JakUp_09_beach_rock_H.png"
+      },
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/09_beach_rock.png"
+    },
+    {
+      "key": "10_beach_path",
+      "ue_prefix": "T_JakUp_10_beach_path",
+      "description": "Sandover / Beach / Jungle sandy dirt paths",
+      "match_substrings": [
+        "bch-path",
+        "beach-01path"
+      ],
+      "exclude_substrings": [],
+      "apply_detail_normal": true,
+      "files": {
+        "BC": "T_JakUp_10_beach_path_BC.png",
+        "N": "T_JakUp_10_beach_path_N.png",
+        "R": "T_JakUp_10_beach_path_R.png",
+        "H": "T_JakUp_10_beach_path_H.png"
+      },
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/10_beach_path.png"
+    },
+    {
+      "key": "11_beach_idol_brick",
+      "ue_prefix": "T_JakUp_11_beach_idol_brick",
+      "description": "Sentinel Beach carved stone idol bricks & outpost walls",
+      "match_substrings": [
+        "bch-idol-brick",
+        "outpostwall"
+      ],
+      "exclude_substrings": [
+        "lores"
+      ],
+      "apply_detail_normal": false,
+      "files": {
+        "BC": "T_JakUp_11_beach_idol_brick_BC.png",
+        "N": "T_JakUp_11_beach_idol_brick_N.png",
+        "R": "T_JakUp_11_beach_idol_brick_R.png",
+        "H": "T_JakUp_11_beach_idol_brick_H.png"
+      },
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/11_beach_idol_brick.png"
+    },
+    {
+      "key": "12_village_leafy_ground",
+      "ue_prefix": "T_JakUp_12_village_leafy_ground",
+      "description": "Sandover / Beach / Jungle grassy meadow turf",
+      "match_substrings": [
+        "vil1-jng-leafyground",
+        "bch-leafyground",
+        "jng-leafyground"
+      ],
+      "exclude_substrings": [
+        "hang",
+        "swp-",
+        "fin-"
+      ],
+      "apply_detail_normal": true,
+      "files": {
+        "BC": "T_JakUp_12_village_leafy_ground_BC.png",
+        "N": "T_JakUp_12_village_leafy_ground_N.png",
+        "R": "T_JakUp_12_village_leafy_ground_R.png",
+        "H": "T_JakUp_12_village_leafy_ground_H.png"
+      },
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/12_village_leafy_ground.png"
+    }
+  ]
+}

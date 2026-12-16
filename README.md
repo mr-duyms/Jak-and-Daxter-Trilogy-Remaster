@@ -8,7 +8,7 @@ This project is **not affiliated with, endorsed by, or sponsored by Naughty Dog 
 
 ## You must own the game
 
-This repository contains **code only**. It does **not** include the game, the ISO, or any extracted models, textures, audio or levels. You need your own legally owned copy of *Jak and Daxter: The Precursor Legacy* (PS2 disc image / ISO). Setup reads your ISO on your own PC and builds the game data there, the same way the OpenGOAL launcher does.
+This repository includes our original code, build scripts, and the team's remastered meshes, AI-upscaled textures, HD replacement textures, custom eyes, and HD HUD assets under `JakHybridUE/RawAssets/`. It does **not** include the game ISO, compiled `.uasset`/`.umap` files, or extracted game audio/levels. You need your own legally owned copy of *Jak and Daxter: The Precursor Legacy* (PS2 disc image / ISO). Setup reads your ISO on your own PC and builds the base game data there, the same way the OpenGOAL launcher does.
 
 Do not share extracted game files or generated Unreal content with anyone.
 
@@ -60,7 +60,7 @@ Double-click `Setup.cmd` (or run `Setup.ps1`). It will:
 3. Ask for the path to your Jak 1 ISO (or pass `-IsoPath "D:\path\to\your.iso"`).
 4. Build OpenGOAL (`gk`, `goalc`, `extractor`, `decompiler`) with MSVC + Ninja.
 5. Extract, decompile and compile your ISO into `gamedata\jak1\data`, then rip levels/actors/textures (stays on your PC, never committed).
-6. Import the levels and characters from your extracted `decompiler_out` GLBs into Unreal (`tools/import_from_opengoal.py` + `tools/rebuild_water_single_layer.py`, path-portable).
+6. Import the levels and characters from your extracted `decompiler_out` GLBs and apply the bundled remaster meshes, AI-upscaled PBR textures, HD replacements, and HD HUD assets into Unreal (`tools/import_from_opengoal.py` + `tools/rebuild_water_single_layer.py` + `tools/import_remaster_assets.py`, path-portable).
 7. Build the Unreal project (`JakHybridUEEditor`, Win64 Development).
 8. Write `setup_settings.json` (local only, gitignored).
 
@@ -87,9 +87,9 @@ When the launcher Setup screen is opened (`SETUP & OVERRIDES` / `[O]`), pick you
 ## Current state
 
 This repo now includes the complete path-portable fresh-clone pipeline:
-- `Setup.cmd` / `Setup.ps1` builds OpenGOAL, extracts your own legal ISO, runs `tools/sanitize_gltf_joints.py` + `tools/import_from_opengoal.py` + `tools/rebuild_water_single_layer.py` to generate UE 5.9 maps/materials/ocean locally, and compiles `JakHybridUEEditor`.
+- `Setup.cmd` / `Setup.ps1` builds OpenGOAL, extracts your own legal ISO, runs `tools/sanitize_gltf_joints.py` + `tools/import_from_opengoal.py` + `tools/rebuild_water_single_layer.py` + `tools/import_remaster_assets.py` to generate UE 5.9 maps/materials/ocean and import the bundled remaster meshes & AI-upscaled/HD textures locally, and compiles `JakHybridUEEditor`.
 - **Single-click launch:** Double-click `Play.cmd` to open the live Sandover Trilogy Hub.
-- A fresh clone still has **no copyrighted Unreal content committed** (`Content/`, `RawAssets/`, `decompiler_out/`, `opengoal/`, `CustomOverrides/Fonts/*.otf` are gitignored) — everything game-specific is built on your PC from your own ISO.
+- A fresh clone excludes generated `.uasset`/`.umap` files (`JakHybridUE/Content/`), ISO extracts (`decompiler_out/`, `opengoal/`), and optional `CustomOverrides/Fonts/*.otf`, while including all remaster source meshes and textures under `JakHybridUE/RawAssets/` (~400 MB) — everything Unreal-compiled is built cleanly on your PC from your own ISO + the included remaster assets.
 - Stage 4 (runtime asset loading without Unreal Editor) and Stage 5 (packaged release) are tracked in [docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md) and [docs/WATER_EVALUATION.md](docs/WATER_EVALUATION.md).
 
 ## Publishing to GitHub (Repo Owner)

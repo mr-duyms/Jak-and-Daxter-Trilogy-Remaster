@@ -7,9 +7,10 @@ Before submitting code, art, shaders, or docs, please read and sign [CONTRIBUTOR
 
 > **Note for maintainer:** Currently [LICENSE](LICENSE) lists MIT for the initial skeleton while [CONTRIBUTOR_AGREEMENT.md](CONTRIBUTOR_AGREEMENT.md) specifies CC BY-NC-SA 4.0 for contributions. Please keep your contributions compatible with the Contributor Agreement, and avoid adding any non-original or commercial-only assets.
 
-## 2. Hard Rules (Code-Only Repo)
-1. **Never commit or upload Naughty Dog / Sony copyrighted material.**
-   - No `.iso`, `.bin`, `.chd`, `iso_data/`, `decompiler_out/`, `gamedata/`, `JakHybridUE/Content/`, `JakHybridUE/RawAssets/`, `.uasset`, `.umap`, `.glb`, `.gltf`, `.vag`, `.sbk`, `.mus`, `.str`, or gameplay screenshots/videos.
+## 2. Hard Rules (No ISOs, Compiled Content, or Marketplace Packs)
+1. **Never commit or upload PS2 ISOs, compiled Unreal content, or raw game extracts.**
+   - No `.iso`, `.bin`, `.chd`, `iso_data/`, `decompiler_out/`, `gamedata/`, `JakHybridUE/Content/`, `.uasset`, `.umap`, `.vag`, `.sbk`, `.mus`, `.str`, or gameplay screenshots/videos.
+   - Remastered meshes and AI-upscaled/HD source textures belong under the allow-listed `JakHybridUE/RawAssets/` subdirectories (`Characters/`, `Collectables/`, `FoliageKit/`, `NPCs/`, `Textures/`, `UI/OGHud/`).
 2. **Never commit third-party Marketplace asset packs or non-redistributable plugins.**
    - Use Unreal Engine's built-in plugins (such as `Water`) or procedurally generated Python/C++ material builders instead.
 3. **Never hardcode personal machine paths** (such as `C:/Users/<name>/...`). Use repo-relative paths, `FPaths::ProjectDir()`, `setup_settings.json`, or `JAK_DATA_ROOT`.

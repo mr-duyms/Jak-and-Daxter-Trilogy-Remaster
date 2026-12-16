@@ -24,7 +24,7 @@ gamedata/
 **/out/build/
 /opengoal/
 JakHybridUE/Content/
-JakHybridUE/RawAssets/
+JakHybridUE/RawAssets/*
 Textures_For_AI_Upscale/
 \[ANTIQUATED\] UserArtKit/
 tools/joint_dumps/
@@ -142,8 +142,6 @@ opengoal_config/OpenGOAL/*/settings/input-settings.json
 /tools/stage_user_upscaled_batch.py
 /tools/stage_v2_hero_textures.py
 /tools/tone_match_and_bake_pbr.py
-/tools/wire_upscaled_hero_textures.py
-/tools/wire_user_upscaled_batch.py
 /tools/generate_trilogy_joint_dumps.py
 
 # ---------- Generated JakTextureTool textures (rebuilt by tools/build_jak_texture_tool.py) ----------
@@ -151,3 +149,52 @@ JakTextureTool/01_Original_Jak_Textures/
 JakTextureTool/02_UV_Guides/
 JakTextureTool/03_Reference_Jak_V3/
 JakTextureTool/04_Put_Reimagined_Textures_Here/
+
+# ---------- Included Remaster Meshes & AI-Upscaled / HD Textures ----------
+!JakHybridUE/RawAssets/Characters/
+JakHybridUE/RawAssets/Characters/*
+!JakHybridUE/RawAssets/Characters/babak_v2_ue.glb
+!JakHybridUE/RawAssets/Characters/daxter_v2_ue.glb
+!JakHybridUE/RawAssets/Characters/daxter_v3_ue.glb
+!JakHybridUE/RawAssets/Characters/eichar_og_morphs_ue.glb
+!JakHybridUE/RawAssets/Characters/eichar_upgraded_ue.glb
+!JakHybridUE/RawAssets/Characters/jak_v3_ue.glb
+!JakHybridUE/RawAssets/Characters/sidekick_og_morphs_ue.glb
+!JakHybridUE/RawAssets/Characters/sidekick_upgraded_ue.glb
+!JakHybridUE/RawAssets/Characters/T_JakFur_StrandNoise.png
+!JakHybridUE/RawAssets/Collectables/
+JakHybridUE/RawAssets/Collectables/*
+!JakHybridUE/RawAssets/Collectables/SM_JakCrateIronV2_Aligned.glb
+!JakHybridUE/RawAssets/Collectables/SM_JakCrateWoodV2_Aligned.glb
+!JakHybridUE/RawAssets/Collectables/SM_JakOrb_Clean.glb
+!JakHybridUE/RawAssets/Collectables/buzzer-lod0.glb
+!JakHybridUE/RawAssets/Collectables/fuel-cell-lod0.glb
+!JakHybridUE/RawAssets/FoliageKit/
+JakHybridUE/RawAssets/FoliageKit/*
+!JakHybridUE/RawAssets/FoliageKit/*.glb
+!JakHybridUE/RawAssets/NPCs/
+JakHybridUE/RawAssets/NPCs/*
+!JakHybridUE/RawAssets/NPCs/*_morphs_ue.glb
+!JakHybridUE/RawAssets/Textures/
+JakHybridUE/RawAssets/Textures/*
+!JakHybridUE/RawAssets/Textures/*.png
+!JakHybridUE/RawAssets/Textures/*.json
+!JakHybridUE/RawAssets/Textures/Eyes/
+JakHybridUE/RawAssets/Textures/Eyes/*
+!JakHybridUE/RawAssets/Textures/Eyes/*.png
+!JakHybridUE/RawAssets/Textures/HDRep/
+JakHybridUE/RawAssets/Textures/HDRep/*
+!JakHybridUE/RawAssets/Textures/HDRep/*.png
+!JakHybridUE/RawAssets/Textures/UpscaledHero/
+JakHybridUE/RawAssets/Textures/UpscaledHero/*
+!JakHybridUE/RawAssets/Textures/UpscaledHero/*.png
+!JakHybridUE/RawAssets/Textures/UpscaledHero/*.json
+!JakHybridUE/RawAssets/Textures/UserUpscaled/
+JakHybridUE/RawAssets/Textures/UserUpscaled/*
+!JakHybridUE/RawAssets/Textures/UserUpscaled/*.png
+!JakHybridUE/RawAssets/Textures/UserUpscaled/*.json
+!JakHybridUE/RawAssets/UI/
+JakHybridUE/RawAssets/UI/*
+!JakHybridUE/RawAssets/UI/OGHud/
+JakHybridUE/RawAssets/UI/OGHud/*
+!JakHybridUE/RawAssets/UI/OGHud/*.png

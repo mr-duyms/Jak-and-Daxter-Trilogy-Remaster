@@ -258,6 +258,7 @@ Invoke-Step "import" "Import levels/actors from your extracted ISO into the Unre
   $cmdExe = Join-Path $UE "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
   $impScript = Join-Path $Repo "tools\import_from_opengoal.py"
   $waterScript = Join-Path $Repo "tools\rebuild_water_single_layer.py"
+  $remasterScript = Join-Path $Repo "tools\import_remaster_assets.py"
   $sanScript = Join-Path $Repo "tools\sanitize_gltf_joints.py"
   $levelsDir = Join-Path $DataRoot "decompiler_out\jak1\levels"
   if ((Test-Path $sanScript) -and (Test-Path $levelsDir)) {
@@ -273,6 +274,9 @@ Invoke-Step "import" "Import levels/actors from your extracted ISO into the Unre
   }
   if (Test-Path $waterScript) {
     Invoke-Logged $cmdExe @($UProject, "/Engine/Maps/Entry", "-run=pythonscript", "-script=`"$waterScript`"", "-unattended", "-nop4", "-nosplash")
+  }
+  if (Test-Path $remasterScript) {
+    Invoke-Logged $cmdExe @($UProject, "/Engine/Maps/Entry", "-run=pythonscript", "-script=`"$remasterScript`"", "-unattended", "-nop4", "-nosplash")
   }
 }
 
