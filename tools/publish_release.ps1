@@ -56,6 +56,8 @@ if ($LASTEXITCODE -ne 0) { throw "git push failed" }
 
 $zipList = ($ChangedZips | ForEach-Object { "- ``$_``" }) -join "`n"
 $relNotes = @"
+**Project Website, Showcase, Waitlist & Update Guide:** https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/#updates
+
 $Notes
 
 ### Playtester Build Zip(s) Updated
