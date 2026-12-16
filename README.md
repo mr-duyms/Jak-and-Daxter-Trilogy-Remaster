@@ -1,5 +1,7 @@
 # Jak and Daxter Trilogy Remaster (OpenGOAL + Unreal Engine 5.9 / 5.8)
 
+> **Project Website, Showcase, Playtest Waitlist & Bug Guide:** https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/
+
 > **Status (16 Dec 2026): Stage 2 + Stage 3 Launcher, OG 2D Overlay, Zoomer Boat, Continuous Trilogy, and Custom Overrides landed — upgraded and verified live on Unreal Engine 5.9.0 (`5.9.0-61469031`) with UE 5.8 fallback.** See [Current state](#current-state), [Two File Sets & Launcher Plan](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md), [Continuous Trilogy & Cross-Game Systems](docs/CONTINUOUS_TRILOGY_AND_CROSS_GAME.md), and [Custom Assets & Overrides](docs/CUSTOM_ASSETS_AND_OVERRIDES.md) before you start.
 
 A personal, non-commercial fan project that runs *Jak and Daxter: The Precursor Legacy* (plus early *Jak II* & *Jak 3* support in the shared Trilogy Lobby) with the open-source **OpenGOAL** engine doing the gameplay and audio, and **Unreal Engine 5.9** (with **UE 5.8** fallback) doing the rendering (Lumen/Nanite + `SingleLayerWater`).

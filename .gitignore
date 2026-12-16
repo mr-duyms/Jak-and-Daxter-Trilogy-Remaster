@@ -198,3 +198,8 @@ JakHybridUE/RawAssets/UI/*
 !JakHybridUE/RawAssets/UI/OGHud/
 JakHybridUE/RawAssets/UI/OGHud/*
 !JakHybridUE/RawAssets/UI/OGHud/*.png
+
+# ---------- GitHub Pages Website Assets ----------
+!docs/assets/
+!docs/assets/shots/
+!docs/assets/shots/*.jpg

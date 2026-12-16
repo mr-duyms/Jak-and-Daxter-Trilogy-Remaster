@@ -1,0 +1,1534 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jak and Daxter Trilogy Remaster — OpenGOAL × Unreal Engine 5.9</title>
+  <meta name="description" content="An unofficial, non-commercial fan project unifying Jak and Daxter: The Precursor Legacy, Jak II, and Jak 3 inside Unreal Engine 5.9 driven by OpenGOAL's authentic 60 Hz simulation." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-elevated: #0c1322;
+      --card: rgba(14, 22, 40, 0.82);
+      --card-solid: #0f172a;
+      --inset: #080d19;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-gold: rgba(245, 158, 11, 0.38);
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --gold: #f59e0b;
+      --gold-bright: #fbbf24;
+      --green-eco: #10b981;
+      --blue-eco: #06b6d4;
+      --yellow-eco: #facc15;
+      --dark-eco: #a855f7;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, .font-precursor {
+      font-family: "Cinzel", Georgia, serif;
+      letter-spacing: 0.02em;
+    }
+
+    .font-display {
+      font-family: "Space Grotesk", "Inter", sans-serif;
+    }
+
+    code, pre, .font-mono {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      width: 100%;
+      max-width: 76rem;
+      margin: 0 auto;
+      padding: 0 1.25rem;
+    }
+
+    /* Ambient Eco Background */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse 65% 45% at 12% 10%, rgba(16, 185, 129, 0.10), transparent 60%),
+        radial-gradient(ellipse 55% 40% at 88% 15%, rgba(6, 182, 212, 0.10), transparent 55%),
+        radial-gradient(ellipse 60% 45% at 50% 85%, rgba(245, 158, 11, 0.08), transparent 65%);
+    }
+
+    /* Navbar */
+    .nav-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: rgba(7, 11, 20, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      height: 4.25rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      font-weight: 700;
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 1rem;
+      font-weight: 700;
+      background: linear-gradient(120deg, #fcd34d 0%, #f59e0b 55%, #34d399 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      display: block;
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 0.68rem;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.35rem;
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: #cbd5e1;
+    }
+
+    .nav-links a:hover {
+      color: var(--gold-bright);
+    }
+
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.5rem 0.95rem;
+      border-radius: 0.55rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(16, 185, 129, 0.2));
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      color: #fef3c7;
+      transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .nav-cta:hover {
+      transform: translateY(-1px);
+      border-color: var(--gold-bright);
+      box-shadow: 0 0 20px rgba(245, 158, 11, 0.35);
+    }
+
+    .mobile-toggle {
+      display: none;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      border-radius: 0.5rem;
+      padding: 0.4rem 0.65rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    @media (max-width: 920px) {
+      .nav-links { display: none; }
+      .nav-links.open {
+        display: flex;
+        flex-direction: column;
+        position: absolute;
+        top: 4.25rem;
+        left: 0;
+        right: 0;
+        background: rgba(7, 11, 20, 0.97);
+        border-bottom: 1px solid var(--border);
+        padding: 1rem 1.5rem 1.25rem;
+        align-items: flex-start;
+        gap: 0.85rem;
+      }
+      .mobile-toggle { display: inline-flex; }
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      min-height: min(88vh, 52rem);
+      display: flex;
+      align-items: center;
+      padding: 4.5rem 0 3.5rem;
+      overflow: hidden;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background: url("assets/shots/sandover_overlook.jpg") center center / cover no-repeat;
+      transform: scale(1.03);
+      filter: saturate(1.08) contrast(1.04);
+    }
+
+    .hero-scrim {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(95deg, rgba(7, 11, 20, 0.94) 0%, rgba(7, 11, 20, 0.78) 52%, rgba(7, 11, 20, 0.45) 100%),
+        linear-gradient(180deg, rgba(7, 11, 20, 0.45) 0%, rgba(7, 11, 20, 0.25) 55%, #070b14 100%);
+    }
+
+    #eco-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      max-width: 50rem;
+    }
+
+    .pill-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.3rem 0.85rem;
+      border-radius: 9999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+      margin-bottom: 1.15rem;
+    }
+
+    .pill-dot {
+      width: 0.45rem;
+      height: 0.45rem;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 10px #34d399;
+    }
+
+    .hero h1 {
+      margin: 0 0 1rem;
+      font-size: clamp(2.15rem, 4.7vw, 3.65rem);
+      font-weight: 800;
+      line-height: 1.1;
+      text-shadow: 0 6px 28px rgba(0, 0, 0, 0.65);
+    }
+
+    .hero-grad {
+      background: linear-gradient(125deg, #fef3c7 0%, #fbbf24 40%, #34d399 80%, #38bdf8 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-lead {
+      font-size: clamp(1rem, 1.4vw, 1.16rem);
+      color: #cbd5e1;
+      max-width: 42rem;
+      margin: 0 0 1.85rem;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.85rem 1.45rem;
+      border-radius: 0.65rem;
+      font-weight: 700;
+      font-size: 0.92rem;
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #10b981 100%);
+      color: #070b14;
+      border: 1px solid rgba(252, 211, 77, 0.7);
+      box-shadow: 0 10px 28px rgba(245, 158, 11, 0.3);
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.06);
+      box-shadow: 0 14px 34px rgba(245, 158, 11, 0.42);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.85rem 1.35rem;
+      border-radius: 0.65rem;
+      font-weight: 600;
+      font-size: 0.92rem;
+      background: rgba(15, 23, 42, 0.82);
+      color: #f1f5f9;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      backdrop-filter: blur(8px);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .btn-secondary:hover {
+      transform: translateY(-2px);
+      border-color: #38bdf8;
+      background: rgba(15, 23, 42, 0.95);
+    }
+
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.85rem;
+    }
+
+    @media (max-width: 780px) {
+      .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .stat-chip {
+      background: rgba(9, 14, 28, 0.82);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      border-radius: 0.75rem;
+      padding: 0.85rem 1rem;
+    }
+
+    .stat-num {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+    }
+
+    .stat-lbl {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 0.1rem;
+    }
+
+    /* Sections */
+    section.band {
+      position: relative;
+      z-index: 1;
+      padding: 4.5rem 0;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+    }
+
+    .sec-eyebrow {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--green-eco);
+      margin-bottom: 0.5rem;
+    }
+
+    .sec-title {
+      margin: 0 0 0.75rem;
+      font-size: clamp(1.6rem, 3vw, 2.35rem);
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .sec-lead {
+      margin: 0 0 2.25rem;
+      max-width: 46rem;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    /* Eco Cards */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    @media (max-width: 860px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .eco-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      padding: 1.45rem;
+      backdrop-filter: blur(10px);
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .eco-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+    }
+
+    .eco-green { border-top: 3px solid var(--green-eco); }
+    .eco-blue { border-top: 3px solid var(--blue-eco); }
+    .eco-yellow { border-top: 3px solid var(--yellow-eco); }
+    .eco-dark { border-top: 3px solid var(--dark-eco); }
+    .eco-gold { border-top: 3px solid var(--gold); }
+
+    .eco-badge {
+      display: inline-block;
+      padding: 0.2rem 0.65rem;
+      border-radius: 9999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-bottom: 0.75rem;
+    }
+
+    .badge-green { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .badge-blue { background: rgba(6, 182, 212, 0.16); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.4); }
+    .badge-yellow { background: rgba(250, 204, 21, 0.15); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.4); }
+    .badge-dark { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.4); }
+    .badge-gold { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
+
+    .eco-card h3 {
+      margin: 0 0 0.5rem;
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .eco-card p, .eco-card li {
+      color: #cbd5e1;
+      font-size: 0.91rem;
+    }
+
+    .eco-card ul {
+      margin: 0.65rem 0 0;
+      padding-left: 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    /* Story Callout */
+    .story-box {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), rgba(16, 185, 129, 0.08));
+      border: 1px solid var(--border-gold);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      margin-bottom: 1.75rem;
+    }
+
+    /* Bento Showcase */
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 1rem;
+    }
+
+    .shot-card {
+      position: relative;
+      border-radius: 0.95rem;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0a101d;
+      cursor: pointer;
+      group: true;
+      min-height: 15.5rem;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .shot-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(251, 191, 36, 0.6);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    .shot-span-4 { grid-column: span 4; min-height: 22rem; }
+    .shot-span-2 { grid-column: span 2; min-height: 22rem; }
+    .shot-span-3 { grid-column: span 3; min-height: 18rem; }
+
+    @media (max-width: 860px) {
+      .bento { grid-template-columns: 1fr; }
+      .shot-span-4, .shot-span-2, .shot-span-3 { grid-column: span 1; min-height: 15rem; }
+    }
+
+    .shot-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.4s ease;
+    }
+
+    .shot-card:hover img { transform: scale(1.04); }
+
+    .shot-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, transparent 40%, rgba(7, 11, 20, 0.92) 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 1.15rem;
+    }
+
+    .shot-tag {
+      display: inline-block;
+      align-self: flex-start;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 0.16rem 0.55rem;
+      border-radius: 9999px;
+      background: rgba(7, 11, 20, 0.85);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fcd34d;
+      margin-bottom: 0.4rem;
+    }
+
+    .shot-title {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .shot-desc {
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      margin-top: 0.15rem;
+    }
+
+    /* Pipeline Diagram */
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 2.25rem;
+    }
+
+    @media (max-width: 900px) {
+      .pipeline { grid-template-columns: 1fr; }
+    }
+
+    .pipe-step {
+      position: relative;
+      background: var(--inset);
+      border: 1px solid var(--border);
+      border-radius: 0.85rem;
+      padding: 1rem;
+    }
+
+    .pipe-num {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--blue-eco);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .pipe-name {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #f8fafc;
+      margin: 0.25rem 0;
+    }
+
+    .pipe-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    /* Tabs */
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .tab-btn {
+      cursor: pointer;
+      padding: 0.5rem 0.95rem;
+      border-radius: 0.55rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      background: var(--inset);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.22), rgba(16, 185, 129, 0.22));
+      color: #f8fafc;
+      border-color: rgba(6, 182, 212, 0.6);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .key-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    .key-table th, .key-table td {
+      text-align: left;
+      padding: 0.65rem 0.75rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+
+    .key-table th {
+      color: var(--muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 0.15rem 0.45rem;
+      font-size: 0.78rem;
+      font-family: "JetBrains Mono", monospace;
+      color: #fef3c7;
+      background: #1e293b;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: 0.35rem;
+    }
+
+    /* Form Controls */
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+
+    @media (max-width: 680px) {
+      .field-grid { grid-template-columns: 1fr; }
+    }
+
+    label.lbl {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 0.35rem;
+    }
+
+    input[type="text"], select, textarea {
+      width: 100%;
+      background: var(--inset);
+      border: 1px solid var(--border);
+      border-radius: 0.55rem;
+      padding: 0.6rem 0.75rem;
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    input[type="text"]:focus, select:focus, textarea:focus {
+      border-color: var(--gold);
+    }
+
+    .chk-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+      padding-top: 0.2rem;
+    }
+
+    .chk-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 0.5rem;
+      background: var(--inset);
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+
+    .warn-box {
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: 0.65rem;
+      padding: 0.75rem 0.95rem;
+      font-size: 0.82rem;
+      color: #fde68a;
+      margin: 0.85rem 0;
+    }
+
+    /* Code Copy Blocks */
+    .code-box {
+      position: relative;
+      background: var(--inset);
+      border: 1px solid var(--border);
+      border-radius: 0.7rem;
+      padding: 0.85rem 5.5rem 0.85rem 1rem;
+      margin: 0.65rem 0;
+      overflow-x: auto;
+    }
+
+    .code-box pre {
+      margin: 0;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .copy-mini {
+      position: absolute;
+      top: 0.55rem;
+      right: 0.55rem;
+      padding: 0.3rem 0.65rem;
+      border-radius: 0.45rem;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .copy-mini:hover {
+      background: rgba(16, 185, 129, 0.3);
+    }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(4, 7, 14, 0.94);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+
+    .lightbox.open { display: flex; }
+
+    .lightbox-inner {
+      position: relative;
+      max-width: 68rem;
+      width: 100%;
+    }
+
+    .lightbox-img {
+      width: 100%;
+      max-height: 80vh;
+      object-fit: contain;
+      border-radius: 0.75rem;
+      border: 1px solid var(--border-gold);
+      background: #000;
+    }
+
+    .lightbox-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-top: 0.75rem;
+    }
+
+    .lb-btn {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      color: #f8fafc;
+      padding: 0.45rem 0.9rem;
+      border-radius: 0.5rem;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.84rem;
+    }
+
+    .lb-btn:hover { border-color: var(--gold); }
+
+    /* Footer */
+    footer {
+      position: relative;
+      z-index: 1;
+      padding: 2.5rem 0 3.5rem;
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+
+    /* Scroll reveal */
+    .reveal {
+      opacity: 1;
+      transform: none;
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+    .js-ready .reveal {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    .js-ready .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg"></div>
+
+  <!-- Navbar -->
+  <header class="nav-wrap">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <!-- Precursor Orb SVG Emblem -->
+        <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <defs>
+            <radialGradient id="orbGrad" cx="38%" cy="30%" r="68%">
+              <stop offset="0%" stop-color="#fef08a"/>
+              <stop offset="48%" stop-color="#f59e0b"/>
+              <stop offset="100%" stop-color="#78350f"/>
+            </radialGradient>
+          </defs>
+          <ellipse cx="18" cy="18" rx="12" ry="15.5" fill="url(#orbGrad)" stroke="#fcd34d" stroke-width="1.3"/>
+          <path d="M9 14C13 11 23 11 27 14" stroke="#78350f" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M8.5 21C13 24 23 24 27.5 21" stroke="#78350f" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="18" cy="17.5" r="2.6" fill="#fef08a" opacity="0.85"/>
+        </svg>
+        <div>
+          <span class="brand-title">Jak &amp; Daxter Trilogy Remaster</span>
+          <span class="brand-sub">OpenGOAL × Unreal Engine 5.9</span>
+        </div>
+      </a>
+
+      <nav id="nav-links" class="nav-links" aria-label="Main navigation">
+        <a href="#story">Story</a>
+        <a href="#showcase">Showcase</a>
+        <a href="#architecture">How It Works</a>
+        <a href="#waitlist">Playtest Waitlist</a>
+        <a href="#bugs">Bug Guide</a>
+        <a href="#contribute">Contribute</a>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:0.5rem;">
+        <a class="nav-cta" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster" target="_blank" rel="noopener noreferrer">
+          <span>GitHub Repo</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+        <button id="mobile-toggle" class="mobile-toggle" type="button" aria-label="Toggle menu">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section id="top" class="hero">
+    <div class="hero-bg"></div>
+    <div class="hero-scrim"></div>
+    <canvas id="eco-canvas" aria-hidden="true"></canvas>
+
+    <div class="container hero-content">
+      <div class="pill-tag">
+        <span class="pill-dot"></span>
+        <span>Non-Commercial Fan Project • Verified on UE 5.9</span>
+      </div>
+      <h1>
+        The Precursor Trilogy,<br />
+        <span class="hero-grad">Reborn in Unreal Engine 5.9.</span>
+      </h1>
+      <p class="hero-lead">
+        Experience <em>Jak and Daxter: The Precursor Legacy</em>, <em>Jak II</em>, and <em>Jak 3</em> inside one continuous Unreal Engine 5.9 world—powered live at 60 Hz by OpenGOAL's authentic PS2 gameplay, physics, saves, and audio, paired with Lumen, SingleLayerWater, remastered meshes, and AI-upscaled PBR textures.
+      </p>
+
+      <div class="btn-row">
+        <a href="#waitlist" class="btn-primary">Join Private Playtest Waitlist</a>
+        <a href="#contribute" class="btn-secondary">Clone &amp; Build (Developers)</a>
+        <a href="#bugs" class="btn-secondary">Report a Bug</a>
+      </div>
+
+      <div class="hero-stats">
+        <div class="stat-chip">
+          <div class="stat-num">60 Hz</div>
+          <div class="stat-lbl">Authentic OpenGOAL Sim</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-num">UE 5.9</div>
+          <div class="stat-lbl">Lumen + SingleLayerWater</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-num">327 Assets</div>
+          <div class="stat-lbl">Remaster Meshes &amp; HD/PBR</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-num">3-in-1</div>
+          <div class="stat-lbl">Unified Trilogy Lobby</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Story & Features -->
+  <section id="story" class="band">
+    <div class="container">
+      <div class="sec-eyebrow">The Story &amp; Engineering</div>
+      <h2 class="sec-title">Why Bridge OpenGOAL Instead of Rebuilding From Scratch?</h2>
+      <p class="sec-lead">
+        Anyone who has ever played <em>Jak and Daxter</em> knows the magic is in the feel: Jak's spin-kick momentum, roll-jump timing, eco physics, enemy AI, seamless world streaming, and original PS2 menus. Rewriting three PS2 games in C++ loses that soul. So we built a lock-free bridge instead.
+      </p>
+
+      <div class="story-box reveal">
+        <strong style="color:#fcd34d;font-family:'Space Grotesk',sans-serif;">The Idea:</strong>
+        OpenGOAL's compiled GOAL engine runs headless in the background at a rock-solid 60 Hz—handling every jump, punch, checkpoint, dialogue line, cutscene, and VAG/SPU audio track. Every frame, it publishes world state, actor transforms, bone/morph weights, particle sprites, and a live 1280×720 2D HUD overlay through Windows shared memory directly into Unreal Engine 5.9.
+      </div>
+
+      <div class="grid-2">
+        <article class="eco-card eco-green reveal">
+          <span class="eco-badge badge-green">Green Eco • Unified Trilogy</span>
+          <h3>One Trilogy Hub &amp; Continuous Campaign</h3>
+          <p>All three eras live inside a single UE 5.9 project with a live 3D Sandover backdrop, full SDL3 + XInput controller navigation, and shared progression.</p>
+          <ul>
+            <li><strong>Continue Trilogy:</strong> Automatically tracks your active game and latest checkpoint in <code>JakTrilogyCampaign.json</code>.</li>
+            <li><strong>Precursor Rift Gates (<code>[F]</code> / Triangle):</strong> Step through in-world portals connecting Sandover Village, Haven City, and Spargus City.</li>
+            <li><strong>Two Launch Modes:</strong> Jump straight into <em>Fast World</em> or experience the <em>Full OG Title &amp; Intro</em> cutscenes.</li>
+          </ul>
+        </article>
+
+        <article class="eco-card eco-blue reveal">
+          <span class="eco-badge badge-blue">Blue Eco • Authentic Overlay &amp; Zoomer</span>
+          <h3>PS2 2D Overlay + Zoomer-Physics Boat</h3>
+          <p>Original Naughty Dog menus, progress rings, subtitles, and title screens composite straight onto Unreal without losing PS2 authenticity.</p>
+          <ul>
+            <li><strong><code>--ue-overlay</code> Compositor:</strong> Skips OpenGL 3D world buckets and streams crisp 1280×720 UI/cutscene frames via shared memory.</li>
+            <li><strong>Zoomer Boat Mode (<code>[B]</code>):</strong> Replaces the spooled Fisherman's Boat ride with a responsive 60 Hz hover racer featuring boost (<code>Shift</code> / <code>L1</code>) and carving roll banking.</li>
+          </ul>
+        </article>
+
+        <article class="eco-card eco-yellow reveal">
+          <span class="eco-badge badge-yellow">Yellow Eco • Remastered Visuals</span>
+          <h3>Furry Daxter, Live Eye Atlas &amp; HD PBR</h3>
+          <p>Our Git repo ships 327 remastered source meshes and AI-upscaled/HD textures alongside turnkey UE5 shader builders.</p>
+          <ul>
+            <li><strong>Characters &amp; NPCs:</strong> Morph-preserving OG cast, 5-shell Furry Ottsel Daxter, Babak V2, and a live 8×5 Eye Atlas shader with blinking and gaze tracking.</li>
+            <li><strong>Environments &amp; Props:</strong> Remastered PBR crates &amp; Precursor Orbs, AI-upscaled Hero 10 + User Batch 1 PBR maps, 167 HD replacement textures, and <code>SingleLayerWater</code> oceans.</li>
+          </ul>
+        </article>
+
+        <article class="eco-card eco-dark reveal">
+          <span class="eco-badge badge-dark">Dark &amp; Light Eco • Backported Powers</span>
+          <h3>Cross-Game Eco Powers Everywhere</h3>
+          <p>Use iconic powers across every chapter, hooked directly into OpenGOAL's simulation via shared-memory command packets.</p>
+          <ul>
+            <li><strong>Dark Jak Surge (<code>[Z]</code>):</strong> 1.45× sprint boost, amplified jump impulse, and Dark Eco aura lighting.</li>
+            <li><strong>Light Jak Glide (<code>[G]</code> / hold <code>[Space]</code>):</strong> Controlled airborne descent with radiant white-gold Precursor glow.</li>
+            <li><strong>Light Jak Flash Freeze (<code>[X]</code>):</strong> Halves simulation speed (0.5×) with an icy HUD vignette.</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Showcase -->
+  <section id="showcase" class="band">
+    <div class="container">
+      <div class="sec-eyebrow">In-Engine Gallery</div>
+      <h2 class="sec-title">Captured Live in Unreal Engine 5.9</h2>
+      <p class="sec-lead">Click any screenshot below to inspect full resolution in the lightbox.</p>
+
+      <div class="bento">
+        <figure class="shot-card shot-span-4 reveal" data-index="0">
+          <img src="assets/shots/sandover_overlook.jpg" alt="Sandover Village overlook rendered in Unreal Engine 5.9 with SingleLayerWater ocean and Lumen lighting" loading="lazy" />
+          <figcaption class="shot-overlay">
+            <span class="shot-tag">Sandover Village • UE 5.9</span>
+            <div class="shot-title">Lumen Global Illumination &amp; SingleLayerWater Ocean</div>
+            <div class="shot-desc">Full view of Sandover Village, upgraded foliage, cliff PBR textures, and real-time water refraction.</div>
+          </figcaption>
+        </figure>
+
+        <figure class="shot-card shot-span-2 reveal" data-index="1">
+          <img src="assets/shots/trilogy_hub.jpg" alt="Trilogy Hub menu over live 3D Sandover Village with upgraded Jak and Daxter" loading="lazy" />
+          <figcaption class="shot-overlay">
+            <span class="shot-tag">Trilogy Hub</span>
+            <div class="shot-title">Unified 3-Game Lobby</div>
+            <div class="shot-desc">Jak 1, Jak II, and Jak 3 launched from a single Slate overlay over live 3D Sandover.</div>
+          </figcaption>
+        </figure>
+
+        <figure class="shot-card shot-span-2 reveal" data-index="2">
+          <img src="assets/shots/crates_and_orbs.jpg" alt="Remastered PBR Wood/Iron Eco Crates and Precursor Orbs next to Jak and Daxter" loading="lazy" />
+          <figcaption class="shot-overlay">
+            <span class="shot-tag">Remastered Collectables</span>
+            <div class="shot-title">High-Detail Crates &amp; Orbs</div>
+            <div class="shot-desc">Custom bottom-aligned PBR Eco crates, clean Precursor Orbs, and upscaled terrain normals.</div>
+          </figcaption>
+        </figure>
+
+        <figure class="shot-card shot-span-2 reveal" data-index="3">
+          <img src="assets/shots/sandover_palms.jpg" alt="Upgraded tropical palm foliage and Samos hut shoreline in Sandover" loading="lazy" />
+          <figcaption class="shot-overlay">
+            <span class="shot-tag">Foliage &amp; PBR</span>
+            <div class="shot-title">Upscaled Palms &amp; Shorelines</div>
+            <div class="shot-desc">AI-upscaled bark, leaf, and roof textures paired with dense foliage scatter.</div>
+          </figcaption>
+        </figure>
+
+        <figure class="shot-card shot-span-2 reveal" data-index="4">
+          <img src="assets/shots/meadow_iron_crates.jpg" alt="Sentinel Beach cliffside grass and remastered Eco crates" loading="lazy" />
+          <figcaption class="shot-overlay">
+            <span class="shot-tag">Biome Foliage</span>
+            <div class="shot-title">Dense Biome Grass &amp; Props</div>
+            <div class="shot-desc">Instanced grass blades, wildflowers, and crisp shadows driven live by OpenGOAL transforms.</div>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Architecture & Controls -->
+  <section id="architecture" class="band">
+    <div class="container">
+      <div class="sec-eyebrow">Under the Hood</div>
+      <h2 class="sec-title">How the OpenGOAL × UE 5.9 Bridge Works</h2>
+      <p class="sec-lead">Everything legal and clean: OpenGOAL extracts assets from your own PS2 disc image, runs the game logic, and streams visuals into Unreal.</p>
+
+      <div class="pipeline reveal">
+        <div class="pipe-step">
+          <div class="pipe-num">01 • Your Disc</div>
+          <div class="pipe-name">Legal Jak ISO</div>
+          <div class="pipe-sub">Stays 100% local on your PC; never uploaded or committed.</div>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-num">02 • 60 Hz Sim</div>
+          <div class="pipe-name">OpenGOAL <code>gk.exe</code></div>
+          <div class="pipe-sub">Runs physics, AI, saves, audio &amp; 1280×720 2D HUD overlay.</div>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-num">03 • IPC Bridge</div>
+          <div class="pipe-name">Shared Memory</div>
+          <div class="pipe-sub">Lock-free snapshots: camera, actors, bones, morphs &amp; sprites.</div>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-num">04 • Visuals</div>
+          <div class="pipe-name">UE 5.9 + Remaster</div>
+          <div class="pipe-sub">Combines ISO geometry with our 327 remastered meshes &amp; HD PBR sets.</div>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-num">05 • Play</div>
+          <div class="pipe-name">Trilogy Hub</div>
+          <div class="pipe-sub">Seamless Jak 1 / II / 3 launcher with controller &amp; F8 bug capture.</div>
+        </div>
+      </div>
+
+      <div class="eco-card eco-blue reveal">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:0.75rem;">
+          <h3 style="margin:0;">Controls &amp; Hotkeys Cheat Sheet</h3>
+          <div class="tab-bar" style="margin:0;">
+            <button class="tab-btn active" type="button" data-tab="ctrl-gameplay">Gameplay &amp; Powers</button>
+            <button class="tab-btn" type="button" data-tab="ctrl-menus">Menus &amp; Overlay</button>
+            <button class="tab-btn" type="button" data-tab="ctrl-dev">Bug Capture &amp; Dev</button>
+          </div>
+        </div>
+
+        <div id="ctrl-gameplay" class="tab-panel active">
+          <table class="key-table">
+            <thead><tr><th>Action</th><th>Keyboard / Mouse</th><th>Controller</th></tr></thead>
+            <tbody>
+              <tr><td>Move / Camera</td><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> / Arrow Keys</td><td>Left Stick / Right Stick</td></tr>
+              <tr><td>Jump / Spin / Punch / Crouch</td><td><kbd>Space</kbd> / <kbd>J</kbd> / <kbd>K</kbd> / <kbd>Ctrl</kbd></td><td><kbd>Cross</kbd> / <kbd>Circle</kbd> / <kbd>Square</kbd> / <kbd>L1</kbd></td></tr>
+              <tr><td>Enter Precursor Rift Gate</td><td><kbd>F</kbd></td><td><kbd>Triangle</kbd></td></tr>
+              <tr><td>Zoomer Boat Mode &amp; Boost</td><td><kbd>B</kbd> toggle, <kbd>Shift</kbd> boost</td><td><kbd>L1</kbd> boost (in boat)</td></tr>
+              <tr><td>Dark Jak Surge / Light Glide / Freeze</td><td><kbd>Z</kbd> / <kbd>G</kbd> (or hold <kbd>Space</kbd>) / <kbd>X</kbd></td><td>Backported Eco power triggers</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="ctrl-menus" class="tab-panel">
+          <table class="key-table">
+            <thead><tr><th>Action</th><th>Keyboard / Mouse</th><th>Controller</th></tr></thead>
+            <tbody>
+              <tr><td>Authentic PS2 Progress / Pause Menu</td><td><kbd>Esc</kbd> (in-game OpenGOAL overlay)</td><td><kbd>Start</kbd></td></tr>
+              <tr><td>UE5 Remaster Settings Menu</td><td><kbd>Esc</kbd> / <kbd>Tab</kbd> / <kbd>P</kbd> / <kbd>F1</kbd></td><td><kbd>Select</kbd> / <kbd>Share</kbd></td></tr>
+              <tr><td>Setup &amp; Overrides Drawer (Lobby)</td><td><kbd>O</kbd></td><td>Lobby menu selection</td></tr>
+              <tr><td>Toggle HUD Visibility</td><td><kbd>H</kbd></td><td><kbd>L2</kbd></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="ctrl-dev" class="tab-panel">
+          <table class="key-table">
+            <thead><tr><th>Action</th><th>Keyboard</th><th>Controller</th></tr></thead>
+            <tbody>
+              <tr><td>Capture Bug Snapshot (<code>BugReports\*.png</code> + <code>.json</code>)</td><td><kbd>F8</kbd> or <kbd>F12</kbd></td><td><kbd>L3 + R3</kbd> (click both sticks)</td></tr>
+              <tr><td>Toggle Dev Coords &amp; Level Overlay</td><td><kbd>F9</kbd></td><td>Remaster Menu → Dev Coords</td></tr>
+              <tr><td>Dev Mode Launcher Flag</td><td><code>-JakDevMode</code></td><td>Lobby → <code>DEV MODE</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Playtester Waitlist -->
+  <section id="waitlist" class="band">
+    <div class="container">
+      <div class="sec-eyebrow">Private Playtest Access</div>
+      <h2 class="sec-title">Request Playtester Build Access</h2>
+      <p class="sec-lead">
+        Playable pre-compiled UE 5.9 test builds are shared privately in small waves while we polish Sandover, Haven City, and Spargus. Request access on the waitlist below—no personal email is needed on GitHub.
+      </p>
+
+      <div class="grid-2">
+        <div class="eco-card eco-gold reveal">
+          <span class="eco-badge badge-gold">Waitlist Application</span>
+          <h3>Join the Playtester Queue</h3>
+          <form id="waitlist-form" onsubmit="return false;">
+            <div class="field-grid">
+              <div>
+                <label class="lbl" for="wl-handle">GitHub or Discord Handle *</label>
+                <input id="wl-handle" type="text" placeholder="e.g. @jakfan99 or github.com/user" required />
+              </div>
+              <div>
+                <label class="lbl" for="wl-gpu">GPU &amp; Windows Version *</label>
+                <input id="wl-gpu" type="text" placeholder="e.g. RTX 3070 / Windows 11" required />
+              </div>
+              <div>
+                <label class="lbl" for="wl-ue">Unreal Engine 5.9 Installed?</label>
+                <select id="wl-ue">
+                  <option value="Yes — UE 5.9 installed">Yes — UE 5.9 installed</option>
+                  <option value="Will install free via Epic Games Launcher">Will install free via Epic Games Launcher</option>
+                  <option value="Have UE 5.8 (can upgrade to 5.9)">Have UE 5.8 (can upgrade to 5.9)</option>
+                </select>
+              </div>
+              <div>
+                <label class="lbl" for="wl-ctrl">Controller / Input</label>
+                <select id="wl-ctrl">
+                  <option value="DualSense / PS4 Controller">DualSense / PS4 Controller</option>
+                  <option value="Xbox Controller">Xbox Controller</option>
+                  <option value="Keyboard + Mouse">Keyboard + Mouse</option>
+                  <option value="Both Controller & Keyboard">Both Controller &amp; Keyboard</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="margin-top:0.9rem;">
+              <label class="lbl">Games You Want to Test</label>
+              <div class="chk-row">
+                <label class="chk-pill"><input type="checkbox" class="wl-game" value="Jak 1" checked /> Jak 1</label>
+                <label class="chk-pill"><input type="checkbox" class="wl-game" value="Jak II" checked /> Jak II</label>
+                <label class="chk-pill"><input type="checkbox" class="wl-game" value="Jak 3" checked /> Jak 3</label>
+              </div>
+            </div>
+
+            <div style="margin-top:0.9rem;">
+              <label class="lbl" for="wl-notes">What You'd Like to Help Test (Optional)</label>
+              <textarea id="wl-notes" rows="2" placeholder="e.g. controller feel, framerates on AMD/NVIDIA, cutscenes, specific levels..."></textarea>
+            </div>
+
+            <div class="warn-box">
+              <strong>Privacy Note:</strong> GitHub waitlist requests are public issues—<strong>do not enter your personal email address</strong>. We'll reply via your GitHub or Discord handle when your wave opens.
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:0.85rem;">
+              <button id="btn-submit-gh" type="button" class="btn-primary" style="padding:0.7rem 1.15rem;font-size:0.86rem;">
+                Submit Waitlist Request on GitHub ↗
+              </button>
+              <button id="btn-copy-wl" type="button" class="btn-secondary" style="padding:0.7rem 1.15rem;font-size:0.86rem;">
+                Copy Application (for Discord / DM)
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:1.25rem;">
+          <div class="eco-card eco-green reveal">
+            <span class="eco-badge badge-green">Already Invited?</span>
+            <h3>4-Step Playtester Quickstart</h3>
+            <p>Once you receive your private playtest build invite:</p>
+            <ul>
+              <li><strong>1. Install Unreal Engine 5.9</strong> via the free Epic Games Launcher (uncheck mobile/Linux platforms under Options to keep it compact).</li>
+              <li><strong>2. Download all 5 build zips</strong> from your invite folder.</li>
+              <li><strong>3. Extract &amp; merge all 5 zips into ONE folder</strong> (e.g. <code>C:\JakAndDaxterTrilogyRemaster\</code>), clicking <em>Yes / Merge</em> if Windows asks.</li>
+              <li><strong>4. Double-click <code>Play.cmd</code></strong> to launch the Trilogy Hub! PlayStation &amp; Xbox controllers work out of the box.</li>
+            </ul>
+          </div>
+
+          <div class="eco-card eco-blue reveal">
+            <span class="eco-badge badge-blue">Developers &amp; Contributors</span>
+            <h3>Don't Need to Wait — Build From GitHub</h3>
+            <p>
+              Want to jump straight into C++, shaders, OpenGOAL, or custom meshes/textures? Everything you need (including our 327 remastered meshes &amp; AI-upscaled textures) is already public in the GitHub repo—just supply your own Jak 1 PS2 ISO via <code>Setup.cmd</code>.
+            </p>
+            <div style="margin-top:0.85rem;">
+              <a href="#contribute" class="btn-secondary" style="padding:0.6rem 1rem;font-size:0.84rem;">See Developer Build Guide ↓</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bug Reporting Guide -->
+  <section id="bugs" class="band">
+    <div class="container">
+      <div class="sec-eyebrow">Playtester Bug Pipeline</div>
+      <h2 class="sec-title">How to Capture Screenshots &amp; Log Bugs</h2>
+      <p class="sec-lead">
+        We built a one-button bug snapshotter directly into the Unreal HUD so developers always get the exact coordinates, level state, and screenshot they need to fix an issue fast.
+      </p>
+
+      <div class="grid-3">
+        <article class="eco-card eco-blue reveal">
+          <span class="eco-badge badge-blue">Step 1 • In-Game</span>
+          <h3>Press <kbd>F8</kbd>, <kbd>F12</kbd>, or <kbd>L3+R3</kbd></h3>
+          <p>Whenever you see a broken texture, misaligned mesh, cutscene hiccup, or collision quirk, press <kbd>F8</kbd> (or click both sticks). Press <kbd>F9</kbd> first if you want live coordinates on-screen.</p>
+          <ul>
+            <li>Saves <code>BugReports\bug_*.png</code> (exact frame)</li>
+            <li>Saves <code>BugReports\bug_*.json</code> (Jak coords, camera, active sublevels, continue point, controller)</li>
+          </ul>
+        </article>
+
+        <article class="eco-card eco-gold reveal">
+          <span class="eco-badge badge-gold">Step 2 • GitHub Issue</span>
+          <h3>Open the Bug Report Form</h3>
+          <p>Click below to open our structured GitHub Bug Report template (check off Jak 1 / II / 3, UE 5.9, and your controller).</p>
+          <div style="margin-top:1rem;">
+            <a class="btn-primary" style="padding:0.65rem 1.05rem;font-size:0.84rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new/choose" target="_blank" rel="noopener noreferrer">
+              Open GitHub Issue Tracker ↗
+            </a>
+          </div>
+        </article>
+
+        <article class="eco-card eco-green reveal">
+          <span class="eco-badge badge-green">Step 3 • Drag &amp; Drop</span>
+          <h3>Attach Your Files</h3>
+          <p>Drag and drop these straight into the GitHub Issue description box (images and short clips upload automatically):</p>
+          <ul>
+            <li><code>BugReports\bug_*.png</code> + matching <code>.json</code></li>
+            <li><code>logs\setup.log</code> (if a build/setup error occurred)</li>
+            <li>Optional short <code>.mp4</code> clip (under 10 MB)</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="warn-box reveal" style="margin-top:1.25rem;">
+        <strong>Important for Public Issues:</strong> Never paste private playtester download links, PS2 ISO files, or raw <code>.uasset</code>/<code>.umap</code>/<code>.DGO</code> binaries into public GitHub Issues.
+      </div>
+    </div>
+  </section>
+
+  <!-- Developer & Artist Contribution Guide -->
+  <section id="contribute" class="band">
+    <div class="container">
+      <div class="sec-eyebrow">Open Contribution</div>
+      <h2 class="sec-title">Build From Source &amp; Contribute Art or Code</h2>
+      <p class="sec-lead">
+        The public GitHub repo contains all Unreal C++ bridge code, OpenGOAL patches, Python UE5 importers, shaders, and our 327 remastered meshes &amp; AI-upscaled/HD textures (~400 MB). Supply your own Jak 1 PS2 ISO and <code>Setup.cmd</code> handles the rest.
+      </p>
+
+      <div class="grid-2">
+        <div class="eco-card eco-green reveal">
+          <span class="eco-badge badge-green">Developer Quickstart</span>
+          <h3>Clone, Setup &amp; Launch</h3>
+          <p><strong>1. Clone with submodules:</strong></p>
+          <div class="code-box">
+            <button class="copy-mini" type="button" data-copy="git clone --recurse-submodules https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster.git">Copy</button>
+            <pre>git clone --recurse-submodules https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster.git</pre>
+          </div>
+          <p><strong>2. Run Setup (extracts your ISO, builds OpenGOAL + UE 5.9, imports remaster assets):</strong></p>
+          <div class="code-box">
+            <button class="copy-mini" type="button" data-copy="Setup.cmd">Copy</button>
+            <pre>Setup.cmd</pre>
+          </div>
+          <p><strong>3. Launch the Trilogy Hub:</strong></p>
+          <div class="code-box">
+            <button class="copy-mini" type="button" data-copy="Play.cmd">Copy</button>
+            <pre>Play.cmd</pre>
+          </div>
+          <p style="font-size:0.82rem;color:var(--muted);margin-top:0.75rem;">
+            Prerequisites: Windows 10/11 64-bit, Unreal Engine 5.9 (or 5.8), VS 2022 Build Tools (MSVC, CMake, Ninja), NASM, Python 3.10+, Git, and your own Jak 1 PS2 ISO.
+          </p>
+        </div>
+
+        <div class="eco-card eco-yellow reveal">
+          <span class="eco-badge badge-yellow">3D Artists &amp; Texture Makers</span>
+          <h3>Submit Custom Meshes, Shaders &amp; Textures</h3>
+          <p>Want to upgrade a character, prop, foliage kit, or environment texture?</p>
+          <ul>
+            <li><strong>Texture Re-imagining:</strong> Use <code>JakTextureTool/</code> (UV guides + <code>Apply_Jak_Textures.cmd</code>) to test new Jak textures live in Unreal.</li>
+            <li><strong>Custom Mesh/Material Overrides:</strong> Test locally via <code>CustomOverrides/override_manifest.json</code> or place approved source <code>.glb</code>/<code>.png</code> files under <code>JakHybridUE/RawAssets/</code>.</li>
+            <li><strong>Sign &amp; Submit:</strong> Read <a href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" style="color:var(--gold-bright);text-decoration:underline;">CONTRIBUTING.md</a> &amp; <a href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/blob/main/CONTRIBUTOR_AGREEMENT.md" target="_blank" rel="noopener noreferrer" style="color:var(--gold-bright);text-decoration:underline;">CONTRIBUTOR_AGREEMENT.md</a>, then open an Asset Submission issue or PR.</li>
+          </ul>
+          <div style="margin-top:1rem;">
+            <a class="btn-secondary" style="padding:0.65rem 1.05rem;font-size:0.84rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new?template=asset_submission.md" target="_blank" rel="noopener noreferrer">
+              Submit Custom Mesh / Texture ↗
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;align-items:center;">
+      <div>
+        <strong style="color:#e2e8f0;">Jak and Daxter Trilogy Remaster</strong> — Unofficial, non-commercial fan project.<br />
+        Not affiliated with, endorsed by, or sponsored by Naughty Dog or Sony Interactive Entertainment. Built on <a href="https://opengoal.dev/" target="_blank" rel="noopener noreferrer" style="color:#6ee7b7;text-decoration:underline;">OpenGOAL</a> (ISC) &amp; Unreal Engine 5.9; UI display font <a href="https://chriskirknielsen.com/fonts/ottselesque/" target="_blank" rel="noopener noreferrer" style="color:#fcd34d;text-decoration:underline;">Ottselesque</a> by Christopher Kirk-Nielsen.
+      </div>
+      <div style="display:flex;gap:1.1rem;flex-wrap:wrap;">
+        <a href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster" target="_blank" rel="noopener noreferrer" style="color:#cbd5e1;text-decoration:underline;">GitHub</a>
+        <a href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new/choose" target="_blank" rel="noopener noreferrer" style="color:#cbd5e1;text-decoration:underline;">Issues</a>
+        <a href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" style="color:#cbd5e1;text-decoration:underline;">License</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+    <div class="lightbox-inner">
+      <img id="lb-img" class="lightbox-img" src="" alt="" />
+      <div class="lightbox-bar">
+        <div>
+          <div id="lb-title" style="font-weight:700;color:#f8fafc;font-size:1rem;"></div>
+          <div id="lb-desc" style="color:#94a3b8;font-size:0.84rem;"></div>
+        </div>
+        <div style="display:flex;gap:0.5rem;">
+          <button id="lb-prev" class="lb-btn" type="button">← Prev</button>
+          <button id="lb-next" class="lb-btn" type="button">Next →</button>
+          <button id="lb-close" class="lb-btn" type="button">Close (Esc)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.documentElement.classList.add('js-ready');
+
+    // Mobile nav toggle
+    const mobileToggle = document.getElementById('mobile-toggle');
+    const navLinks = document.getElementById('nav-links');
+    mobileToggle.addEventListener('click', () => navLinks.classList.toggle('open'));
+    navLinks.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => navLinks.classList.remove('open')));
+
+    // Scroll reveal
+    const reveals = document.querySelectorAll('.reveal');
+    if ('IntersectionObserver' in window) {
+      const obs = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add('visible');
+            obs.unobserve(e.target);
+          }
+        });
+      }, { threshold: 0.08 });
+      reveals.forEach((el) => obs.observe(el));
+    } else {
+      reveals.forEach((el) => el.classList.add('visible'));
+    }
+
+    // Floating Eco particles canvas
+    (function initEcoCanvas() {
+      const canvas = document.getElementById('eco-canvas');
+      if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const ctx = canvas.getContext('2d');
+      const colors = ['rgba(16,185,129,0.55)', 'rgba(6,182,212,0.55)', 'rgba(250,204,21,0.5)', 'rgba(245,158,11,0.5)'];
+      let w = 0, h = 0;
+      const dots = Array.from({ length: 34 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        r: 1.4 + Math.random() * 2.4,
+        vx: (Math.random() - 0.5) * 0.00025,
+        vy: -0.00025 - Math.random() * 0.00045,
+        c: colors[Math.floor(Math.random() * colors.length)]
+      }));
+
+      function resize() {
+        w = canvas.width = canvas.offsetWidth;
+        h = canvas.height = canvas.offsetHeight;
+      }
+      resize();
+      window.addEventListener('resize', resize);
+
+      function tick() {
+        ctx.clearRect(0, 0, w, h);
+        for (const d of dots) {
+          d.x += d.vx;
+          d.y += d.vy;
+          if (d.y < -0.05) { d.y = 1.05; d.x = Math.random(); }
+          if (d.x < -0.05) d.x = 1.05;
+          if (d.x > 1.05) d.x = -0.05;
+          ctx.beginPath();
+          ctx.arc(d.x * w, d.y * h, d.r, 0, Math.PI * 2);
+          ctx.fillStyle = d.c;
+          ctx.fill();
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })();
+
+    // Controls tabs
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(target).classList.add('active');
+      });
+    });
+
+    // Copy command snippets
+    document.querySelectorAll('.copy-mini').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy');
+        try { await navigator.clipboard.writeText(text); } catch {}
+        const prev = btn.textContent;
+        btn.textContent = '✓ Copied';
+        setTimeout(() => { btn.textContent = prev; }, 1600);
+      });
+    });
+
+    // Gallery Lightbox
+    const shots = [
+      { src: 'assets/shots/sandover_overlook.jpg', title: 'Sandover Village Overlook (UE 5.9)', desc: 'Lumen GI, SingleLayerWater ocean, upgraded foliage, and upscaled cliff PBR textures.' },
+      { src: 'assets/shots/trilogy_hub.jpg', title: 'Unified Trilogy Hub', desc: 'Single Slate launcher over live 3D Sandover connecting Jak 1, Jak II, and Jak 3.' },
+      { src: 'assets/shots/crates_and_orbs.jpg', title: 'Remastered Collectables & PBR Crates', desc: 'Custom Wood/Iron Eco Crates, clean Precursor Orbs, and upscaled terrain normals.' },
+      { src: 'assets/shots/sandover_palms.jpg', title: 'Sandover Shoreline & Palms', desc: 'AI-upscaled bark, leaf, and roof textures paired with dense foliage scatter.' },
+      { src: 'assets/shots/meadow_iron_crates.jpg', title: 'Sentinel Beach Biome Grass & Props', desc: 'Instanced grass blades, wildflowers, and real-time shadows synced from OpenGOAL.' }
+    ];
+    let curShot = 0;
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lb-img');
+    const lbTitle = document.getElementById('lb-title');
+    const lbDesc = document.getElementById('lb-desc');
+
+    function showShot(idx) {
+      curShot = (idx + shots.length) % shots.length;
+      const s = shots[curShot];
+      lbImg.src = s.src;
+      lbImg.alt = s.title;
+      lbTitle.textContent = s.title;
+      lbDesc.textContent = s.desc;
+      lb.classList.add('open');
+    }
+
+    document.querySelectorAll('.shot-card').forEach((card) => {
+      card.addEventListener('click', () => showShot(Number(card.getAttribute('data-index'))));
+    });
+    document.getElementById('lb-prev').addEventListener('click', () => showShot(curShot - 1));
+    document.getElementById('lb-next').addEventListener('click', () => showShot(curShot + 1));
+    document.getElementById('lb-close').addEventListener('click', () => lb.classList.remove('open'));
+    lb.addEventListener('click', (e) => { if (e.target === lb) lb.classList.remove('open'); });
+    window.addEventListener('keydown', (e) => {
+      if (!lb.classList.contains('open')) return;
+      if (e.key === 'Escape') lb.classList.remove('open');
+      if (e.key === 'ArrowLeft') showShot(curShot - 1);
+      if (e.key === 'ArrowRight') showShot(curShot + 1);
+    });
+
+    // Waitlist builder
+    function buildWaitlistData() {
+      const handle = (document.getElementById('wl-handle').value || '').trim();
+      const gpu = (document.getElementById('wl-gpu').value || '').trim();
+      const ue = document.getElementById('wl-ue').value;
+      const ctrl = document.getElementById('wl-ctrl').value;
+      const games = Array.from(document.querySelectorAll('.wl-game:checked')).map((c) => c.value).join(', ') || 'Jak 1';
+      const notes = (document.getElementById('wl-notes').value || '').trim() || 'Happy to playtest and report bugs via F8/F12!';
+
+      const title = `[Playtest Waitlist]: ${handle || 'New Playtester'}`;
+      const body = [
+        '## Playtester Waitlist Request',
+        `- **GitHub / Discord Handle:** ${handle || '(not provided)'}`,
+        `- **GPU & OS:** ${gpu || '(not provided)'}`,
+        `- **UE 5.9 Status:** ${ue}`,
+        `- **Controller / Input:** ${ctrl}`,
+        `- **Games to Test:** ${games}`,
+        '',
+        '## Notes',
+        notes,
+        '',
+        '- [x] I understand the playtest build is shared privately and I will capture bugs with `F8`/`F12`/`L3+R3` (`BugReports\\*.png` + `.json`).'
+      ].join('\n');
+      return { handle, gpu, title, body };
+    }
+
+    document.getElementById('btn-submit-gh').addEventListener('click', () => {
+      const { handle, gpu, title, body } = buildWaitlistData();
+      if (!handle || !gpu) {
+        alert('Please enter your GitHub or Discord handle and your GPU / Windows version first.');
+        return;
+      }
+      const url = 'https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new'
+        + '?labels=' + encodeURIComponent('playtest-waitlist')
+        + '&title=' + encodeURIComponent(title)
+        + '&body=' + encodeURIComponent(body);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+
+    document.getElementById('btn-copy-wl').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-copy-wl');
+      const { body } = buildWaitlistData();
+      try { await navigator.clipboard.writeText(body); } catch {}
+      const prev = btn.textContent;
+      btn.textContent = '✓ Copied Application!';
+      setTimeout(() => { btn.textContent = prev; }, 2000);
+    });
+  </script>
+</body>
+</html>
