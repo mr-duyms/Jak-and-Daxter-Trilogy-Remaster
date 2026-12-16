@@ -11,22 +11,22 @@
         356 tools/character_bone_overrides.json
         363 JakHybridUE/Source/JakHybridUEEditor.Target.cs
         412 Setup.cmd
-        463 opengoal_config/OpenGOAL/jak2/misc/debug-settings.json
-        463 opengoal_config/OpenGOAL/jak1/misc/debug-settings.json
         463 opengoal_config/OpenGOAL/jak3/misc/debug-settings.json
+        463 opengoal_config/OpenGOAL/jak1/misc/debug-settings.json
+        463 opengoal_config/OpenGOAL/jak2/misc/debug-settings.json
         465 JakHybridUE/Plugins/JakBridge/JakBridge.uplugin
         616 JakHybridUE/Plugins/JakBridge/Source/JakBridge/JakBridge.Build.cs
-        630 JakHybridUE/JakHybridUE.uproject
         643 patches/opengoal-ue-bridge-files/game/graphics/pipelines/ue_bridge.h
         671 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeCameraActor.h
         679 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeGameMode.h
         698 CustomOverrides/override_manifest.example.json
         727 tools/sync_sandover.py
         772 tools/merc_keys_jak2_slice.txt
-       1214 Play.cmd
+       1293 JakHybridUE/Config/DefaultEngine.ini
+       1339 JakHybridUE/JakHybridUE.uproject
+       1365 Play.cmd
        1384 tools/fix_trilogy_texture_wrap.py
        1389 tools/merc_keys_jak3_slice.txt
-       1631 JakHybridUE/Config/DefaultEngine.ini
        1909 CONTRIBUTING.md
        1910 opengoal_config/OpenGOAL/jak2/settings/pc-settings.gc
        1960 docs/CUSTOM_ASSETS_AND_OVERRIDES.md
@@ -45,7 +45,7 @@
        4329 docs/GITHUB_AUDIT.txt
        4469 tools/export_full_backup.ps1
        4627 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakTrilogyLauncher.h
-       4630 tools/upgrade_to_ue59.ps1
+       4720 tools/upgrade_to_ue59.ps1
        5160 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeWorldManager.h
        5533 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakCoordMath.h
        5950 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeSubsystem.h
@@ -53,12 +53,12 @@
        6840 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeHUD.h
        7823 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeGameMode.cpp
        9136 tools/sanitize_gltf_joints.py
-       9487 README.md
+       9549 README.md
        9575 JakHybridUE/Config/DefaultInput.ini
       10761 Shared/JakBridgeShared.h
       11437 docs/OVERNIGHT_TRILOGY_LOG.md
-      12077 docs/GITHUB_RELEASE_LOG.md
-      14759 Setup.ps1
+      12873 docs/GITHUB_RELEASE_LOG.md
+      14864 Setup.ps1
       16057 tools/rebuild_water_single_layer.py
       19815 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakRemasterMenu.cpp
       21302 tools/alpha_masked_manifest.json

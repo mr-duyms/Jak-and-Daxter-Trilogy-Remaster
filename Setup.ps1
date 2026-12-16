@@ -126,10 +126,14 @@ function Find-UE {
         }
       } catch {}
     }
-    $def = Join-Path $env:ProgramFiles "Epic Games\UE_$ver"
-    if (Test-Path (Join-Path $def "Engine\Binaries\Win64\UnrealEditor.exe")) {
-      $script:DetectedUEVersion = $ver
-      return $def
+    foreach ($def in @(
+      (Join-Path $env:USERPROFILE "Epic Games\UE_$ver"),
+      (Join-Path $env:ProgramFiles "Epic Games\UE_$ver")
+    )) {
+      if (Test-Path (Join-Path $def "Engine\Binaries\Win64\UnrealEditor.exe")) {
+        $script:DetectedUEVersion = $ver
+        return $def
+      }
     }
   }
   return $null

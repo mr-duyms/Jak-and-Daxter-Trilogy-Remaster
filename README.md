@@ -1,6 +1,6 @@
 # Jak & Daxter Hybrid — OpenGOAL + Unreal Engine 5.9 / 5.8
 
-> **Status (16 Dec 2026): Stage 2 + Stage 3 Launcher, OG 2D Overlay, Zoomer Boat, Continuous Trilogy, and Custom Overrides landed (verified on UE 5.8.4 with UE 5.9 upgrade ready).** See [Current state](#current-state), [Two File Sets & Launcher Plan](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md), [Continuous Trilogy & Cross-Game Systems](docs/CONTINUOUS_TRILOGY_AND_CROSS_GAME.md), and [Custom Assets & Overrides](docs/CUSTOM_ASSETS_AND_OVERRIDES.md) before you start.
+> **Status (16 Dec 2026): Stage 2 + Stage 3 Launcher, OG 2D Overlay, Zoomer Boat, Continuous Trilogy, and Custom Overrides landed — upgraded and verified live on Unreal Engine 5.9.0 (`5.9.0-61469031`) with UE 5.8 fallback.** See [Current state](#current-state), [Two File Sets & Launcher Plan](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md), [Continuous Trilogy & Cross-Game Systems](docs/CONTINUOUS_TRILOGY_AND_CROSS_GAME.md), and [Custom Assets & Overrides](docs/CUSTOM_ASSETS_AND_OVERRIDES.md) before you start.
 
 A personal, non-commercial fan project that runs *Jak and Daxter: The Precursor Legacy* (plus early *Jak II* & *Jak 3* support in the shared Trilogy Lobby) with the open-source **OpenGOAL** engine doing the gameplay and audio, and **Unreal Engine 5.9** (with **UE 5.8** fallback) doing the rendering (Lumen/Nanite + `SingleLayerWater`).
 
@@ -93,7 +93,7 @@ See [docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md](docs/TWO_FILE_SETS_AND_LAUNCHER_PL
 
 | Path | What |
 |---|---|
-| `JakHybridUE/` | UE 5.8 project: `Source/`, `Config/`, `Plugins/JakBridge/` (our C++ bridge, HUD, launcher menu). No `Content/` is committed. |
+| `JakHybridUE/` | UE 5.9 project (`5.8` fallback): `Source/`, `Config/`, `Plugins/JakBridge/` (our C++ bridge, HUD, launcher menu). No `Content/` is committed. |
 | `Shared/JakBridgeShared.h` | Shared-memory layout (`Local\JakPoC_Bridge_SHM_v1` & `Local\JakPoC_Overlay_SHM_v1`). |
 | `CustomOverrides/` | Example contributor override manifest (`override_manifest.example.json`) for custom meshes/textures. |
 | `external/opengoal/` | OpenGOAL (git submodule, pinned). |

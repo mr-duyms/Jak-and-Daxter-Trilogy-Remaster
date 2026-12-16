@@ -102,3 +102,9 @@ Stage 1 is finished. Stopped here.
   - Added glowing **Precursor Rift Gate** landmarks linking Jak 1 <-> Jak II <-> Jak 3 (`[F]`/`Triangle`), `fishermans-boat` Zoomer visual + speed HUD (`[B]`), Dark Jak Surge (`[Z]`), Light Jak Glide (`[G]`/`Hold Space`), Light Jak Flash Freeze (`[X]` + 0.5x sim vignette), and non-deprecated `RHICmdList.UpdateTexture2D` overlay rendering in `AJakBridgeHUD`.
   - Added `docs/CONTINUOUS_TRILOGY_AND_CROSS_GAME.md`, `docs/CUSTOM_ASSETS_AND_OVERRIDES.md`, `CustomOverrides/override_manifest.example.json`, and UE 5.9 upgrade instructions in `README.md`.
   - Audited clean (`Tracked: 73 | Over5MB: 0 | BadPath: 0 | BadText: 0`).
+
+## UE 5.9 Migration & Live Verification (16 Dec 2026)
+- Upgraded `JakHybridUE/JakHybridUE.uproject` to `EngineAssociation: "5.9"` via `tools/upgrade_to_ue59.ps1`.
+- Added `%USERPROFILE%\Epic Games\UE_5.9` discovery fallback to `Play.cmd`, `Setup.ps1`, and `tools/upgrade_to_ue59.ps1` alongside `%ProgramFiles%\Epic Games` and registry/launcher manifest paths.
+- Updated `SJakTrilogyLauncher` hub banner to `UE5.9 LUMEN  •  OPENGOAL CONNECTED TRILOGY` and built `JakHybridUEEditor Win64 Development` on **UE 5.9.0 (`5.9.0-61469031`)** with zero errors and zero deprecation warnings.
+- Verified live Sandover Village + `SingleLayerWater` bay + Precursor Rift Gate + `gk.exe --ue-bridge --ue-overlay` (`59.82 Hz`, `Actors=20`) in `logs/verify_world_ue59.png` and `logs/verify_launcher_ue59.png`.

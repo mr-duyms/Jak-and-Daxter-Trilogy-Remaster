@@ -252,7 +252,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 							.AutoHeight()
 							[
 								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("UE5.8 LUMEN  •  OPENGOAL CONNECTED TRILOGY")))
+								.Text(FText::FromString(TEXT("UE5.9 LUMEN  •  OPENGOAL CONNECTED TRILOGY")))
 								.Font(HeroSubFont)
 								.ColorAndOpacity(JakTrilogyPalette::AccentTeal)
 							]

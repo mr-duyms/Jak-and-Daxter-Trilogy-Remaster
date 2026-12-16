@@ -48,9 +48,13 @@ function Find-UE59 {
       }
     } catch {}
   }
-  $def = Join-Path $env:ProgramFiles "Epic Games\UE_5.9"
-  if (Test-Path (Join-Path $def "Engine\Binaries\Win64\UnrealEditor.exe")) {
-    return $def
+  foreach ($def in @(
+    (Join-Path $env:USERPROFILE "Epic Games\UE_5.9"),
+    (Join-Path $env:ProgramFiles "Epic Games\UE_5.9")
+  )) {
+    if (Test-Path (Join-Path $def "Engine\Binaries\Win64\UnrealEditor.exe")) {
+      return $def
+    }
   }
   return $null
 }
