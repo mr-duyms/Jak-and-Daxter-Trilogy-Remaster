@@ -6,6 +6,20 @@
   ],
   "release_url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.0-alpha",
   "notes": "Initial UE 5.9 Trilogy Hub alpha: OpenGOAL 60 Hz bridge, authentic PS2 2D overlay, Zoomer boat, Furry Daxter, live 8x5 Eye Atlas, and 327 remastered meshes & AI-upscaled/HD PBR textures.",
+  "screenshots": [
+    {
+      "src": "assets/shots/sandover_overlook.jpg",
+      "caption": "Sandover Village Overlook — Lumen GI & SingleLayerWater Ocean"
+    },
+    {
+      "src": "assets/shots/crates_and_orbs.jpg",
+      "caption": "Remastered PBR Eco Crates & Precursor Orbs"
+    },
+    {
+      "src": "assets/shots/trilogy_hub.jpg",
+      "caption": "Unified 3-Game Trilogy Hub over Live 3D Sandover"
+    }
+  ],
   "recent_fixes": [
     {
       "sha": "0d26e99",

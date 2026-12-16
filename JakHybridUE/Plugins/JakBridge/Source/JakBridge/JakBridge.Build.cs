@@ -15,6 +15,7 @@ public class JakBridge : ModuleRules
 			"Core",
 			"CoreUObject",
 			"Engine",
+			"HTTP",
 			"InputCore",
 			"Json",
 			"JsonUtilities",

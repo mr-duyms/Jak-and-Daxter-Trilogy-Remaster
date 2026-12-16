@@ -5,7 +5,9 @@
 #include "Dom/JsonObject.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
+#include "HttpModule.h"
 #include "Input/Reply.h"
+#include "Interfaces/IHttpResponse.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -82,6 +84,12 @@ static FButtonStyle MakeLauncherFlatStyle(const FSlateBrush* Brush, const FLinea
 
 SJakTrilogyLauncher::~SJakTrilogyLauncher()
 {
+	if (ActiveUpdateRequest.IsValid())
+	{
+		ActiveUpdateRequest->OnProcessRequestComplete().Unbind();
+		ActiveUpdateRequest->CancelRequest();
+		ActiveUpdateRequest.Reset();
+	}
 	CleanupSetupProcess(true);
 }
 
@@ -117,6 +125,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 	ChapterAccents[2] = JakTrilogyPalette::AccentDesert;
 
 	LoadRemasterSettings();
+	InstalledVersionStr = TEXT("0.1.0-alpha");
 
 	if (BridgeSubsystem)
 	{
@@ -140,6 +149,21 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 				Obj->TryGetStringField(TEXT("iso_path"), SelectedIsoPath);
 			}
 		}
+		const FString VersionJsonPath = FPaths::Combine(BridgeSubsystem->GetProjectRootDir(), TEXT("version.json"));
+		FString VersionJson;
+		if (FFileHelper::LoadFileToString(VersionJson, *VersionJsonPath))
+		{
+			TSharedPtr<FJsonObject> VObj;
+			const TSharedRef<TJsonReader<>> VReader = TJsonReaderFactory<>::Create(VersionJson);
+			if (FJsonSerializer::Deserialize(VReader, VObj) && VObj.IsValid())
+			{
+				FString ParsedVer;
+				if (VObj->TryGetStringField(TEXT("version"), ParsedVer) && !ParsedVer.IsEmpty())
+				{
+					InstalledVersionStr = ParsedVer;
+				}
+			}
+		}
 	}
 
 	SetupStatusMessage = TEXT("Idle — Select your legal PS2 ISO and run Setup.ps1 if any game shows [NEEDS ISO].");
@@ -156,6 +180,11 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 		FLinearColor(0.93f, 0.74f, 0.28f, 0.20f),
 		FLinearColor(0.93f, 0.74f, 0.28f, 0.36f),
 		FLinearColor(0.93f, 0.74f, 0.28f, 0.52f));
+	UpdateBannerBtnStyle = MakeLauncherFlatStyle(
+		WhiteBrush,
+		FLinearColor(0.93f, 0.74f, 0.28f, 0.22f),
+		FLinearColor(0.93f, 0.74f, 0.28f, 0.38f),
+		FLinearColor(0.93f, 0.74f, 0.28f, 0.56f));
 
 	// Stylised Ottselesque fonts for ALL Lobby / Chapter / Load Game menu surfaces
 	const FSlateFontInfo HeroFont = JakStyleHelpers::GetMenuDisplayFont(42.0f, true);
@@ -567,6 +596,43 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 						]
 						+ SVerticalBox::Slot()
 						.AutoHeight()
+						.Padding(FMargin(0.0f, 6.0f, 0.0f, 8.0f))
+						[
+							SAssignNew(UpdateBannerBorder, SBorder)
+							.BorderImage(WhiteBrush)
+							.BorderBackgroundColor(FLinearColor(0.93f, 0.74f, 0.28f, 0.32f))
+							.Padding(FMargin(1.0f))
+							.Visibility(EVisibility::Collapsed)
+							[
+								SNew(SButton)
+								.ButtonStyle(&UpdateBannerBtnStyle)
+								.ContentPadding(FMargin(10.0f, 7.0f))
+								.OnClicked(this, &SJakTrilogyLauncher::HandleOpenUpdateClicked)
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot()
+									.AutoHeight()
+									[
+										SAssignNew(UpdateBannerTitleText, STextBlock)
+										.Text(FText::FromString(TEXT("UPDATE AVAILABLE — CLICK TO VIEW")))
+										.Font(DrawerBtnFont)
+										.ColorAndOpacity(JakTrilogyPalette::Gold)
+									]
+									+ SVerticalBox::Slot()
+									.AutoHeight()
+									.Padding(FMargin(0.0f, 2.0f, 0.0f, 0.0f))
+									[
+										SAssignNew(UpdateBannerSubText, STextBlock)
+										.Text(FText::FromString(TEXT("Click or press [U] to open changelog & update guide")))
+										.Font(MetaFont)
+										.ColorAndOpacity(JakTrilogyPalette::Parchment)
+										.AutoWrapText(true)
+									]
+								]
+							]
+						]
+						+ SVerticalBox::Slot()
+						.AutoHeight()
 						.Padding(FMargin(0.0f, 8.0f, 0.0f, 2.0f))
 						[
 							SAssignNew(ChapterSubtitleText, STextBlock)
@@ -590,6 +656,21 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 							.Text(FText::FromString(TEXT("Input: Keyboard + Mouse   |   W/S: Select   |   Q/E: Chapter   |   Enter: Confirm")))
 							.Font(MetaFont)
 							.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
+						]
+						+ SVerticalBox::Slot()
+						.AutoHeight()
+						.Padding(FMargin(0.0f, 4.0f, 0.0f, 0.0f))
+						[
+							SNew(SButton)
+							.ButtonStyle(&RowBtnStyle)
+							.ContentPadding(FMargin(2.0f, 2.0f))
+							.OnClicked(this, &SJakTrilogyLauncher::HandleOpenUpdateClicked)
+							[
+								SAssignNew(VersionFooterText, STextBlock)
+								.Text(FText::FromString(FString::Printf(TEXT("Build v%s   •   Updates & Changelog [U]"), *InstalledVersionStr)))
+								.Font(MetaFont)
+								.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
+							]
 						]
 					]
 				]
@@ -945,6 +1026,12 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 void SJakTrilogyLauncher::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
 {
 	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+
+	if (!bUpdateCheckStarted)
+	{
+		bUpdateCheckStarted = true;
+		StartUpdateCheck();
+	}
 
 	if (bSetupRunning)
 	{
@@ -1425,6 +1512,10 @@ FReply SJakTrilogyLauncher::OnKeyDown(const FGeometry& MyGeometry, const FKeyEve
 		SetActiveDrawer(ActiveDrawer == EJakLobbyDrawer::Setup ? EJakLobbyDrawer::None : EJakLobbyDrawer::Setup);
 		return FReply::Handled();
 	}
+	if (Key == EKeys::U)
+	{
+		return HandleOpenUpdateClicked();
+	}
 	if (Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right)
 	{
 		if (ActiveDrawer != EJakLobbyDrawer::None)
@@ -1699,4 +1790,116 @@ void SJakTrilogyLauncher::CleanupSetupProcess(bool bTerminate)
 		SetupReadPipe = nullptr;
 		SetupWritePipe = nullptr;
 	}
+}
+
+void SJakTrilogyLauncher::StartUpdateCheck()
+{
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
+	ActiveUpdateRequest = Req;
+	Req->SetURL(TEXT("https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/latest.json"));
+	Req->SetVerb(TEXT("GET"));
+	Req->SetTimeout(5.0f);
+
+	TWeakPtr<SJakTrilogyLauncher> WeakSelf = StaticCastSharedRef<SJakTrilogyLauncher>(AsShared());
+	Req->OnProcessRequestComplete().BindLambda(
+		[WeakSelf](FHttpRequestPtr /*Request*/, FHttpResponsePtr Response, bool bSucceeded)
+		{
+			TSharedPtr<SJakTrilogyLauncher> Self = WeakSelf.Pin();
+			if (!Self.IsValid())
+			{
+				return;
+			}
+			Self->ActiveUpdateRequest.Reset();
+
+			if (!bSucceeded || !Response.IsValid() || !EHttpResponseCodes::IsOk(Response->GetResponseCode()))
+			{
+				return;
+			}
+
+			TSharedPtr<FJsonObject> Obj;
+			const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString());
+			if (!FJsonSerializer::Deserialize(Reader, Obj) || !Obj.IsValid())
+			{
+				return;
+			}
+
+			FString RemoteVer;
+			if (!Obj->TryGetStringField(TEXT("version"), RemoteVer) || RemoteVer.IsEmpty())
+			{
+				return;
+			}
+
+			if (RemoteVer == Self->InstalledVersionStr)
+			{
+				if (Self->VersionFooterText.IsValid())
+				{
+					Self->VersionFooterText->SetText(FText::FromString(FString::Printf(
+						TEXT("Build v%s (Up to date)   •   Updates & Changelog [U]"), *Self->InstalledVersionStr)));
+				}
+				return;
+			}
+
+			Self->bUpdateAvailable = true;
+			Self->AvailableUpdateVersion = RemoteVer;
+
+			TArray<FString> Zips;
+			const TArray<TSharedPtr<FJsonValue>>* ZipArr = nullptr;
+			if (Obj->TryGetArrayField(TEXT("changed_zips"), ZipArr) && ZipArr)
+			{
+				for (const TSharedPtr<FJsonValue>& Val : *ZipArr)
+				{
+					FString ZipStr;
+					if (Val.IsValid() && Val->TryGetString(ZipStr) && !ZipStr.IsEmpty())
+					{
+						Zips.Add(ZipStr);
+					}
+				}
+			}
+			Self->AvailableUpdateZips = Zips.Num() > 0 ? FString::Join(Zips, TEXT(", ")) : TEXT("See website for details");
+			Self->UpdatePageUrl = TEXT("https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/#updates");
+
+			if (Self->UpdateBannerTitleText.IsValid())
+			{
+				Self->UpdateBannerTitleText->SetText(FText::FromString(FString::Printf(
+					TEXT("UPDATE AVAILABLE: v%s  —  CLICK TO OPEN"), *Self->AvailableUpdateVersion)));
+			}
+			if (Self->UpdateBannerSubText.IsValid())
+			{
+				Self->UpdateBannerSubText->SetText(FText::FromString(FString::Printf(
+					TEXT("Installed: v%s  |  Changed: %s  |  Click or [U]"),
+					*Self->InstalledVersionStr, *Self->AvailableUpdateZips)));
+			}
+			if (Self->UpdateBannerBorder.IsValid())
+			{
+				Self->UpdateBannerBorder->SetVisibility(EVisibility::Visible);
+			}
+			if (Self->VersionFooterText.IsValid())
+			{
+				Self->VersionFooterText->SetText(FText::FromString(FString::Printf(
+					TEXT("Build v%s  ->  v%s AVAILABLE!  Click or press [U]"),
+					*Self->InstalledVersionStr, *Self->AvailableUpdateVersion)));
+				Self->VersionFooterText->SetColorAndOpacity(JakTrilogyPalette::Gold);
+			}
+		});
+
+	Req->ProcessRequest();
+}
+
+FReply SJakTrilogyLauncher::HandleOpenUpdateClicked()
+{
+	if (!UpdatePageUrl.StartsWith(TEXT("https://")))
+	{
+		UpdatePageUrl = TEXT("https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/#updates");
+	}
+	FPlatformProcess::LaunchURL(*UpdatePageUrl, nullptr, nullptr);
+	if (bUpdateAvailable && UpdateBannerSubText.IsValid())
+	{
+		UpdateBannerSubText->SetText(FText::FromString(TEXT("Opened update & changelog page in your browser!")));
+	}
+	else if (VersionFooterText.IsValid())
+	{
+		VersionFooterText->SetText(FText::FromString(FString::Printf(
+			TEXT("Build v%s   •   Opened changelog in browser!"), *InstalledVersionStr)));
+	}
+	return FReply::Handled();
 }

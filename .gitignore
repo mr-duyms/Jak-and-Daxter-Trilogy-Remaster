@@ -205,3 +205,6 @@ JakHybridUE/RawAssets/UI/OGHud/*
 !docs/assets/shots/*.jpg
 !docs/assets/hud/
 !docs/assets/hud/*.png
+!docs/assets/releases/
+!docs/assets/releases/*/
+!docs/assets/releases/*/*.jpg

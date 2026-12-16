@@ -1699,6 +1699,7 @@
             <strong style="color:#67e8f9;">Changed Playtester Zip(s):</strong>
             <span id="rel-zips" style="color:#e2e8f0;">01_Core_Project_Code_Binaries_Jak1World.zip</span>
           </div>
+          <div id="rel-shots" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.55rem;margin-top:0.85rem;"></div>
           <div id="rel-list" style="margin-top:0.9rem;font-size:0.82rem;color:var(--muted);"></div>
           <div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-top:1rem;">
             <a id="rel-link" class="btn-primary" style="padding:0.65rem 1.05rem;font-size:0.84rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases" target="_blank" rel="noopener noreferrer">
@@ -2436,6 +2437,33 @@
       }
     }
 
+    function renderRelShots(list) {
+      const box = document.getElementById('rel-shots');
+      if (!box || !Array.isArray(list) || !list.length) return;
+      box.innerHTML = '';
+      for (const s of list) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = s.caption || 'Testing screenshot';
+        btn.style.cssText = 'padding:0;border:1px solid var(--border);border-radius:0.5rem;overflow:hidden;background:#000;cursor:pointer;aspect-ratio:16/9;';
+        const img = document.createElement('img');
+        img.src = s.src;
+        img.alt = s.caption || 'Testing screenshot';
+        img.loading = 'lazy';
+        img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+        btn.appendChild(img);
+        btn.addEventListener('click', () => {
+          playUiClick();
+          lbImg.src = s.src;
+          lbImg.alt = s.caption || 'Release Testing Screenshot';
+          lbTitle.textContent = s.caption || 'Release Testing Screenshot';
+          lbDesc.textContent = 'Captured from the current release build.';
+          lb.classList.add('open');
+        });
+        box.appendChild(btn);
+      }
+    }
+
     (async function loadLatestRelease() {
       try {
         const res = await fetch('latest.json', { cache: 'no-store' });
@@ -2451,6 +2479,9 @@
             document.getElementById('rel-zips').textContent = d.changed_zips.join(', ');
           }
           if (d.release_url) document.getElementById('rel-link').href = d.release_url;
+          if (Array.isArray(d.screenshots) && d.screenshots.length) {
+            renderRelShots(d.screenshots);
+          }
           if (Array.isArray(d.recent_fixes) && d.recent_fixes.length) {
             renderFixes(d.recent_fixes);
           }

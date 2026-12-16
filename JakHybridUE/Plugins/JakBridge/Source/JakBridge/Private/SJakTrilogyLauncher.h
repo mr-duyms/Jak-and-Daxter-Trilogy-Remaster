@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "HAL/PlatformProcess.h"
+#include "Interfaces/IHttpRequest.h"
 #include "JakBridgeSubsystem.h"
 #include "Styling/SlateBrush.h"
 #include "Widgets/SCompoundWidget.h"
@@ -82,6 +83,8 @@ private:
 	void AppendSetupLogLine(const FString& Line);
 	void PollSetupProcessOutput();
 	void CleanupSetupProcess(bool bTerminate);
+	void StartUpdateCheck();
+	FReply HandleOpenUpdateClicked();
 
 	UJakBridgeSubsystem* BridgeSubsystem = nullptr;
 	FOnJakTrilogyGameSelected OnSelectGameDelegate;
@@ -155,4 +158,17 @@ private:
 	TSharedPtr<STextBlock> SetupLogText;
 	TSharedPtr<SScrollBox> SetupLogScrollBox;
 	TSharedPtr<STextBlock> OverridesStatusText;
+
+	bool bUpdateCheckStarted = false;
+	bool bUpdateAvailable = false;
+	FString InstalledVersionStr;
+	FString AvailableUpdateVersion;
+	FString AvailableUpdateZips;
+	FString UpdatePageUrl = TEXT("https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/#updates");
+	TSharedPtr<IHttpRequest, ESPMode::ThreadSafe> ActiveUpdateRequest;
+	FButtonStyle UpdateBannerBtnStyle;
+	TSharedPtr<SBorder> UpdateBannerBorder;
+	TSharedPtr<STextBlock> UpdateBannerTitleText;
+	TSharedPtr<STextBlock> UpdateBannerSubText;
+	TSharedPtr<STextBlock> VersionFooterText;
 };
