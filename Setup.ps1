@@ -246,23 +246,26 @@ Invoke-Step "extract" "Extract, decompile and compile your ISO into gamedata\jak
   }
 }
 
+  (Join-Path $env:APPDATA "Unreal Engine\UnrealBuildTool\Log.txt") | Out-Null
+}
+
 # ---------- 6. UE import pipeline ----------
-Invoke-Step "import" "Import levels/actors into the Unreal project (editor, headless)" {
-  if (-not $ForceImport) {
-    Write-Log "   STAGE 2: tools\*.py still use absolute paths from the original dev PC; skipping." "Yellow"
-    Write-Log "   Re-run with -ForceImport once the tools are path-portable." "Yellow"
-    return
-  }
+Invoke-Step "import" "Import levels/actors from your extracted ISO into the Unreal project" {
   if (-not $UE) { Fail "Unreal Engine 5.9/5.8 not found." }
   $cmdExe = Join-Path $UE "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-  foreach ($s in @("sanitize_gltf_joints.py", "build_sandover_scene.py", "import_all_merc_actors.py")) {
-    $sp = Join-Path $Repo "tools\$s"
-    if (Test-Path $sp) { Invoke-Logged $cmdExe @($UProject, "-run=pythonscript", "-script=`"$sp`"", "-unattended", "-nop4", "-nosplash") }
+  $impScript = Join-Path $Repo "tools\import_from_opengoal.py"
+  $waterScript = Join-Path $Repo "tools\rebuild_water_single_layer.py"
+  $sanScript = Join-Path $Repo "tools\sanitize_gltf_joints.py"
+  $levelsDir = Join-Path $DataRoot "decompiler_out\jak1\levels"
+  if ((Test-Path $sanScript) -and (Test-Path $levelsDir)) {
+    Invoke-Logged $Python @($sanScript, "--dir", $levelsDir)
   }
-}
-if (-not $ForceImport) {
-  # a skipped import must not be remembered as finished
-  Remove-Item -LiteralPath (Join-Path $StateDir "import.done") -Force -ErrorAction SilentlyContinue
+  if (Test-Path $impScript) {
+    Invoke-Logged $cmdExe @($UProject, "/Engine/Maps/Entry", "-run=pythonscript", "-script=`"$impScript`"", "-unattended", "-nop4", "-nosplash")
+  }
+  if (Test-Path $waterScript) {
+    Invoke-Logged $cmdExe @($UProject, "/Engine/Maps/Entry", "-run=pythonscript", "-script=`"$waterScript`"", "-unattended", "-nop4", "-nosplash")
+  }
 }
 
 # ---------- 7. build UE editor target ----------
@@ -285,5 +288,5 @@ $obj = [ordered]@{
 }
 $obj | ConvertTo-Json | Set-Content -LiteralPath $Settings -Encoding UTF8
 Write-Log "Wrote $Settings" "Green"
-Write-Log "Setup finished. Run Play.cmd" "Green"
-Write-Log "NOTE (until Stage 2): JakBridge still reads game data from the original dev path; see docs\GITHUB_RELEASE_LOG.md." "Yellow"
+Write-Log "Setup finished. Run Play.cmd to launch in UE $DetectedUEVersion!" "Green"
+Write-Log "Optional Jak menu font (Ottselesque): download from https://chriskirknielsen.com/fonts/ottselesque/ into CustomOverrides\Fonts\" "Cyan"

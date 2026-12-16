@@ -1,4 +1,5 @@
 #include "SJakRemasterMenu.h"
+#include "JakBridgeStyleHelpers.h"
 
 #include "Input/Reply.h"
 #include "Styling/CoreStyle.h"
@@ -78,7 +79,7 @@ void SJakRemasterMenu::Construct(const FArguments& InArgs)
 		FLinearColor(0.85f, 0.24f, 0.24f, 0.55f),
 		FLinearColor(0.95f, 0.30f, 0.30f, 0.75f));
 
-	const FSlateFontInfo TitleFont = FCoreStyle::GetDefaultFontStyle("Bold", 17);
+	const FSlateFontInfo TitleFont = JakStyleHelpers::GetMenuDisplayFont(21.0f, true);
 	const FSlateFontInfo SubFont = FCoreStyle::GetDefaultFontStyle("Regular", 10);
 	const FSlateFontInfo TabFont = FCoreStyle::GetDefaultFontStyle("Bold", 11);
 	const FSlateFontInfo CloseFont = FCoreStyle::GetDefaultFontStyle("Bold", 10);
@@ -183,7 +184,7 @@ void SJakRemasterMenu::Construct(const FArguments& InArgs)
 							.AutoHeight()
 							[
 								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("JAK & DAXTER REMASTER   •   SYSTEM & DEV MENU")))
+								.Text(FText::FromString(TEXT("JaK & DAXTER  -  REMASTER MENU")))
 								.Font(TitleFont)
 								.ColorAndOpacity(JakMenuPalette::Gold)
 							]

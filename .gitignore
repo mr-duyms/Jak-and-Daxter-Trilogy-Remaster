@@ -89,20 +89,17 @@ __pycache__/
 setup_settings.json
 *.local.json
 CustomOverrides/override_manifest.json
+CustomOverrides/Fonts/*.otf
+CustomOverrides/Fonts/*.ttf
+CustomOverrides/Fonts/*.woff2
+CustomOverrides/Fonts/*.zip
 opengoal_config/OpenGOAL/*/settings/display-settings.json
 opengoal_config/OpenGOAL/*/settings/input-settings.json
 
 # ---------- TEMPORARY Stage 1 hold ----------
-# These existing files contain personal absolute paths (or a generated token)
-# and may not be edited in Stage 1 (HARD RULE). Remove each line in Stage 2
-# once the file is made path-portable. See docs/GITHUB_RELEASE_LOG.md.
+# These existing files contain personal absolute paths
+# and are held out of public commits until ported. See docs/GITHUB_RELEASE_LOG.md.
 /PROJECT_BIBLE.md
-/Play_Jak1_UE5.cmd
-/Play_Jak2_UE5.cmd
-/Play_Jak3_UE5.cmd
-/Play_JakTrilogy_DevMode.cmd
-/Play_JakTrilogy_UE5.cmd
-/Run_Sandover_Hybrid.cmd
 /docs/GAME_MANIFEST.json
 /docs/GITHUB_RELEASE_BRIEF.md
 /docs/HYBRID_POC_FINDINGS_AND_LEARNINGS.md
@@ -119,7 +116,6 @@ opengoal_config/OpenGOAL/*/settings/input-settings.json
 /tools/bake_eikonal_ocean.py
 /tools/build_all_levels.py
 /tools/build_effects_atlas.py
-/tools/build_game_levels.py
 /tools/build_gk.cmd
 /tools/build_probe.cmd
 /tools/build_sandover_scene.py

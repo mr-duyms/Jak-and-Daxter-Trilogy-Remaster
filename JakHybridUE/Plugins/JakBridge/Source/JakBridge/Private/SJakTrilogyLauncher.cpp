@@ -1,5 +1,6 @@
 #include "SJakTrilogyLauncher.h"
 #include "JakBridgeShared.h"
+#include "JakBridgeStyleHelpers.h"
 
 #include "Dom/JsonObject.h"
 #include "Framework/Application/SlateApplication.h"
@@ -91,19 +92,19 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 
 	Chapters[0] = {
 		EJakGameId::Jak1,
-		TEXT("JAK AND DAXTER: THE PRECURSOR LEGACY"),
+		TEXT("JaK and DAXTER: THE PRECURSOR LEGACY"),
 		TEXT("SANDOVER VILLAGE  •  FORBIDDEN JUNGLE  •  SENTINEL BEACH"),
 		TEXT("OpenGOAL Chapter I  •  Connected Live World  •  Rift Gate -> Jak II")
 	};
 	Chapters[1] = {
 		EJakGameId::Jak2,
-		TEXT("JAK II"),
+		TEXT("JaK II"),
 		TEXT("HAVEN CITY  •  DEAD TOWN  •  METAL HEAD NEST"),
 		TEXT("OpenGOAL Chapter II  •  Connected Dark Powers  •  Rift Gate -> Jak 3")
 	};
 	Chapters[2] = {
 		EJakGameId::Jak3,
-		TEXT("JAK 3"),
+		TEXT("JaK 3"),
 		TEXT("SPARGUS CITY  •  THE WASTELAND  •  PRECURSOR CORE"),
 		TEXT("OpenGOAL Chapter III  •  Connected Light Powers  •  Rift Gate -> Jak 1")
 	};
@@ -154,7 +155,8 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 		FLinearColor(0.93f, 0.74f, 0.28f, 0.36f),
 		FLinearColor(0.93f, 0.74f, 0.28f, 0.52f));
 
-	const FSlateFontInfo HeroFont = FCoreStyle::GetDefaultFontStyle("Bold", 34);
+	const FSlateFontInfo HeroFont = JakStyleHelpers::GetMenuDisplayFont(42.0f, true);
+	const FSlateFontInfo ChapterRowFont = JakStyleHelpers::GetMenuDisplayFont(17.0f, true);
 	const FSlateFontInfo HeroSubFont = FCoreStyle::GetDefaultFontStyle("Bold", 11);
 	const FSlateFontInfo RowFont = FCoreStyle::GetDefaultFontStyle("Bold", 14);
 	const FSlateFontInfo ValueFont = FCoreStyle::GetDefaultFontStyle("Bold", 12);
@@ -198,7 +200,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 				[
 					SAssignNew(RowTitleTexts[RowIdx], STextBlock)
 					.Text(FText::FromString(Label))
-					.Font(RowFont)
+					.Font((RowIdx >= 1 && RowIdx <= 3) ? ChapterRowFont : RowFont)
 					.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
 					.ShadowOffset(FVector2D(1.0f, 2.0f))
 					.ShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f))
@@ -261,7 +263,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 							.Padding(FMargin(0.0f, 3.0f, 0.0f, 2.0f))
 							[
 								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("JAK AND DAXTER")))
+								.Text(FText::FromString(TEXT("JaK and DAXTER")))
 								.Font(HeroFont)
 								.ColorAndOpacity(JakTrilogyPalette::Gold)
 								.ShadowOffset(FVector2D(1.5f, 2.5f))

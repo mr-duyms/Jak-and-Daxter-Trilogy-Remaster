@@ -15,6 +15,7 @@
         463 opengoal_config/OpenGOAL/jak1/misc/debug-settings.json
         463 opengoal_config/OpenGOAL/jak2/misc/debug-settings.json
         465 JakHybridUE/Plugins/JakBridge/JakBridge.uplugin
+        587 .github/PULL_REQUEST_TEMPLATE.md
         616 JakHybridUE/Plugins/JakBridge/Source/JakBridge/JakBridge.Build.cs
         643 patches/opengoal-ue-bridge-files/game/graphics/pipelines/ue_bridge.h
         671 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeCameraActor.h
@@ -22,11 +23,14 @@
         698 CustomOverrides/override_manifest.example.json
         727 tools/sync_sandover.py
         772 tools/merc_keys_jak2_slice.txt
+        787 .github/ISSUE_TEMPLATE/bug_report.md
+       1007 CustomOverrides/Fonts/README.md
        1293 JakHybridUE/Config/DefaultEngine.ini
        1339 JakHybridUE/JakHybridUE.uproject
        1365 Play.cmd
        1384 tools/fix_trilogy_texture_wrap.py
        1389 tools/merc_keys_jak3_slice.txt
+       1441 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeStyleHelpers.h
        1909 CONTRIBUTING.md
        1910 opengoal_config/OpenGOAL/jak2/settings/pc-settings.gc
        1960 docs/CUSTOM_ASSETS_AND_OVERRIDES.md
@@ -39,7 +43,7 @@
        3128 docs/WATER_EVALUATION.md
        3169 docs/CONTINUOUS_TRILOGY_AND_CROSS_GAME.md
        3575 CONTRIBUTOR_AGREEMENT.md
-       3820 .gitignore
+       3679 .gitignore
        3925 docs/README_DRAFT.md
        4046 docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md
        4329 docs/GITHUB_AUDIT.txt
@@ -53,20 +57,22 @@
        6840 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeHUD.h
        7823 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeGameMode.cpp
        9136 tools/sanitize_gltf_joints.py
-       9549 README.md
        9575 JakHybridUE/Config/DefaultInput.ini
+      10655 README.md
       10761 Shared/JakBridgeShared.h
       11437 docs/OVERNIGHT_TRILOGY_LOG.md
-      12873 docs/GITHUB_RELEASE_LOG.md
-      14864 Setup.ps1
+      14020 docs/GITHUB_RELEASE_LOG.md
+      15043 Setup.ps1
       16057 tools/rebuild_water_single_layer.py
-      19815 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakRemasterMenu.cpp
+      16698 tools/import_from_opengoal.py
+      19838 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakRemasterMenu.cpp
       21302 tools/alpha_masked_manifest.json
       26177 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeActorVisual.cpp
+      30132 tools/build_game_levels.py
       30397 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeSubsystem.cpp
       37284 patches/opengoal-ue-bridge-files/game/graphics/pipelines/ue_bridge.cpp
       38292 jak-remake-contributor-agreement.docx
-      39315 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakTrilogyLauncher.cpp
+      39492 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakTrilogyLauncher.cpp
       46603 patches/opengoal-ue-bridge.patch
       72655 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/JakBridgeWorldManager.cpp
       80152 patches/opengoal-ue-bridge-files/game/bridge/ue_bridge_shm.cpp

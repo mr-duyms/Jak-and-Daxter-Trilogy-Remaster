@@ -60,7 +60,7 @@ Double-click `Setup.cmd` (or run `Setup.ps1`). It will:
 3. Ask for the path to your Jak 1 ISO (or pass `-IsoPath "D:\path\to\your.iso"`).
 4. Build OpenGOAL (`gk`, `goalc`, `extractor`, `decompiler`) with MSVC + Ninja.
 5. Extract, decompile and compile your ISO into `gamedata\jak1\data`, then rip levels/actors/textures (stays on your PC, never committed).
-6. Import the levels and characters into the Unreal project *(not portable yet, see below)*.
+6. Import the levels and characters from your extracted `decompiler_out` GLBs into Unreal (`tools/import_from_opengoal.py` + `tools/rebuild_water_single_layer.py`, path-portable).
 7. Build the Unreal project (`JakHybridUEEditor`, Win64 Development).
 8. Write `setup_settings.json` (local only, gitignored).
 
@@ -68,7 +68,12 @@ Setup can be run again; finished steps are skipped (`-Force` redoes everything, 
 
 ## Play
 
-Double-click `Play.cmd`. It finds UE 5.9 (or UE 5.8 fallback via `UE_ROOT`, `setup_settings.json`, or the default install folder) and opens the launcher menu. Choose **JAK AND DAXTER**.
+Double-click **`Play.cmd`** (the single game launcher at repo root). It auto-detects Unreal Engine 5.9 (`%USERPROFILE%\Epic Games\UE_5.9`, `%ProgramFiles%\Epic Games\UE_5.9`, registry, or `setup_settings.json`), falls back cleanly to UE 5.8, and launches the **Trilogy Hub (`L_JakTrilogy_Launcher`)**.
+
+### Optional Menu Logo Font (Ottselesque)
+To display the authentic fan-made *Jak and Daxter* **Ottselesque** logo typography in the Trilogy Hub and Remaster Menu:
+1. Download `Ottselesque-Regular.zip` from Christopher Kirk-Nielsen's page: https://chriskirknielsen.com/fonts/ottselesque/
+2. Place `Ottselesque-Regular.otf` (or `.ttf`) into `CustomOverrides/Fonts/` (gitignored locally; see [CustomOverrides/Fonts/README.md](CustomOverrides/Fonts/README.md)).
 
 When the launcher Setup screen is opened (`SETUP & OVERRIDES` / `[O]`), pick your PS2 ISO via the Windows file dialog, run `Setup.ps1` with the live progress log, or reload contributor asset manifests from `CustomOverrides/override_manifest.json`.
 
@@ -81,13 +86,22 @@ When the launcher Setup screen is opened (`SETUP & OVERRIDES` / `[O]`), pick you
 
 ## Current state
 
-This repo is being prepared in stages. Stage 1 (repo, docs, scripts) is done, and Stage 2 core portability (`DefaultEngine.ini`, `JakBridgeSubsystem`, `JakBridgeHUD`, `JakBridgeWorldManager`, `SingleLayerWater` material builder, UE 5.9 script support, Contributor Agreement) has landed. Until the rest of Stage 2 lands:
+This repo now includes the complete path-portable fresh-clone pipeline:
+- `Setup.cmd` / `Setup.ps1` builds OpenGOAL, extracts your own legal ISO, runs `tools/sanitize_gltf_joints.py` + `tools/import_from_opengoal.py` + `tools/rebuild_water_single_layer.py` to generate UE 5.9 maps/materials/ocean locally, and compiles `JakHybridUEEditor`.
+- **Single-click launch:** Double-click `Play.cmd` to open the live Sandover Trilogy Hub.
+- A fresh clone still has **no copyrighted Unreal content committed** (`Content/`, `RawAssets/`, `decompiler_out/`, `opengoal/`, `CustomOverrides/Fonts/*.otf` are gitignored) — everything game-specific is built on your PC from your own ISO.
+- Stage 4 (runtime asset loading without Unreal Editor) and Stage 5 (packaged release) are tracked in [docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md) and [docs/WATER_EVALUATION.md](docs/WATER_EVALUATION.md).
 
-- The Unreal import scripts in `tools/` and the legacy `Play_*.cmd` launchers still contain personal paths from the original development PC and remain held out of the repo for now, so **a fresh clone does not build full visual maps yet**, and `Setup` skips the import step (unless `-ForceImport`).
-- A fresh clone has **no Unreal content at all** (no maps, meshes or materials). Everything visual has to be generated on your PC from your own ISO.
-- The `extract` step's data-folder layout has not been tested end to end on a clean machine.
+## Publishing to GitHub (Repo Owner)
 
-See [docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md](docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md) and [docs/WATER_EVALUATION.md](docs/WATER_EVALUATION.md) for the roadmap: Stage 2 full tool portability, Stage 3 Setup screen inside the launcher menu, Stage 4 runtime asset loading (no Unreal Editor needed), Stage 5 packaged release.
+This local repository (`main`) is audited for code-only distribution (`docs/GITHUB_AUDIT.txt`). When you are ready to push to a public GitHub repository:
+
+```bat
+git remote add origin https://github.com/mr-duyms/Jak-n-Daxter.git
+git push -u origin main
+```
+
+For backing up your full ~20 GB local playable `Content/` + `opengoal/` snapshot privately, use `tools/export_full_backup.ps1` or private cloud storage (such as Google Drive) rather than pushing binaries to GitHub.
 
 ## Repository layout
 
@@ -127,7 +141,8 @@ See [docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md](docs/TWO_FILE_SETS_AND_LAUNCHER_PL
 ## Credits
 
 - **OpenGOAL team and contributors** — the open-source engine and tools this project is built on (ISC licence): https://github.com/open-goal/jak-project
-- Naughty Dog — the original *Jak and Daxter: The Precursor Legacy*.
+- **Christopher Kirk-Nielsen** — creator of the *Ottselesque* Jak-inspired display font (optional download, personal/fan use): https://chriskirknielsen.com/fonts/ottselesque/
+- Naughty Dog — the original *Jak and Daxter: The Precursor Legacy*, *Jak II*, and *Jak 3*.
 - Epic Games — Unreal Engine 5.
 
 ## Contributing
