@@ -22,17 +22,6 @@
                     {
                         "Name":  "EditorScriptingUtilities",
                         "Enabled":  true
-                    },
-                    {
-                        "Name":  "ModelingToolsEditorMode",
-                        "Enabled":  true,
-                        "TargetAllowList":  [
-                                                "Editor"
-                                            ]
-                    },
-                    {
-                        "Name":  "Water",
-                        "Enabled":  true
                     }
                 ]
 }

@@ -384,7 +384,6 @@ def assign_ocean_to_maps(ocean_mat: unreal.MaterialInterface) -> None:
     target_maps = (
         "/Game/Maps/L_JakWorld_Hybrid",
         "/Game/Maps/L_JakTrilogy_Launcher",
-        "/Game/Maps/L_Sandover_Hybrid",
         "/Game/Jak2/Maps/L_Jak2World_Hybrid",
         "/Game/Jak3/Maps/L_Jak3World_Hybrid",
     )

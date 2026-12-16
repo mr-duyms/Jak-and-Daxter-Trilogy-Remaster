@@ -81,6 +81,17 @@ if ($jsonObj.Description -and ($jsonObj.Description -match "UE 5\.8")) {
 $jsonObj | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $UProject -Encoding UTF8
 Write-Host "Updated JakHybridUE.uproject EngineAssociation: $oldAssoc -> 5.9" -ForegroundColor Cyan
 
+foreach ($targetRel in @("JakHybridUE\Source\JakHybridUE.Target.cs", "JakHybridUE\Source\JakHybridUEEditor.Target.cs")) {
+  $targetPath = Join-Path $RepoRoot $targetRel
+  if (Test-Path $targetPath) {
+    $tc = Get-Content -LiteralPath $targetPath -Raw
+    $tc = $tc -replace "BuildSettingsVersion\.V\d+", "BuildSettingsVersion.V8"
+    $tc = $tc -replace "EngineIncludeOrderVersion\.Unreal5_\d+", "EngineIncludeOrderVersion.Unreal5_9"
+    Set-Content -LiteralPath $targetPath -Value $tc -NoNewline -Encoding UTF8
+    Write-Host "Updated $targetRel -> V8 / Unreal5_9" -ForegroundColor Cyan
+  }
+}
+
 foreach ($cleanRel in @(
   "JakHybridUE\Intermediate",
   "JakHybridUE\Binaries",

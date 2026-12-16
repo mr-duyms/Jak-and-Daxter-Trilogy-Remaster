@@ -32,11 +32,14 @@ $IncludeDirs = @(
   "JakHybridUE\Content",
   "JakHybridUE\Config",
   "JakHybridUE\Source",
+  "JakHybridUE\Binaries",
   "JakHybridUE\Plugins\JakBridge\Source",
   "JakHybridUE\Plugins\JakBridge\Resources",
+  "JakHybridUE\Plugins\JakBridge\Binaries",
   "opengoal\out\build\Release\bin",
   "opengoal_config",
   "Shared",
+  "CustomOverrides",
   "patches",
   "tools",
   "docs"
@@ -62,8 +65,8 @@ $IncludeRootFiles = @(
   "jak-remake-contributor-agreement.docx"
 )
 
-$ExcludeSubdirs = @("Intermediate", "Saved", "DerivedDataCache", "__pycache__", "joint_dumps", "decompiler_out", "RawAssets", "log")
-$ExcludeFileExts = @("*.log", "*.tmp")
+$ExcludeSubdirs = @("Intermediate", "Saved", "DerivedDataCache", "__pycache__", "decompiler_out", "RawAssets", "log")
+$ExcludeFileExts = @("*.pdb", "*.log", "*.tmp", "verify_*.png")
 
 Write-Host "Source repo: $RepoRoot" -ForegroundColor Cyan
 if ($DryRun) {
