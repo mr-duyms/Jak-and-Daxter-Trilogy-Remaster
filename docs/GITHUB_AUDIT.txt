@@ -10,7 +10,7 @@
         349 JakHybridUE/Source/JakHybridUE.Target.cs
         356 tools/character_bone_overrides.json
         363 JakHybridUE/Source/JakHybridUEEditor.Target.cs
-        412 Setup.cmd
+        418 Setup.cmd
         463 opengoal_config/OpenGOAL/jak3/misc/debug-settings.json
         463 opengoal_config/OpenGOAL/jak1/misc/debug-settings.json
         463 opengoal_config/OpenGOAL/jak2/misc/debug-settings.json
@@ -46,9 +46,9 @@
        3679 .gitignore
        3925 docs/README_DRAFT.md
        4046 docs/TWO_FILE_SETS_AND_LAUNCHER_PLAN.md
-       4329 docs/GITHUB_AUDIT.txt
        4469 tools/export_full_backup.ps1
        4627 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakTrilogyLauncher.h
+       4645 docs/GITHUB_AUDIT.txt
        4720 tools/upgrade_to_ue59.ps1
        5160 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakBridgeWorldManager.h
        5533 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Public/JakCoordMath.h
@@ -61,8 +61,8 @@
       10655 README.md
       10761 Shared/JakBridgeShared.h
       11437 docs/OVERNIGHT_TRILOGY_LOG.md
-      14020 docs/GITHUB_RELEASE_LOG.md
-      15043 Setup.ps1
+      14355 docs/GITHUB_RELEASE_LOG.md
+      15139 Setup.ps1
       16057 tools/rebuild_water_single_layer.py
       16698 tools/import_from_opengoal.py
       19838 JakHybridUE/Plugins/JakBridge/Source/JakBridge/Private/SJakRemasterMenu.cpp

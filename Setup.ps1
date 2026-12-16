@@ -17,10 +17,9 @@
                 in external\opengoal\out\build\Release.
     5 extract   Create gamedata\jak1\data, extract + decompile + compile the ISO
                 there, then rip levels/actors/textures to GLB/PNG.
-    6 import    Run the UE editor Python import pipeline (tools\*.py).
-                STAGE 2: those scripts still use absolute paths from the
-                original dev PC, so this step is skipped unless -ForceImport.
-    7 uebuild   Build JakHybridUEEditor Win64 Development.
+    6 uebuild   Build JakHybridUEEditor Win64 Development (required before import).
+    7 import    Sanitize glTF joints + import levels/actors/water from your
+                extracted ISO into the Unreal project.
     8 settings  Write setup_settings.json (gitignored) and print next steps.
 
   Log: logs\setup.log  (gitignored)
@@ -246,10 +245,14 @@ Invoke-Step "extract" "Extract, decompile and compile your ISO into gamedata\jak
   }
 }
 
-  (Join-Path $env:APPDATA "Unreal Engine\UnrealBuildTool\Log.txt") | Out-Null
+# ---------- 6. build UE editor target (before Python import) ----------
+Invoke-Step "uebuild" "Build JakHybridUEEditor (Win64 Development)" {
+  if (-not $UE) { Fail "Unreal Engine 5.9/5.8 not found." }
+  $bat = Join-Path $UE "Engine\Build\BatchFiles\Build.bat"
+  Invoke-Logged $bat @("JakHybridUEEditor", "Win64", "Development", "-Project=`"$UProject`"", "-WaitMutex", "-NoHotReloadFromIDE")
 }
 
-# ---------- 6. UE import pipeline ----------
+# ---------- 7. UE import pipeline ----------
 Invoke-Step "import" "Import levels/actors from your extracted ISO into the Unreal project" {
   if (-not $UE) { Fail "Unreal Engine 5.9/5.8 not found." }
   $cmdExe = Join-Path $UE "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
@@ -258,7 +261,12 @@ Invoke-Step "import" "Import levels/actors from your extracted ISO into the Unre
   $sanScript = Join-Path $Repo "tools\sanitize_gltf_joints.py"
   $levelsDir = Join-Path $DataRoot "decompiler_out\jak1\levels"
   if ((Test-Path $sanScript) -and (Test-Path $levelsDir)) {
-    Invoke-Logged $Python @($sanScript, "--dir", $levelsDir)
+    & python -c "import numpy" *> $null
+    if ($LASTEXITCODE -eq 0) {
+      Invoke-Logged "python" @($sanScript, "--dir", $levelsDir)
+    } else {
+      Write-Log "   [warn] Python 'numpy' not installed; skipping glTF joint sanitize (optional: pip install numpy)" "Yellow"
+    }
   }
   if (Test-Path $impScript) {
     Invoke-Logged $cmdExe @($UProject, "/Engine/Maps/Entry", "-run=pythonscript", "-script=`"$impScript`"", "-unattended", "-nop4", "-nosplash")
@@ -266,13 +274,6 @@ Invoke-Step "import" "Import levels/actors from your extracted ISO into the Unre
   if (Test-Path $waterScript) {
     Invoke-Logged $cmdExe @($UProject, "/Engine/Maps/Entry", "-run=pythonscript", "-script=`"$waterScript`"", "-unattended", "-nop4", "-nosplash")
   }
-}
-
-# ---------- 7. build UE editor target ----------
-Invoke-Step "uebuild" "Build JakHybridUEEditor (Win64 Development)" {
-  if (-not $UE) { Fail "Unreal Engine 5.9/5.8 not found." }
-  $bat = Join-Path $UE "Engine\Build\BatchFiles\Build.bat"
-  Invoke-Logged $bat @("JakHybridUEEditor", "Win64", "Development", "-Project=`"$UProject`"", "-WaitMutex", "-NoHotReloadFromIDE")
 }
 
 # ---------- 8. settings ----------
