@@ -617,7 +617,18 @@ void AJakBridgeActorVisual::ApplyFrameActor(
 	const uint16 Count = Actor.bone_count;
 	const JakMat4f* Bones = BonePool + Actor.bone_offset;
 
-	const uint16 RootIdx = (Count > 3) ? 3 : 0;
+	uint16 RootIdx = (Count > 3) ? 3 : 0;
+	if (!FJakCoordMath::IsNonZeroGoalMat(Bones[RootIdx]))
+	{
+		for (uint16 b = 0; b < Count; ++b)
+		{
+			if (FJakCoordMath::IsNonZeroGoalMat(Bones[b]))
+			{
+				RootIdx = b;
+				break;
+			}
+		}
+	}
 	const FTransform CurrRootXf = FJakCoordMath::GoalMat4ToUETransform(Bones[RootIdx]);
 	FTransform RootXf = CurrRootXf;
 
@@ -714,29 +725,32 @@ void AJakBridgeActorVisual::ApplyFrameActor(
 			if (CachedMorphTargets.Num() > 0)
 			{
 				PoseableMesh->ActiveMorphTargets.Reset();
-				PoseableMesh->MorphTargetWeights.Reset();
+				PoseableMesh->MorphTargetWeights.SetNumZeroed(CachedMorphTargets.Num());
 				if ((Actor.flags & JAK_ACTOR_HAS_BLERC) != 0 && Actor.blerc_count > 0)
 				{
+					// PS2 Merc blerc weights are scaled such that 8192.0f == 1.0 (100% morph weight in GLTF/UE).
+					constexpr float InvBlercScale = 1.0f / 8192.0f;
 					const uint32 MCount = FMath::Min<uint32>(Actor.blerc_count, static_cast<uint32>(CachedMorphTargets.Num()));
 					for (uint32 m = 0; m < MCount; ++m)
 					{
 						UMorphTarget* MT = CachedMorphTargets[m].Get();
 						if (!MT) continue;
-						float W = Actor.blerc_weights[m];
+						const float RawW = Actor.blerc_weights[m];
+						float W = RawW * InvBlercScale;
 						if (bCanBlend && PrevActor && (PrevActor->flags & JAK_ACTOR_HAS_BLERC) != 0 && m < PrevActor->blerc_count)
 						{
-							W = FMath::Lerp(PrevActor->blerc_weights[m], W, InterpAlpha);
+							W = FMath::Lerp(PrevActor->blerc_weights[m] * InvBlercScale, W, InterpAlpha);
 						}
 						W = FMath::Clamp(W, -1.5f, 1.5f);
+						PoseableMesh->MorphTargetWeights[m] = W;
 						if (FMath::Abs(W) > 0.001f)
 						{
-							const int32 WeightIdx = PoseableMesh->MorphTargetWeights.Add(W);
-							PoseableMesh->ActiveMorphTargets.Add(MT, WeightIdx);
+							PoseableMesh->ActiveMorphTargets.Add(MT, static_cast<int32>(m));
 							if (!bLoggedNonZeroBlerc)
 							{
 								bLoggedNonZeroBlerc = true;
-								UE_LOG(LogJakBridge, Log, TEXT("[Morphs] Model '%s' active blerc[%u] '%s' weight=%.3f (total=%d)"),
-									*ModelName, m, *MT->GetName(), W, CachedMorphTargets.Num());
+								UE_LOG(LogJakBridge, Log, TEXT("[Morphs] Model '%s' active blerc[%u] '%s' weight=%.3f raw=%.1f (total=%d)"),
+									*ModelName, m, *MT->GetName(), W, RawW, CachedMorphTargets.Num());
 							}
 						}
 					}

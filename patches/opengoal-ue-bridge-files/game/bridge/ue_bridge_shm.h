@@ -10,6 +10,9 @@ void ue_bridge_shutdown();
 
 void ue_bridge_begin_frame();
 bool ue_bridge_add_merc_actor(const DmaTransfer& setup, const char* level_name);
+void ue_bridge_set_last_actor_eyes(u8 left_slot, u8 right_slot);
+void ue_bridge_publish_eye_slot(u32 slot_idx, const u8* rgba_128x128);
+void ue_bridge_commit_eyes();
 void ue_bridge_add_sprite(float x,
                           float y,
                           float z,
@@ -20,6 +23,9 @@ void ue_bridge_add_sprite(float x,
                           u8 b,
                           u8 a,
                           float rot_rad,
+                          float qx,
+                          float qy,
+                          float qz,
                           u16 tex_id,
                           u8 blend_mode,
                           bool is_3d);
@@ -46,6 +52,7 @@ bool ue_bridge_consume_continue_warp(char* out_name, size_t cap);
 void ue_bridge_publish_overlay(u32 width, u32 height, bool flip_y, bool active, const u8* rgba);
 bool ue_bridge_should_capture_overlay();
 bool ue_bridge_should_freeze_half_rate();
+bool ue_bridge_is_dev_mode();
 void ue_bridge_poll_sdl_gamepad(u64 frame_idx);
 void ue_bridge_shutdown_sdl_gamepad();
 void ue_bridge_extract_jak1_sprites(const DmaTransfer& setup, bool is_pre_sprite_tex);

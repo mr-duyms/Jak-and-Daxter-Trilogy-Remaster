@@ -45,6 +45,7 @@ def _resolve_dec_levels() -> Path:
     candidates.extend([
         REPO_ROOT / "gamedata" / "jak1" / "data" / "decompiler_out" / "jak1" / "levels",
         REPO_ROOT / "opengoal" / "decompiler_out" / "jak1" / "levels",
+        Path(r"C:\Users\joshd\Documents\active\jak1\data\decompiler_out\jak1\levels"),
     ])
     for c in candidates:
         if c.is_dir():
@@ -105,6 +106,154 @@ def export_pure_og_morphs(src_glb: Path, out_glb: Path) -> None:
     bpy.ops.import_scene.gltf(filepath=str(src_glb))
     _arm, _meshes = _clean_scene_keep_rig()
     _export_glb(out_glb)
+
+
+def weld_mesh_preserving_uvs_and_shape_keys(
+    mesh_obj: bpy.types.Object,
+    quant: float = 1e-4,
+) -> None:
+    """Weld PS2 triangle-strip / UV-seam duplicate vertices so Subsurf & FurShells never tear."""
+    mesh = mesh_obj.data
+    n_verts = len(mesh.vertices)
+    if n_verts == 0:
+        return
+
+    # Snapshot all shape keys (or Basis vertex coords) BEFORE editing topology
+    key_blocks: list[tuple[str, np.ndarray]] = []
+    if mesh.shape_keys is not None and len(mesh.shape_keys.key_blocks) > 0:
+        for kb in mesh.shape_keys.key_blocks:
+            arr = np.empty(n_verts * 3, dtype=np.float32)
+            kb.data.foreach_get("co", arr)
+            key_blocks.append((kb.name, arr.reshape(n_verts, 3)))
+    else:
+        arr = np.empty(n_verts * 3, dtype=np.float32)
+        mesh.vertices.foreach_get("co", arr)
+        key_blocks.append(("Basis", arr.reshape(n_verts, 3)))
+
+    basis_co = key_blocks[0][1]
+
+    # Collect per-vertex bone weights & dominant bone index
+    vert_weights: list[list[tuple[int, float]]] = []
+    dom_bones: list[int] = []
+    for v in mesh.vertices:
+        pairs = [(g.group, float(g.weight)) for g in v.groups if g.weight > 1e-4]
+        vert_weights.append(pairs)
+        dom_bones.append(max(pairs, key=lambda x: x[1])[0] if pairs else -1)
+
+    # Map duplicate vertices sharing quantized XYZ + dominant bone to canonical vertex
+    key_to_canon: dict[tuple[int, int, int, int], int] = {}
+    orig_to_canon = np.empty(n_verts, dtype=np.int32)
+    members: list[list[int]] = []
+    inv_q = 1.0 / quant
+    for vi in range(n_verts):
+        x, y, z = basis_co[vi]
+        hkey = (
+            int(round(float(x) * inv_q)),
+            int(round(float(y) * inv_q)),
+            int(round(float(z) * inv_q)),
+            dom_bones[vi],
+        )
+        ci = key_to_canon.get(hkey)
+        if ci is None:
+            ci = len(members)
+            key_to_canon[hkey] = ci
+            members.append([vi])
+        else:
+            members[ci].append(vi)
+        orig_to_canon[vi] = ci
+
+    m_verts = len(members)
+
+    # Snapshot polygons + per-loop UVs + vertex colors (COLOR_0 tints Jak's cyan tunic, hair, Daxter fur!) + materials
+    uv_name = mesh.uv_layers[0].name if len(mesh.uv_layers) > 0 else "UVMap"
+    uv_layer = mesh.uv_layers[uv_name] if uv_name in mesh.uv_layers else None
+    col_attr = mesh.color_attributes.active_color or (mesh.color_attributes[0] if len(mesh.color_attributes) > 0 else None)
+    col_name = col_attr.name if col_attr is not None else "COLOR_0"
+    col_domain = col_attr.domain if col_attr is not None else None
+    poly_specs: list[tuple[list[int], int, list[tuple[float, float]], list[tuple[float, float, float, float]]]] = []
+    for p in mesh.polygons:
+        c_verts = [int(orig_to_canon[vi]) for vi in p.vertices]
+        if len(set(c_verts)) < 3:
+            continue
+        # Remove consecutive duplicates if a quad had a collapsed edge
+        dedup: list[int] = []
+        dedup_uvs: list[tuple[float, float]] = []
+        dedup_cols: list[tuple[float, float, float, float]] = []
+        for idx_in_p, cv in enumerate(c_verts):
+            loop_i = p.loop_indices[idx_in_p]
+            uv_val = tuple(uv_layer.data[loop_i].uv) if uv_layer is not None else (0.0, 0.0)
+            if col_attr is not None:
+                c_raw = col_attr.data[loop_i].color if col_domain == "CORNER" else col_attr.data[p.vertices[idx_in_p]].color
+                col_val = (float(c_raw[0]), float(c_raw[1]), float(c_raw[2]), float(c_raw[3]))
+            else:
+                col_val = (1.0, 1.0, 1.0, 1.0)
+            if not dedup or dedup[-1] != cv:
+                dedup.append(cv)
+                dedup_uvs.append(uv_val)
+                dedup_cols.append(col_val)
+        if len(dedup) >= 2 and dedup[0] == dedup[-1]:
+            dedup.pop()
+            dedup_uvs.pop()
+            dedup_cols.pop()
+        if len(dedup) < 3 or len(set(dedup)) < 3:
+            continue
+        poly_specs.append((dedup, int(p.material_index), dedup_uvs, dedup_cols))
+
+    # Clear shape keys, rebuild watertight mesh with bmesh (preserving UV0, COLOR_0 & bone weights)
+    if mesh.shape_keys is not None:
+        mesh_obj.shape_key_clear()
+
+    bm = bmesh.new()
+    bm_uv0 = bm.loops.layers.uv.new(uv_name)
+    bm_col = bm.loops.layers.color.new(col_name) if col_attr is not None else None
+    dvert_layer = bm.verts.layers.deform.verify()
+
+    canon_basis = np.array([basis_co[m_list].mean(axis=0) for m_list in members], dtype=np.float32)
+    bm_verts = []
+    for ci in range(m_verts):
+        x, y, z = canon_basis[ci]
+        nv = bm.verts.new((float(x), float(y), float(z)))
+        dv = nv[dvert_layer]
+        # Average bone weights across merged coincident verts
+        w_acc: dict[int, float] = {}
+        for ov in members[ci]:
+            for gi, gw in vert_weights[ov]:
+                w_acc[gi] = w_acc.get(gi, 0.0) + gw
+        inv_m = 1.0 / float(len(members[ci]))
+        for gi, gw_sum in w_acc.items():
+            dv[gi] = gw_sum * inv_m
+        bm_verts.append(nv)
+
+    bm.verts.ensure_lookup_table()
+    for cvs, mat_idx, uvs, cols in poly_specs:
+        try:
+            nf = bm.faces.new([bm_verts[c] for c in cvs])
+        except ValueError:
+            continue
+        nf.material_index = mat_idx
+        nf.smooth = True
+        for loop, uv_val, col_val in zip(nf.loops, uvs, cols):
+            loop[bm_uv0].uv = uv_val
+            if bm_col is not None:
+                loop[bm_col] = col_val
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+    # Restore Basis + all morph target shape keys mapped identically to canonical verts
+    if len(key_blocks) > 1:
+        for kname, kcoords in key_blocks:
+            new_co = np.array([kcoords[m_list].mean(axis=0) for m_list in members], dtype=np.float32)
+            kb_new = mesh_obj.shape_key_add(name=kname, from_mix=False)
+            kb_new.data.foreach_set("co", new_co.ravel())
+
+    print(
+        f"[weld] {mesh_obj.name}: {n_verts} -> {len(mesh.vertices)} verts, polys={len(mesh.polygons)}, shape_keys={len(key_blocks)}",
+        flush=True,
+    )
 
 
 def _ensure_smooth_group(obj: bpy.types.Object) -> str:
@@ -403,7 +552,8 @@ def build_upgraded_jak() -> None:
     bpy.ops.import_scene.gltf(filepath=str(src))
     arm, meshes = _clean_scene_keep_rig()
     for m in meshes:
-        subdivide_mesh_preserving_shape_keys(m, arm, levels=1, smooth_factor=0.20)
+        weld_mesh_preserving_uvs_and_shape_keys(m)
+        subdivide_mesh_preserving_shape_keys(m, arm, levels=1, smooth_factor=0.16)
     _export_glb(out)
 
 
@@ -414,8 +564,9 @@ def build_upgraded_daxter() -> None:
     bpy.ops.import_scene.gltf(filepath=str(src))
     arm, meshes = _clean_scene_keep_rig()
     for m in meshes:
-        subm = subdivide_mesh_preserving_shape_keys(m, arm, levels=1, smooth_factor=0.22)
-        add_daxter_fur_shells(subm, num_shells=5, max_offset_m=0.0125)
+        weld_mesh_preserving_uvs_and_shape_keys(m)
+        subm = subdivide_mesh_preserving_shape_keys(m, arm, levels=1, smooth_factor=0.18)
+        add_daxter_fur_shells(subm, num_shells=5, max_offset_m=0.0095)
     _export_glb(out)
 
 

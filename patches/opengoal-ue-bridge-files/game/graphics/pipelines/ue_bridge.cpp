@@ -368,7 +368,7 @@ struct SpriteBucketParser {
         for (u32 i = 0; i < count; i++) {
           SpriteVecData2d vd{};
           memcpy(&vd, vec_buf + i * sizeof(SpriteVecData2d), sizeof(SpriteVecData2d));
-          if (vd.matrix() == -1) {
+          if (!is_3d_world && vd.matrix() == -1) {
             continue;
           }
           const float sx = std::fabs(vd.sx());
@@ -377,8 +377,9 @@ struct SpriteBucketParser {
               !std::isfinite(vd.xyz_sx.z()) || !std::isfinite(sx) || !std::isfinite(sy)) {
             continue;
           }
-          // Skip giant screen-covering/blackout glitch cards (> 14.6m) and degenerate tiny dots
-          if (sx <= 10.0f || sy <= 10.0f || sx > 60000.0f || sy > 60000.0f) {
+          // Skip giant screen-covering/blackout glitch cards and degenerate tiny dots
+          const float max_dim = is_3d_world ? 120000.0f : 60000.0f;
+          if (sx <= 10.0f || sy <= 10.0f || sx > max_dim || sy > max_dim) {
             continue;
           }
           auto to_u8 = [](float v) -> u8 {
@@ -407,21 +408,37 @@ struct SpriteBucketParser {
             if (tex_id == 9 || tex_id == 18 || (tex_id >= 3 && tex_id <= 6)) {
               continue;
             }
+            // Filter giant OG sun-glare / sky god-ray cards (flare=17, starflash=41/42, e-white=14, p-white=39)
+            if ((tex_id == 17 || tex_id == 41 || tex_id == 42 || tex_id == 14 || tex_id == 39) &&
+                (sx > 28000.0f || sy > 28000.0f)) {
+              continue;
+            }
             const GsAlpha alpha(adgif.alpha_data);
-            // Skip subtractive darkening overlays (dest - src -> black blotches on beach/ground)
-            if (alpha.a_mode() == GsAlpha::BlendMode::DEST &&
-                alpha.b_mode() == GsAlpha::BlendMode::SOURCE) {
+            // Skip subtractive darkening overlays (dest - src or 0 - src -> black blotches on beach/ground/misty)
+            if ((alpha.a_mode() == GsAlpha::BlendMode::DEST &&
+                 alpha.b_mode() == GsAlpha::BlendMode::SOURCE) ||
+                (alpha.a_mode() == GsAlpha::BlendMode::ZERO_OR_FIXED &&
+                 alpha.b_mode() == GsAlpha::BlendMode::SOURCE)) {
               continue;
             }
             const bool is_alpha_blend =
                 (alpha.a_mode() == GsAlpha::BlendMode::SOURCE &&
                  alpha.b_mode() == GsAlpha::BlendMode::DEST);
             blend_mode = is_alpha_blend ? 1u : 0u;
+            // Unmapped non-effects textures must not fall back to bigpuff (phantom black smoke)
+            if (tex_id >= 48 && blend_mode != 0) {
+              continue;
+            }
           }
 
-          const float rot_rad = std::isfinite(vd.rot()) ? (vd.rot() * frame_deg_to_rad) : 0.0f;
+          const float rot_rad = (!is_3d_world && std::isfinite(vd.rot()))
+              ? (vd.rot() * frame_deg_to_rad)
+              : 0.0f;
+          const float qx = is_3d_world && std::isfinite(vd.flag_rot_sy.x()) ? vd.flag_rot_sy.x() : 0.0f;
+          const float qy = is_3d_world && std::isfinite(vd.flag_rot_sy.y()) ? vd.flag_rot_sy.y() : 0.0f;
+          const float qz = is_3d_world && std::isfinite(vd.flag_rot_sy.z()) ? vd.flag_rot_sy.z() : 0.0f;
           ue_bridge_add_sprite(vd.xyz_sx.x(), vd.xyz_sx.y(), vd.xyz_sx.z(), sx, sy,
-                               r, g, b, a, rot_rad, tex_id, blend_mode, is_3d_world);
+                               r, g, b, a, rot_rad, qx, qy, qz, tex_id, blend_mode, is_3d_world);
         }
       }
       reset_batch();

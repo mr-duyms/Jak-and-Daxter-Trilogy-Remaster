@@ -1623,15 +1623,26 @@ void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
 			{
 				continue;
 			}
+			// Never allow unmapped alpha sprites to fall back to bigpuff cell 0 (phantom smoke)
+			if (Sp.tex_id >= 48 && Sp.blend_mode != 0)
+			{
+				continue;
+			}
 			const int32 Idx = TargetISM->AddInstance(Xf, true);
 			const float CellIdx = (Sp.tex_id < 48)
 				? static_cast<float>(Sp.tex_id)
-				: ((Sp.blend_mode == 0) ? 17.0f : 0.0f);
-			const float R = FMath::Clamp(static_cast<float>(Sp.rgba[0]) / 128.0f, 0.0f, 1.35f);
-			const float G = FMath::Clamp(static_cast<float>(Sp.rgba[1]) / 128.0f, 0.0f, 1.35f);
-			const float B = FMath::Clamp(static_cast<float>(Sp.rgba[2]) / 128.0f, 0.0f, 1.35f);
+				: 17.0f;
+			float R = FMath::Clamp(static_cast<float>(Sp.rgba[0]) / 128.0f, 0.0f, 1.35f);
+			float G = FMath::Clamp(static_cast<float>(Sp.rgba[1]) / 128.0f, 0.0f, 1.35f);
+			float B = FMath::Clamp(static_cast<float>(Sp.rgba[2]) / 128.0f, 0.0f, 1.35f);
+			if (Sp.blend_mode != 0)
+			{
+				R = FMath::Clamp(FMath::Max(R * 1.35f, 0.18f), 0.18f, 1.35f);
+				G = FMath::Clamp(FMath::Max(G * 1.35f, 0.18f), 0.18f, 1.35f);
+				B = FMath::Clamp(FMath::Max(B * 1.35f, 0.18f), 0.18f, 1.35f);
+			}
 			const float A = FMath::Clamp(static_cast<float>(Sp.rgba[3]) / 128.0f, 0.0f, 1.0f) *
-				((Sp.blend_mode == 0) ? 0.65f : 0.64f);
+				((Sp.blend_mode == 0) ? 0.65f : 0.34f);
 
 			TargetISM->SetCustomDataValue(Idx, 0, R, false);
 			TargetISM->SetCustomDataValue(Idx, 1, G, false);

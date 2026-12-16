@@ -378,6 +378,13 @@ void AJakBridgeHUD::BeginPlay()
 	{
 		bDevCoordsOverlay = true;
 	}
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (UJakBridgeSubsystem* Bridge = GI->GetSubsystem<UJakBridgeSubsystem>())
+		{
+			Bridge->SetDevHudToggle(bDevCoordsOverlay);
+		}
+	}
 
 	HudTexPie            = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/OGHud/hud-pie.hud-pie"));
 	HudTexHealth[0]      = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/OGHud/hud-health01.hud-health01"));
@@ -794,6 +801,10 @@ void AJakBridgeHUD::LoadRemasterSettings(APlayerController* PC, UJakBridgeSubsys
 	{
 		bDevCoordsOverlay = true;
 	}
+	if (Bridge)
+	{
+		Bridge->SetDevHudToggle(bDevCoordsOverlay);
+	}
 
 	bHideGameplayHud = (HudModeIdx == 3);
 	bUseAuthenticOGHud = (HudModeIdx != 2);
@@ -1147,6 +1158,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				break;
 			case 3: // Dev Coords / Bug-Report Overlay (F9)
 				bDevCoordsOverlay = !bDevCoordsOverlay;
+				if (Bridge) Bridge->SetDevHudToggle(bDevCoordsOverlay);
 				SaveRemasterSettings();
 				break;
 			case 4: // Dev Telemetry Bar (F3)
@@ -1661,7 +1673,15 @@ void AJakBridgeHUD::DrawProgressRingMenu(const JakBridgeFrameSlot& Frame)
 	else if (Screen == 2) ActiveTab = 2;
 	else if (Screen >= 3) ActiveTab = 3;
 
-	const TCHAR* Tabs[4] = { TEXT("POWER CELLS"), TEXT("PRECURSOR ORBS"), TEXT("SCOUT FLIES"), TEXT("OPTIONS / SAVE") };
+	const EJakGameId RingGameId = (GetGameInstance() && GetGameInstance()->GetSubsystem<UJakBridgeSubsystem>())
+		? GetGameInstance()->GetSubsystem<UJakBridgeSubsystem>()->GetActiveGameId()
+		: EJakGameId::Jak1;
+	const TCHAR* Tabs[4] = {
+		(RingGameId == EJakGameId::Jak1) ? TEXT("POWER CELLS") : TEXT("MISSIONS / MAP"),
+		TEXT("PRECURSOR ORBS"),
+		(RingGameId == EJakGameId::Jak1) ? TEXT("SCOUT FLIES") : ((RingGameId == EJakGameId::Jak2) ? TEXT("SKULL GEMS") : TEXT("ECO POWERS")),
+		TEXT("OPTIONS / SAVE")
+	};
 	const float TabW = (BarW - 24.0f) / 4.0f;
 	for (int32 t = 0; t < 4; ++t)
 	{
@@ -1674,13 +1694,15 @@ void AJakBridgeHUD::DrawProgressRingMenu(const JakBridgeFrameSlot& Frame)
 		}
 		DrawText(Tabs[t], bAct ? kColGold : kColMuted, Tx + 14.0f, BarY + 16.0f, GEngine->GetSmallFont(), 1.02f);
 	}
-	DrawText(FString::Printf(
-		TEXT("COMPLETION: %.1f%%   |   TOTAL: %u / 101 CELLS   •   %u / 2000 ORBS   •   %u / 112 FLIES"),
-		Frame.world.completion_pct,
-		Frame.world.power_cells,
-		Frame.world.precursor_orbs,
-		Frame.world.scout_flies),
-		kColParchment, BarX + 20.0f, BarY + 49.0f, GEngine->GetSmallFont(), 0.95f);
+	const FString CompLine = (RingGameId == EJakGameId::Jak2)
+		? FString::Printf(TEXT("JAK II  |  %u SKULL GEMS  •  %u ORBS  •  %.0f%% DARK ECO"),
+			Frame.world.skull_gems, Frame.world.precursor_orbs, Frame.world.dark_eco)
+		: ((RingGameId == EJakGameId::Jak3)
+			? FString::Printf(TEXT("JAK 3  •  COMPLETION: %.1f%%  |  %u SKULL GEMS  •  %u ORBS"),
+				Frame.world.completion_pct, Frame.world.skull_gems, Frame.world.precursor_orbs)
+			: FString::Printf(TEXT("COMPLETION: %.1f%%   |   TOTAL: %u / 101 CELLS   •   %u / 2000 ORBS   •   %u / 112 FLIES"),
+				Frame.world.completion_pct, Frame.world.power_cells, Frame.world.precursor_orbs, Frame.world.scout_flies));
+	DrawText(CompLine, kColParchment, BarX + 20.0f, BarY + 49.0f, GEngine->GetSmallFont(), 0.95f);
 
 	const float CardW = 760.0f;
 	const float CardH = 420.0f;
@@ -1886,9 +1908,16 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 	}
 	else
 	{
-		VM.CompletionSummary = FString::Printf(
-			TEXT("COMPLETION: %.1f%%   |   %u / 101 CELLS   •   %u / 2000 ORBS   •   %u / 112 FLIES"),
-			Frame.world.completion_pct, Frame.world.power_cells, Frame.world.precursor_orbs, Frame.world.scout_flies);
+		const EJakGameId SumGameId = Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1;
+		VM.CompletionSummary = (SumGameId == EJakGameId::Jak2)
+			? FString::Printf(TEXT("JAK II   |   %u SKULL GEMS   •   %u PRECURSOR ORBS   •   %.0f%% DARK ECO"),
+				Frame.world.skull_gems, Frame.world.precursor_orbs, Frame.world.dark_eco)
+			: ((SumGameId == EJakGameId::Jak3)
+				? FString::Printf(TEXT("JAK 3   |   COMPLETION: %.1f%%   •   %u SKULL GEMS   •   %u PRECURSOR ORBS"),
+					Frame.world.completion_pct, Frame.world.skull_gems, Frame.world.precursor_orbs)
+				: FString::Printf(
+					TEXT("COMPLETION: %.1f%%   |   %u / 101 CELLS   •   %u / 2000 ORBS   •   %u / 112 FLIES"),
+					Frame.world.completion_pct, Frame.world.power_cells, Frame.world.precursor_orbs, Frame.world.scout_flies));
 		for (int32 s = 0; s < 4; ++s)
 		{
 			const JakBridgeSaveSlot& Sv = Frame.world.save_slots[s];
@@ -1923,7 +1952,7 @@ void AJakBridgeHUD::TickAutoVerifyPhase12(APlayerController* PC, UJakBridgeSubsy
 
 	if (bAutoPulseStart)
 	{
-		if (!bSentAutoPulseStart && Frame.frame_seq >= 85)
+		if (!bSentAutoPulseStart && Frame.frame_seq >= 180 && Frame.camera.pmode_alp >= 0.99f)
 		{
 			bSentAutoPulseStart = true;
 			AutoPulseWaitTicks = 0;
@@ -1934,26 +1963,39 @@ void AJakBridgeHUD::TickAutoVerifyPhase12(APlayerController* PC, UJakBridgeSubsy
 		if (bSentAutoPulseStart)
 		{
 			AutoPulseWaitTicks++;
-			if ((bOverlayActive && Bridge->IsOriginalMenuOrTitleOpen()) || AutoPulseWaitTicks >= 90)
+			if (AutoPulseWaitTicks == 45 && !Bridge->IsOriginalMenuOrTitleOpen())
 			{
-				AutoPulseSettledTicks++;
+				Bridge->PulseOpenGoalStart();
 			}
-			if (!bCapturedOriginalMenuShot && AutoPulseSettledTicks >= 25)
+			if ((bOverlayActive && Bridge->IsOriginalMenuOrTitleOpen()) || AutoPulseWaitTicks >= 160)
 			{
-				bCapturedOriginalMenuShot = true;
-				const FString TargetShot = AutoShotOverridePath.IsEmpty()
-					? GetToolsOutputPath(TEXT("verify_original_menu.png"))
-					: AutoShotOverridePath;
-				UE_LOG(LogJakBridge, Log, TEXT("[AutoPulseStart] Capturing OG Pause Ring (overlay=%d %ux%u prog=%u mode=%u seq=%llu) -> %s"),
-					bOverlayActive ? 1 : 0, OverlayTexW, OverlayTexH,
-					Frame.world.progress_active, Frame.world.master_mode,
-					static_cast<unsigned long long>(Frame.frame_seq), *TargetShot);
-				FScreenshotRequest::RequestScreenshot(TargetShot, true, false);
+				if (AutoPulseSettledTicks == 0)
+				{
+					AutoPulseSettledTicks = static_cast<int32>(Frame.frame_seq);
+				}
 			}
-			else if (bCapturedOriginalMenuShot && AutoPulseSettledTicks >= 42)
+			if (AutoPulseSettledTicks > 0)
 			{
-				Bridge->StopBridge();
-				FGenericPlatformMisc::RequestExit(false);
+				const uint64 SettledGoalFrames = (Frame.frame_seq >= static_cast<uint64>(AutoPulseSettledTicks))
+					? (Frame.frame_seq - static_cast<uint64>(AutoPulseSettledTicks))
+					: 0ULL;
+				if (!bCapturedOriginalMenuShot && SettledGoalFrames >= 150)
+				{
+					bCapturedOriginalMenuShot = true;
+					const FString TargetShot = AutoShotOverridePath.IsEmpty()
+						? GetToolsOutputPath(TEXT("verify_original_menu.png"))
+						: AutoShotOverridePath;
+					UE_LOG(LogJakBridge, Log, TEXT("[AutoPulseStart] Capturing OG Pause Ring (overlay=%d %ux%u prog=%u mode=%u seq=%llu) -> %s"),
+						bOverlayActive ? 1 : 0, OverlayTexW, OverlayTexH,
+						Frame.world.progress_active, Frame.world.master_mode,
+						static_cast<unsigned long long>(Frame.frame_seq), *TargetShot);
+					FScreenshotRequest::RequestScreenshot(TargetShot, true, false);
+				}
+				else if (bCapturedOriginalMenuShot && SettledGoalFrames >= 165)
+				{
+					Bridge->StopBridge();
+					FGenericPlatformMisc::RequestExit(false);
+				}
 			}
 		}
 		return;
@@ -2394,6 +2436,7 @@ void AJakBridgeHUD::DrawHUD()
 	if (PC && PC->WasInputKeyJustPressed(EKeys::F9))
 	{
 		bDevCoordsOverlay = !bDevCoordsOverlay;
+		if (Bridge) Bridge->SetDevHudToggle(bDevCoordsOverlay);
 		SaveRemasterSettings();
 	}
 	const bool bSdlBugChord = ((CurrSdl & (JAK_BTN_L3 | JAK_BTN_R3)) == (JAK_BTN_L3 | JAK_BTN_R3)) &&
@@ -2775,6 +2818,7 @@ void AJakBridgeHUD::MountOgPillBar(APlayerController* PC, UJakBridgeSubsystem* B
 		{ TEXT("DOWN"),          JAK_BTN_DDOWN,    0 },
 		{ TEXT("SELECT"),        JAK_BTN_CROSS,    0 },
 		{ TEXT("BACK"),          JAK_BTN_TRIANGLE, 0 },
+		{ TEXT("RESUME - ESC"),  0,                3 },
 		{ TEXT("SETTINGS - F1"), 0,                1 },
 		{ TEXT("LOBBY"),         0,                2 },
 	};
@@ -2815,6 +2859,10 @@ void AJakBridgeHUD::MountOgPillBar(APlayerController* PC, UJakBridgeSubsystem* B
 						{
 							UGameplayStatics::OpenLevel(W, FName(TEXT("/Game/Maps/L_JakTrilogy_Launcher")));
 						}
+					}
+					else if (Special == 3)
+					{
+						if (B) B->PulseOpenGoalStart();
 					}
 					else if (B && Mask != 0)
 					{
@@ -2932,7 +2980,7 @@ void AJakBridgeHUD::HandleOriginalMenuOverlayUX(APlayerController* PC, UJakBridg
 
 void AJakBridgeHUD::DrawTrilogyGameplayOverlays(const JakBridgeFrameSlot& Frame, UJakBridgeSubsystem* Bridge)
 {
-	if (!Canvas || bMenuOpen)
+	if (!Canvas || bMenuOpen || bOverlayActive || Frame.world.progress_active != 0 || Frame.world.master_mode != JAK_MODE_GAME)
 	{
 		return;
 	}

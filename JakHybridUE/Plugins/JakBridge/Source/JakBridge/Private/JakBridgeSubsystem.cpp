@@ -593,7 +593,7 @@ void UJakBridgeSubsystem::PollAndWriteInput(float DeltaTime)
 
 	if (bUseSyntheticInput)
 	{
-		ShmPtr->input.flags = JAK_INPUT_UE_CONNECTED | (((SynthButtons & JAK_BTN_START) != 0) ? JAK_INPUT_ALLOW_START : 0u);
+		ShmPtr->input.flags = GetCommonInputFlags() | (((SynthButtons & JAK_BTN_START) != 0) ? JAK_INPUT_ALLOW_START : 0u);
 		ShmPtr->input.buttons = SynthButtons;
 		ShmPtr->input.left_x  = SynthLX;
 		ShmPtr->input.left_y  = SynthLY;
@@ -607,7 +607,7 @@ void UJakBridgeSubsystem::PollAndWriteInput(float DeltaTime)
 	if (PulseStartFrames > 0)
 	{
 		PulseStartFrames--;
-		ShmPtr->input.flags = JAK_INPUT_UE_CONNECTED | JAK_INPUT_ALLOW_START;
+		ShmPtr->input.flags = GetCommonInputFlags() | JAK_INPUT_ALLOW_START;
 		ShmPtr->input.buttons = JAK_BTN_START;
 		ShmPtr->input.left_x  = 127;
 		ShmPtr->input.left_y  = 127;
@@ -621,7 +621,7 @@ void UJakBridgeSubsystem::PollAndWriteInput(float DeltaTime)
 	const bool bInCooldown = (!bMenuPaused && FPlatformTime::Seconds() < MenuCloseCooldownUntil);
 	if (bAmbientLauncherMode || bMenuPaused || bInCooldown)
 	{
-		ShmPtr->input.flags = JAK_INPUT_UE_CONNECTED | (bMenuPaused ? JAK_INPUT_PAUSE_SIM : JAK_INPUT_NEUTRAL_PAD);
+		ShmPtr->input.flags = GetCommonInputFlags() | (bMenuPaused ? JAK_INPUT_PAUSE_SIM : JAK_INPUT_NEUTRAL_PAD);
 		ShmPtr->input.buttons = 0;
 		ShmPtr->input.left_x  = 127;
 		ShmPtr->input.left_y  = 127;
@@ -639,7 +639,7 @@ void UJakBridgeSubsystem::PollAndWriteInput(float DeltaTime)
 
 	const bool bGoalMenuOpen = IsOriginalMenuOrTitleOpen();
 	const bool bInCutscene = bHasCurrFrame && (CurrFrame.camera.is_cutscene != 0);
-	const uint32 OutFlags = JAK_INPUT_UE_CONNECTED | JAK_INPUT_ALLOW_START |
+	const uint32 OutFlags = GetCommonInputFlags() | JAK_INPUT_ALLOW_START |
 		(bOverlayAlways ? JAK_INPUT_OVERLAY_ALWAYS : 0u);
 
 	uint16 Buttons = 0;

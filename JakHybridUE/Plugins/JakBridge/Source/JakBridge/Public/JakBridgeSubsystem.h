@@ -116,6 +116,8 @@ public:
 
 	void SetDevModeEnabled(bool bEnable) { bDevModeEnabled = bEnable; }
 	bool IsDevModeEnabled() const { return bDevModeEnabled; }
+	void SetDevHudToggle(bool bEnable) { bDevHudToggle = bEnable; }
+	bool IsAnyDevModeActive() const { return bDevModeEnabled || bDevHudToggle; }
 
 	void SetAmbientLauncherMode(bool bEnable) { bAmbientLauncherMode = bEnable; }
 	bool IsAmbientLauncherMode() const { return bAmbientLauncherMode; }
@@ -169,9 +171,15 @@ private:
 	double MouseLookAccumY = 0.0;
 	double SmoothedUEDeltaTime = 1.0 / 60.0;
 
+	uint32 GetCommonInputFlags() const
+	{
+		return JAK_INPUT_UE_CONNECTED | (IsAnyDevModeActive() ? JAK_INPUT_DEV_MODE : 0u);
+	}
+
 	bool bUseSyntheticInput = false;
 	bool bMenuPaused = false;
 	bool bDevModeEnabled = false;
+	bool bDevHudToggle = false;
 	bool bAmbientLauncherMode = false;
 	bool bOverlayAlways = false;
 	EJakLaunchMode NextLaunchMode = EJakLaunchMode::FastSandbox;

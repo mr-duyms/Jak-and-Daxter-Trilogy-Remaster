@@ -158,8 +158,20 @@ index 6cf10f72..a4598d85 100644
  
  // module for the different rendering pipelines
  struct GfxRendererModule {
+diff --git a/game/graphics/opengl_renderer/BucketRenderer.h b/game/graphics/opengl_renderer/BucketRenderer.h
+index 207f0031..d123cfbc 100644
+--- a/game/graphics/opengl_renderer/BucketRenderer.h
++++ b/game/graphics/opengl_renderer/BucketRenderer.h
+@@ -87,6 +87,7 @@ struct SharedRenderState {
+   u64 frame_idx = 0;
+ 
+   bool stencil_dirty = false;
++  bool suppress_debug_text = false;
+ };
+ 
+ /*!
 diff --git a/game/graphics/opengl_renderer/DirectRenderer.cpp b/game/graphics/opengl_renderer/DirectRenderer.cpp
-index 02653cb0..8ae0ad2f 100644
+index 02653cb0..7725f7cb 100644
 --- a/game/graphics/opengl_renderer/DirectRenderer.cpp
 +++ b/game/graphics/opengl_renderer/DirectRenderer.cpp
 @@ -5,6 +5,7 @@
@@ -170,7 +182,19 @@ index 02653cb0..8ae0ad2f 100644
  
  #include "fmt/format.h"
  #include "third-party/imgui/imgui.h"
-@@ -458,8 +459,8 @@ void DirectRenderer::update_gl_blend() {
+@@ -235,6 +236,11 @@ void DirectRenderer::flush_pending(SharedRenderState* render_state, ScopedProfil
+     return;
+   }
+ 
++  if (render_state->suppress_debug_text && m_prim_gl_state.texture_enable) {
++    m_prim_buffer.vert_count = 0;
++    return;
++  }
++
+   if (m_debug_state.disable_texture) {
+     // a bit of a hack, this forces the non-textured shader always.
+     render_state->shaders[ShaderId::DIRECT_BASIC].activate();
+@@ -458,8 +464,8 @@ void DirectRenderer::update_gl_blend() {
        // (Cs - Cd) * As + Cd
        // Cs * As  + (1 - As) * Cd
        // s, d
@@ -181,24 +205,32 @@ index 02653cb0..8ae0ad2f 100644
        glBlendEquation(GL_FUNC_ADD);
  
      } else if (state.a == GsAlpha::BlendMode::SOURCE &&
-@@ -469,7 +470,8 @@ void DirectRenderer::update_gl_blend() {
+@@ -469,7 +475,11 @@ void DirectRenderer::update_gl_blend() {
        // Cs * As + (1) * Cd
        // s, d
        ASSERT(state.fix == 0);
 -      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO);
-+      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE,
-+                          g_ue_bridge_overlay ? GL_ONE_MINUS_SRC_ALPHA : GL_ZERO);
++      if (g_ue_bridge_overlay) {
++        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
++      } else {
++        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO);
++      }
        glBlendEquation(GL_FUNC_ADD);
      } else if (state.a == GsAlpha::BlendMode::ZERO_OR_FIXED &&
                 state.b == GsAlpha::BlendMode::SOURCE && state.c == GsAlpha::BlendMode::SOURCE &&
-@@ -477,14 +479,16 @@ void DirectRenderer::update_gl_blend() {
+@@ -477,14 +487,20 @@ void DirectRenderer::update_gl_blend() {
        // (0 - Cs) * As + Cd
        // Cd - Cs * As
        // s, d
 -      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO);
-+      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE,
-+                          g_ue_bridge_overlay ? GL_ONE_MINUS_SRC_ALPHA : GL_ZERO);
-       glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
+-      glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
++      if (g_ue_bridge_overlay) {
++        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
++        glBlendEquationSeparate(GL_FUNC_REVERSE_SUBTRACT, GL_FUNC_ADD);
++      } else {
++        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO);
++        glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
++      }
      } else if (state.a == GsAlpha::BlendMode::SOURCE && state.b == GsAlpha::BlendMode::DEST &&
                 state.c == GsAlpha::BlendMode::ZERO_OR_FIXED &&
                 state.d == GsAlpha::BlendMode::DEST) {
@@ -210,8 +242,66 @@ index 02653cb0..8ae0ad2f 100644
        glBlendColor(0, 0, 0, state.fix / 127.f);
        glBlendEquation(GL_FUNC_ADD);
      } else if (state.a == GsAlpha::BlendMode::SOURCE && state.b == GsAlpha::BlendMode::SOURCE &&
+@@ -495,7 +511,8 @@ void DirectRenderer::update_gl_blend() {
+                state.b == GsAlpha::BlendMode::ZERO_OR_FIXED &&
+                state.c == GsAlpha::BlendMode::DEST && state.d == GsAlpha::BlendMode::DEST) {
+       // (Cs - 0) * Ad + Cd
+-      glBlendFuncSeparate(GL_DST_ALPHA, GL_ONE, GL_ONE, GL_ZERO);
++      glBlendFuncSeparate(GL_DST_ALPHA, GL_ONE, g_ue_bridge_overlay ? GL_ZERO : GL_ONE,
++                          g_ue_bridge_overlay ? GL_ONE : GL_ZERO);
+       glBlendEquation(GL_FUNC_ADD);
+       m_ogl.color_mult = 0.5;
+     } else {
+diff --git a/game/graphics/opengl_renderer/EyeRenderer.cpp b/game/graphics/opengl_renderer/EyeRenderer.cpp
+index 58427f67..431d3ca2 100644
+--- a/game/graphics/opengl_renderer/EyeRenderer.cpp
++++ b/game/graphics/opengl_renderer/EyeRenderer.cpp
+@@ -2,7 +2,9 @@
+ 
+ #include "common/util/FileUtil.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/graphics/opengl_renderer/AdgifHandler.h"
++#include "game/runtime.h"
+ 
+ #include "third-party/imgui/imgui.h"
+ 
+@@ -577,11 +579,33 @@ void EyeRenderer::run_gpu(const std::vector<SingleEyeDraws>& draws,
+     // finally, give to "vram"
+     render_state->texture_pool->move_existing_to_vram(out_tex.gpu_tex, out_tex.tbp);
+ 
++    if (g_ue_bridge_enabled && (g_ue_bridge_overlay || g_ue_bridge_preview)) {
++      const int slot_idx = draw.tex_slot();
++      if (slot_idx >= 0 && slot_idx < NUM_EYE_PAIRS * 2 && out_tex.fb.width() == 128 &&
++          out_tex.fb.height() == 128) {
++        static std::vector<u8> s_eye_read_buf(128 * 128 * 4);
++        GLint draw_fbo = 0;
++        GLint old_read_fbo = 0;
++        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
++        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &old_read_fbo);
++        glBindFramebuffer(GL_READ_FRAMEBUFFER, draw_fbo);
++        glPixelStorei(GL_PACK_ALIGNMENT, 1);
++        glReadBuffer(GL_COLOR_ATTACHMENT0);
++        glReadPixels(0, 0, 128, 128, GL_RGBA, GL_UNSIGNED_BYTE, s_eye_read_buf.data());
++        glBindFramebuffer(GL_READ_FRAMEBUFFER, old_read_fbo);
++        ue_bridge_publish_eye_slot(static_cast<u32>(slot_idx), s_eye_read_buf.data());
++      }
++    }
++
+     if (draw_idx != draws.size() - 1) {
+       ctxt.switch_to(m_gpu_eye_textures[draws[draw_idx + 1].tex_slot()].fb);
+     }
+   }
+ 
++  if (g_ue_bridge_enabled && (g_ue_bridge_overlay || g_ue_bridge_preview)) {
++    ue_bridge_commit_eyes();
++  }
++
+   ASSERT(check == buffer_idx);
+ 
+   glBindVertexArray(0);
 diff --git a/game/graphics/opengl_renderer/OpenGLRenderer.cpp b/game/graphics/opengl_renderer/OpenGLRenderer.cpp
-index cc19099d..95f66e0f 100644
+index cc19099d..1acb975f 100644
 --- a/game/graphics/opengl_renderer/OpenGLRenderer.cpp
 +++ b/game/graphics/opengl_renderer/OpenGLRenderer.cpp
 @@ -1,10 +1,14 @@
@@ -290,7 +380,7 @@ index cc19099d..95f66e0f 100644
  void OpenGLRenderer::dispatch_buckets_jak1(DmaFollower dma,
                                             ScopedProfilerNode& prof,
                                             bool sync_after_buckets) {
-@@ -1328,8 +1373,32 @@ void OpenGLRenderer::dispatch_buckets_jak1(DmaFollower dma,
+@@ -1328,8 +1373,39 @@ void OpenGLRenderer::dispatch_buckets_jak1(DmaFollower dma,
      auto& renderer = m_bucket_renderers[bucket_id];
      auto bucket_prof = prof.make_scoped_child(renderer->name_and_id());
      g_current_renderer = renderer->name_and_id();
@@ -305,19 +395,26 @@ index cc19099d..95f66e0f 100644
 +      } else if (bucket_id == (size_t)jak1::BucketId::SPRITE) {
 +        ue_bridge_process_jak1_sprite_dma(dma, m_render_state.next_bucket, false);
 +      }
++      const bool non_dev = !ue_bridge_is_dev_mode();
 +      const auto cat = m_bucket_categories[bucket_id];
 +      const bool skip_world_gl =
 +          (cat == BucketCategory::TFRAG || cat == BucketCategory::TIE ||
 +           cat == BucketCategory::SHRUB || cat == BucketCategory::OCEAN ||
 +           bucket_id == (size_t)jak1::BucketId::SKY_DRAW ||
++           bucket_id == (size_t)jak1::BucketId::TFRAG_TRANS0_AND_SKY_BLEND_LEVEL0 ||
++           bucket_id == (size_t)jak1::BucketId::TFRAG_TRANS1_AND_SKY_BLEND_LEVEL1 ||
 +           bucket_id == (size_t)jak1::BucketId::SHADOW ||
-+           bucket_id == (size_t)jak1::BucketId::DEPTH_CUE);
++           bucket_id == (size_t)jak1::BucketId::DEPTH_CUE ||
++           (non_dev && bucket_id == (size_t)jak1::BucketId::DEBUG));
 +      if (skip_world_gl) {
 +        while (!dma.ended() && dma.current_tag_offset() != m_render_state.next_bucket) {
 +          dma.read_and_advance();
 +        }
 +      } else {
++        const bool suppress_dbg = non_dev && (bucket_id == (size_t)jak1::BucketId::DEBUG_NO_ZBUF);
++        m_render_state.suppress_debug_text = suppress_dbg;
 +        renderer->render(dma, &m_render_state, bucket_prof);
++        m_render_state.suppress_debug_text = false;
 +      }
 +    } else {
 +      renderer->render(dma, &m_render_state, bucket_prof);
@@ -325,7 +422,7 @@ index cc19099d..95f66e0f 100644
      if (sync_after_buckets) {
        auto pp = scoped_prof("finish");
        glFinish();
-@@ -1368,8 +1437,26 @@ void OpenGLRenderer::dispatch_buckets_jak2(DmaFollower dma,
+@@ -1368,8 +1444,35 @@ void OpenGLRenderer::dispatch_buckets_jak2(DmaFollower dma,
      auto& renderer = m_bucket_renderers[bucket_id];
      auto bucket_prof = prof.make_scoped_child(renderer->name_and_id());
      g_current_renderer = renderer->name_and_id();
@@ -335,18 +432,27 @@ index cc19099d..95f66e0f 100644
 +      if (bucket_id == 0) {
 +        clear_overlay_fbo(m_fbo_state.render_fbo);
 +      }
++      const bool non_dev = !ue_bridge_is_dev_mode();
 +      const auto cat = m_bucket_categories[bucket_id];
 +      const bool skip_world_gl =
 +          (cat == BucketCategory::TFRAG || cat == BucketCategory::TIE ||
 +           cat == BucketCategory::SHRUB || cat == BucketCategory::OCEAN ||
++           cat == BucketCategory::GENERIC ||
 +           bucket_id == (size_t)jak2::BucketId::SKY_DRAW ||
-+           bucket_id == (size_t)jak2::BucketId::SHADOW);
++           bucket_id == (size_t)jak2::BucketId::EFFECTS ||
++           bucket_id == (size_t)jak2::BucketId::SHADOW ||
++           bucket_id == (size_t)jak2::BucketId::SHADOW2 ||
++           (non_dev && (bucket_id == (size_t)jak2::BucketId::DEBUG2 ||
++                        bucket_id == (size_t)jak2::BucketId::DEBUG3)));
 +      if (skip_world_gl) {
 +        while (!dma.ended() && dma.current_tag_offset() != m_render_state.next_bucket) {
 +          dma.read_and_advance();
 +        }
 +      } else {
++        const bool suppress_dbg = non_dev && (bucket_id == (size_t)jak2::BucketId::DEBUG_NO_ZBUF2);
++        m_render_state.suppress_debug_text = suppress_dbg;
 +        renderer->render(dma, &m_render_state, bucket_prof);
++        m_render_state.suppress_debug_text = false;
 +      }
 +    } else {
 +      renderer->render(dma, &m_render_state, bucket_prof);
@@ -354,7 +460,7 @@ index cc19099d..95f66e0f 100644
      if (sync_after_buckets) {
        auto pp = scoped_prof("finish");
        glFinish();
-@@ -1410,8 +1497,29 @@ void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower dma,
+@@ -1410,8 +1513,37 @@ void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower dma,
      auto& renderer = m_bucket_renderers[bucket_id];
      auto bucket_prof = prof.make_scoped_child(renderer->name_and_id());
      g_current_renderer = renderer->name_and_id();
@@ -364,21 +470,29 @@ index cc19099d..95f66e0f 100644
 +      if (bucket_id == 0) {
 +        clear_overlay_fbo(m_fbo_state.render_fbo);
 +      }
++      const bool non_dev = !ue_bridge_is_dev_mode();
 +      const auto cat = m_bucket_categories[bucket_id];
 +      const bool skip_world_gl =
 +          (cat == BucketCategory::TFRAG || cat == BucketCategory::TIE ||
 +           cat == BucketCategory::SHRUB || cat == BucketCategory::OCEAN ||
++           cat == BucketCategory::GENERIC ||
 +           bucket_id == (size_t)jak3::BucketId::SKY ||
 +           bucket_id == (size_t)jak3::BucketId::HFRAG ||
++           bucket_id == (size_t)jak3::BucketId::GENERIC_SPRITE_3 ||
 +           bucket_id == (size_t)jak3::BucketId::SHADOW ||
 +           bucket_id == (size_t)jak3::BucketId::SHADOW2 ||
-+           bucket_id == (size_t)jak3::BucketId::SHADOW3);
++           bucket_id == (size_t)jak3::BucketId::SHADOW3 ||
++           (non_dev && (bucket_id == (size_t)jak3::BucketId::DEBUG ||
++                        bucket_id == (size_t)jak3::BucketId::DEBUG_MENU)));
 +      if (skip_world_gl) {
 +        while (!dma.ended() && dma.current_tag_offset() != m_render_state.next_bucket) {
 +          dma.read_and_advance();
 +        }
 +      } else {
++        const bool suppress_dbg = non_dev && (bucket_id == (size_t)jak3::BucketId::DEBUG_NO_ZBUF2);
++        m_render_state.suppress_debug_text = suppress_dbg;
 +        renderer->render(dma, &m_render_state, bucket_prof);
++        m_render_state.suppress_debug_text = false;
 +      }
 +    } else {
 +      renderer->render(dma, &m_render_state, bucket_prof);
@@ -386,6 +500,16 @@ index cc19099d..95f66e0f 100644
      if (sync_after_buckets) {
        auto pp = scoped_prof("finish");
        glFinish();
+@@ -1431,7 +1563,8 @@ void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower dma,
+       m_collide_renderer.render(&m_render_state, p);
+     }
+ 
+-    if (bucket_id == (int)jak3::BucketId::TEX_HUD_HUD_ALPHA) {
++    if (bucket_id == (int)jak3::BucketId::TEX_HUD_HUD_ALPHA &&
++        !(g_ue_bridge_enabled && g_ue_bridge_overlay)) {
+       auto p = prof.make_scoped_child("color-filter");
+       m_blit_displays->apply_color_filter(&m_render_state, p);
+     }
 diff --git a/game/graphics/opengl_renderer/OpenGLRenderer.h b/game/graphics/opengl_renderer/OpenGLRenderer.h
 index 68671105..0814fe93 100644
 --- a/game/graphics/opengl_renderer/OpenGLRenderer.h
@@ -396,8 +520,81 @@ index 68671105..0814fe93 100644
    GameVersion m_version;
 +  std::vector<u8> m_overlay_readback_buf;
  };
+diff --git a/game/graphics/opengl_renderer/background/background_common.cpp b/game/graphics/opengl_renderer/background/background_common.cpp
+index df6d9c0b..3e27ab48 100644
+--- a/game/graphics/opengl_renderer/background/background_common.cpp
++++ b/game/graphics/opengl_renderer/background/background_common.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include "game/graphics/opengl_renderer/BucketRenderer.h"
+ #include "game/graphics/pipelines/opengl.h"
++#include "game/runtime.h"
+ 
+ DoubleDraw setup_opengl_from_draw_mode(DrawMode mode, u32 tex_unit, bool mipmap) {
+   glActiveTexture(tex_unit);
+@@ -38,6 +39,8 @@ DoubleDraw setup_opengl_from_draw_mode(DrawMode mode, u32 tex_unit, bool mipmap)
+   bool should_enable_blend = false;
+   if (mode.get_ab_enable() && mode.get_alpha_blend() != DrawMode::AlphaBlend::DISABLED) {
+     should_enable_blend = true;
++    const bool preserve_overlay_alpha =
++        (g_ue_bridge_enabled && g_ue_bridge_overlay && !g_ue_bridge_preview);
+     switch (mode.get_alpha_blend()) {
+       case DrawMode::AlphaBlend::SRC_SRC_SRC_SRC:
+         should_enable_blend = false;
+@@ -45,30 +48,44 @@ DoubleDraw setup_opengl_from_draw_mode(DrawMode mode, u32 tex_unit, bool mipmap)
+         break;
+       case DrawMode::AlphaBlend::SRC_DST_SRC_DST:
+         glBlendEquation(GL_FUNC_ADD);
+-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO);
++        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
++                            preserve_overlay_alpha ? GL_ONE_MINUS_SRC_ALPHA : GL_ZERO);
+         break;
+       case DrawMode::AlphaBlend::SRC_0_SRC_DST:
+         glBlendEquation(GL_FUNC_ADD);
+-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO);
++        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, preserve_overlay_alpha ? GL_ZERO : GL_ONE,
++                            preserve_overlay_alpha ? GL_ONE : GL_ZERO);
+         break;
+       case DrawMode::AlphaBlend::SRC_0_FIX_DST:
+         glBlendEquation(GL_FUNC_ADD);
+-        glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ZERO);
++        glBlendFuncSeparate(GL_ONE, GL_ONE, preserve_overlay_alpha ? GL_ZERO : GL_ONE,
++                            preserve_overlay_alpha ? GL_ONE : GL_ZERO);
+         break;
+       case DrawMode::AlphaBlend::SRC_DST_FIX_DST:
+         // Cv = (Cs - Cd) * FIX + Cd
+         // Cs * FIX * 0.5
+         // Cd * FIX * 0.5
+         glBlendEquation(GL_FUNC_ADD);
+-        glBlendFuncSeparate(GL_CONSTANT_COLOR, GL_CONSTANT_COLOR, GL_ONE, GL_ZERO);
++        glBlendFuncSeparate(GL_CONSTANT_COLOR, GL_CONSTANT_COLOR,
++                            preserve_overlay_alpha ? GL_ZERO : GL_ONE,
++                            preserve_overlay_alpha ? GL_ONE : GL_ZERO);
+         glBlendColor(0.5, 0.5, 0.5, 0.5);
+         break;
+       case DrawMode::AlphaBlend::ZERO_SRC_SRC_DST:
+-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO);
+-        glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
++        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, preserve_overlay_alpha ? GL_ZERO : GL_ONE,
++                            preserve_overlay_alpha ? GL_ONE : GL_ZERO);
++        if (preserve_overlay_alpha) {
++          glBlendEquationSeparate(GL_FUNC_REVERSE_SUBTRACT, GL_FUNC_ADD);
++        } else {
++          glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
++        }
+         break;
+       case DrawMode::AlphaBlend::SRC_0_DST_DST:
+-        glBlendFunc(GL_DST_ALPHA, GL_ONE);
++        if (preserve_overlay_alpha) {
++          glBlendFuncSeparate(GL_DST_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
++        } else {
++          glBlendFunc(GL_DST_ALPHA, GL_ONE);
++        }
+         glBlendEquation(GL_FUNC_ADD);
+         double_draw.color_mult = 0.5f;
+         break;
 diff --git a/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp b/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
-index 434ee92f..ffef40d0 100644
+index 434ee92f..508bd9d7 100644
 --- a/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
 +++ b/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
 @@ -2,6 +2,7 @@
@@ -408,7 +605,74 @@ index 434ee92f..ffef40d0 100644
  
  void Generic2::opengl_setup(ShaderLibrary& shaders) {
    // create OpenGL objects
-@@ -322,9 +323,11 @@ void Generic2::do_draws(SharedRenderState* render_state, ScopedProfilerNode& pro
+@@ -127,44 +128,58 @@ void Generic2::setup_opengl_for_draw_mode(const DrawMode& draw_mode,
+   } else {
+     glEnable(GL_BLEND);
+     glBlendColor(1, 1, 1, 1);
++    const bool preserve_overlay_alpha =
++        (g_ue_bridge_enabled && g_ue_bridge_overlay && !g_ue_bridge_preview);
+     if (draw_mode.get_alpha_blend() == DrawMode::AlphaBlend::SRC_DST_SRC_DST) {
+       // (Cs - Cd) * As + Cd
+       // Cs * As  + (1 - As) * Cd
+       // s, d
+-      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO);
++      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
++                          preserve_overlay_alpha ? GL_ONE_MINUS_SRC_ALPHA : GL_ZERO);
+       glBlendEquation(GL_FUNC_ADD);
+     } else if (draw_mode.get_alpha_blend() == DrawMode::AlphaBlend::SRC_0_SRC_DST) {
+       // (Cs - 0) * As + Cd
+       // Cs * As + (1) * Cd
+       // s, d
+       // fix is ignored. it's usually 0, except for lightning, which sets it to 0x80.
+-      glBlendFunc(GL_SRC_ALPHA, GL_ONE);
++      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, preserve_overlay_alpha ? GL_ZERO : GL_ONE,
++                          preserve_overlay_alpha ? GL_ONE : GL_ZERO);
+       glBlendEquation(GL_FUNC_ADD);
+     } else if (draw_mode.get_alpha_blend() == DrawMode::AlphaBlend::ZERO_SRC_SRC_DST) {
+       // (0 - Cs) * As + Cd
+       // Cd - Cs * As
+       // s, d
+-      glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+-      glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
++      if (preserve_overlay_alpha) {
++        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
++        glBlendEquationSeparate(GL_FUNC_REVERSE_SUBTRACT, GL_FUNC_ADD);
++      } else {
++        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
++        glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
++      }
+     } else if (draw_mode.get_alpha_blend() == DrawMode::AlphaBlend::SRC_DST_FIX_DST) {
+       // (Cs - Cd) * fix + Cd
+       // Cs * fix + (1 - fx) * Cd
+-      glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
++      glBlendFuncSeparate(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA,
++                          preserve_overlay_alpha ? GL_ZERO : GL_ONE,
++                          preserve_overlay_alpha ? GL_ONE : GL_ZERO);
+       glBlendColor(0, 0, 0, fix / 127.f);
+       glBlendEquation(GL_FUNC_ADD);
+     } else if (draw_mode.get_alpha_blend() == DrawMode::AlphaBlend::SRC_SRC_SRC_SRC) {
+       // this is very weird...
+       // Cs
+-      glBlendFunc(GL_ONE, GL_ZERO);
++      glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ONE,
++                          preserve_overlay_alpha ? GL_ONE_MINUS_SRC_ALPHA : GL_ZERO);
+       glBlendEquation(GL_FUNC_ADD);
+     } else if (draw_mode.get_alpha_blend() == DrawMode::AlphaBlend::SRC_0_DST_DST) {
+       // (Cs - 0) * Ad + Cd
+-      glBlendFunc(GL_DST_ALPHA, GL_ONE);
++      glBlendFuncSeparate(GL_DST_ALPHA, GL_ONE, preserve_overlay_alpha ? GL_ZERO : GL_ONE,
++                          preserve_overlay_alpha ? GL_ONE : GL_ZERO);
+       glBlendEquation(GL_FUNC_ADD);
+       color_mult = 1.0f;
+     } else if (draw_mode.get_alpha_blend() == DrawMode::AlphaBlend::SRC_0_FIX_DST) {
+       glBlendEquation(GL_FUNC_ADD);
+-      glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ZERO);
++      glBlendFuncSeparate(GL_ONE, GL_ONE, preserve_overlay_alpha ? GL_ZERO : GL_ONE,
++                          preserve_overlay_alpha ? GL_ONE : GL_ZERO);
+     } else {
+       ASSERT(false);
+     }
+@@ -322,9 +337,11 @@ void Generic2::do_draws(SharedRenderState* render_state, ScopedProfilerNode& pro
        DrawMode::AlphaBlend::SRC_0_DST_DST,
    };
  
@@ -424,7 +688,7 @@ index 434ee92f..ffef40d0 100644
    }
  
 diff --git a/game/graphics/opengl_renderer/foreground/Merc2.cpp b/game/graphics/opengl_renderer/foreground/Merc2.cpp
-index 68bebd86..54d6d292 100644
+index 68bebd86..40f27fb7 100644
 --- a/game/graphics/opengl_renderer/foreground/Merc2.cpp
 +++ b/game/graphics/opengl_renderer/foreground/Merc2.cpp
 @@ -4,7 +4,9 @@
@@ -437,7 +701,7 @@ index 68bebd86..54d6d292 100644
  #include "game/graphics/opengl_renderer/background/background_common.h"
  
  #include "third-party/imgui/imgui.h"
-@@ -417,6 +419,17 @@ void Merc2::handle_pc_model(const DmaTransfer& setup,
+@@ -417,6 +419,36 @@ void Merc2::handle_pc_model(const DmaTransfer& setup,
    // This will return a reference to this model's data, plus a reference to the level's data
    // for stuff shared between models of the same level
    auto model_ref = render_state->loader->get_merc_model(name);
@@ -448,6 +712,25 @@ index 68bebd86..54d6d292 100644
 +            ? model_ref->level->level->level_name.c_str()
 +            : "common";
 +    is_hud_or_menu = ue_bridge_add_merc_actor(setup, lev_name);
++    if (model_ref && model_ref->model) {
++      u8 eye_l = 0xFFu;
++      u8 eye_r = 0xFFu;
++      for (const auto& eff : model_ref->model->effects) {
++        for (const auto& md : eff.all_draws) {
++          if (md.eye_id != 0xFFu) {
++            const u8 slot = static_cast<u8>(md.eye_id % (NUM_EYE_PAIRS * 2));
++            if ((md.eye_id & 1u) == 0u) {
++              if (eye_l == 0xFFu) eye_l = slot;
++            } else {
++              if (eye_r == 0xFFu) eye_r = slot;
++            }
++          }
++        }
++      }
++      if (eye_l != 0xFFu || eye_r != 0xFFu) {
++        ue_bridge_set_last_actor_eyes(eye_l, eye_r);
++      }
++    }
 +  }
 +  if (g_ue_bridge_enabled && g_ue_bridge_overlay && !g_ue_bridge_preview && !is_hud_or_menu) {
 +    return;
@@ -471,10 +754,16 @@ index 67a18f5a..d002af7e 100644
     color.xyz = mix(color.xyz, fog_color.rgb, clamp(fog_color.a * fog, 0, 1));
  }
 diff --git a/game/graphics/opengl_renderer/sprite/Sprite3.cpp b/game/graphics/opengl_renderer/sprite/Sprite3.cpp
-index 9918d76d..e86138a7 100644
+index 9918d76d..14556b08 100644
 --- a/game/graphics/opengl_renderer/sprite/Sprite3.cpp
 +++ b/game/graphics/opengl_renderer/sprite/Sprite3.cpp
-@@ -4,6 +4,7 @@
+@@ -1,9 +1,13 @@
+ #include "Sprite3.h"
+ 
++#include <algorithm>
++#include <cmath>
++
+ #include "common/log/log.h"
  
  #include "game/graphics/opengl_renderer/background/background_common.h"
  #include "game/graphics/opengl_renderer/dma_helpers.h"
@@ -482,7 +771,34 @@ index 9918d76d..e86138a7 100644
  
  #include "fmt/format.h"
  #include "third-party/imgui/imgui.h"
-@@ -582,82 +583,88 @@ void Sprite3::draw_debug_window() {
+@@ -345,6 +349,7 @@ void Sprite3::render_2d_group1(DmaFollower& dma,
+       GL_FALSE, m_hud_matrix_data.matrix.data());
+ 
+   // loop through chunks.
++  m_jak1_intro_mist_seen_this_frame = false;
+   while (looks_like_2d_chunk_start(dma)) {
+     m_debug_stats.blocks_2d_grp1++;
+     // 4 packets per chunk
+@@ -390,6 +395,9 @@ void Sprite3::render_2d_group1(DmaFollower& dma,
+       do_block_common(SpriteMode::ModeHUD, sprite_count, render_state, prof);
+     }
+   }
++  if (!m_jak1_intro_mist_seen_this_frame) {
++    m_jak1_intro_mist_matrix = 0;
++  }
+ }
+ 
+ void Sprite3::render(DmaFollower& dma, SharedRenderState* render_state, ScopedProfilerNode& prof) {
+@@ -465,7 +473,7 @@ void Sprite3::render_jak2(DmaFollower& dma,
+   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+   glBlendEquation(GL_FUNC_ADD);
+ 
+-  {
++  if (!(g_ue_bridge_enabled && g_ue_bridge_overlay && !g_ue_bridge_preview)) {
+     auto p = prof.make_scoped_child("glow");
+     glow_dma_and_draw(dma, render_state, p);
+   }
+@@ -582,82 +590,88 @@ void Sprite3::draw_debug_window() {
  void Sprite3::flush_sprites(SharedRenderState* render_state,
                              ScopedProfilerNode& prof,
                              bool double_draw) {
@@ -640,7 +956,7 @@ index 9918d76d..e86138a7 100644
    }
  
    m_sprite_buckets.clear();
-@@ -665,7 +672,6 @@ void Sprite3::flush_sprites(SharedRenderState* render_state,
+@@ -665,7 +679,6 @@ void Sprite3::flush_sprites(SharedRenderState* render_state,
    m_last_bucket_key = UINT64_MAX;
    m_last_bucket = nullptr;
    m_sprite_idx = 0;
@@ -648,6 +964,111 @@ index 9918d76d..e86138a7 100644
  }
  
  void Sprite3::handle_tex0(u64 val,
+@@ -780,6 +793,43 @@ void Sprite3::do_block_common(SpriteMode mode,
+                               SharedRenderState* render_state,
+                               ScopedProfilerNode& prof) {
+   m_current_mode = m_default_mode;
++
++  const bool check_jak1_intro_mist =
++      (mode == ModeHUD && render_state->version == GameVersion::Jak1);
++  float aspect_scale = 1.0f;
++  auto is_jak1_intro_black_backdrop = [&](SpriteVecData2d& sv) -> bool {
++    const s32 mat = sv.matrix();
++    if (mat <= 0 || mat > 75) {
++      return false;
++    }
++    const auto& hvdf = m_hud_matrix_data.user_hvdf[mat - 1];
++    if (std::fabs(hvdf.x() - 2048.0f) > 2.0f || std::fabs(hvdf.y() - 2048.0f) > 2.0f) {
++      return false;
++    }
++    if (std::fabs(sv.xyz_sx.x()) > 16.0f || std::fabs(sv.xyz_sx.y()) > 16.0f) {
++      return false;
++    }
++    if (sv.xyz_sx.w() < 55000.0f || sv.sy() < 45000.0f) {
++      return false;
++    }
++    return (((int)sv.rgba.x() & 0xff) == 0 && ((int)sv.rgba.y() & 0xff) == 0 &&
++            ((int)sv.rgba.z() & 0xff) == 0);
++  };
++
++  if (check_jak1_intro_mist) {
++    if (render_state->render_fb_h > 0) {
++      aspect_scale = std::max(1.0f, (static_cast<float>(render_state->render_fb_w) /
++                                     static_cast<float>(render_state->render_fb_h)) /
++                                        (4.0f / 3.0f));
++    }
++    for (u32 i = 0; i < count; i++) {
++      if (is_jak1_intro_black_backdrop(m_vec_data_2d[i])) {
++        m_jak1_intro_mist_matrix = static_cast<u16>(m_vec_data_2d[i].matrix());
++        m_jak1_intro_mist_seen_this_frame = true;
++      }
++    }
++  }
++
+   for (u32 sprite_idx = 0; sprite_idx < count; sprite_idx++) {
+     if (m_sprite_idx == SPRITE_RENDERER_MAX_SPRITES) {
+       flush_sprites(render_state, prof, mode == ModeHUD);
+@@ -859,6 +909,21 @@ void Sprite3::do_block_common(SpriteMode mode,
+     vert1.rgba /= 255;
+     vert1.flags_matrix[0] = m_vec_data_2d[sprite_idx].flag();
+     vert1.flags_matrix[1] = m_vec_data_2d[sprite_idx].matrix();
++
++    // Widen Jak 1's 4:3 centered black intro mist backdrop & swirl sprites to cover 16:9+ edges.
++    if (check_jak1_intro_mist && aspect_scale > 1.01f) {
++      if (is_jak1_intro_black_backdrop(m_vec_data_2d[sprite_idx])) {
++        vert1.xyz_sx.w() *= std::max(2.0f, aspect_scale * 1.35f);
++        vert1.quat_sy.w() *= 1.15f;
++      } else if (m_jak1_intro_mist_matrix != 0 &&
++                 vert1.flags_matrix[1] == m_jak1_intro_mist_matrix) {
++        vert1.xyz_sx.x() *= aspect_scale;
++        if (vert1.xyz_sx.w() >= 20000.0f) {
++          vert1.xyz_sx.w() *= aspect_scale;
++        }
++      }
++    }
++
+     vert1.info[0] = 0;  // hack
+     vert1.info[1] = m_current_mode.get_tcc_enable();
+     vert1.info[2] = 0;
+diff --git a/game/graphics/opengl_renderer/sprite/Sprite3.h b/game/graphics/opengl_renderer/sprite/Sprite3.h
+index a128a861..d35f054b 100644
+--- a/game/graphics/opengl_renderer/sprite/Sprite3.h
++++ b/game/graphics/opengl_renderer/sprite/Sprite3.h
+@@ -210,4 +210,7 @@ class Sprite3 : public BucketRenderer {
+   u64 m_sprite_idx = 0;
+ 
+   std::vector<u32> m_index_buffer_data;
++
++  u16 m_jak1_intro_mist_matrix = 0;
++  bool m_jak1_intro_mist_seen_this_frame = false;
+ };
+diff --git a/game/graphics/opengl_renderer/sprite/Sprite3_Distort.cpp b/game/graphics/opengl_renderer/sprite/Sprite3_Distort.cpp
+index f71cb6e4..f6829978 100644
+--- a/game/graphics/opengl_renderer/sprite/Sprite3_Distort.cpp
++++ b/game/graphics/opengl_renderer/sprite/Sprite3_Distort.cpp
+@@ -1,6 +1,10 @@
+ #include "Sprite3.h"
+ #include "game/graphics/opengl_renderer/dma_helpers.h"
+ 
++extern bool g_ue_bridge_enabled;
++extern bool g_ue_bridge_overlay;
++extern bool g_ue_bridge_preview;
++
+ namespace {
+ /*!
+  * Does the next DMA transfer look like the frame data for sprite distort?
+@@ -174,8 +178,9 @@ void Sprite3::render_distorter(DmaFollower& dma,
+     distort_dma(render_state->version, dma, prof_node);
+   }
+ 
+-  if (!m_enabled || !m_distort_enable) {
+-    // Distort disabled, we can stop here since all the DMA has been read
++  if (!m_enabled || !m_distort_enable ||
++      (g_ue_bridge_enabled && g_ue_bridge_overlay && !g_ue_bridge_preview)) {
++    // Distort disabled (or skipped in UE overlay mode), we can stop here since all the DMA has been read
+     return;
+   }
+ 
 diff --git a/game/graphics/pipelines/opengl.cpp b/game/graphics/pipelines/opengl.cpp
 index 166b2e13..4cd978be 100644
 --- a/game/graphics/pipelines/opengl.cpp

@@ -65,6 +65,7 @@ enum JakInputFlags : uint32_t {
   JAK_INPUT_ALLOW_START      = 1u << 3,
   JAK_INPUT_NEUTRAL_PAD      = 1u << 4,
   JAK_INPUT_OVERLAY_ALWAYS   = 1u << 5,
+  JAK_INPUT_DEV_MODE         = 1u << 6,
 };
 
 enum JakTrilogyFlags : uint32_t {
