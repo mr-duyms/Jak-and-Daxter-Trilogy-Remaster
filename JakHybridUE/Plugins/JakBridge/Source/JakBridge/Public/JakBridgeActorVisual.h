@@ -6,11 +6,13 @@
 #include "JakBridgeShared.h"
 #include "JakBridgeActorVisual.generated.h"
 
+class UMaterialInstanceDynamic;
 class UMorphTarget;
 class UPointLightComponent;
 class UStaticMeshComponent;
 class USkeletalMesh;
 class UStaticMesh;
+class UTexture2D;
 
 /**
  * PoseableMesh subclass that accepts pre-solved Component-Space transforms directly,
@@ -52,7 +54,9 @@ public:
 		uint32 PrevBonePoolSize,
 		float InterpAlpha,
 		uint64 FrameSeq,
-		bool bDrawDebugBones);
+		bool bDrawDebugBones,
+		UTexture2D* LiveEyeAtlas = nullptr,
+		uint64 ValidEyesMask = 0);
 
 	void UpdateEcoGlow(uint8 EcoType, float EcoLevel, float DarkEco = 0.0f, float LightEco = 0.0f, uint8 GunType = 0);
 	void UpdateTrilogyPowerGlow(uint32 TrilogyFlags);
@@ -97,4 +101,12 @@ private:
 	// Indexed by BLERC morph target slot (target_0..target_N)
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMorphTarget>> CachedMorphTargets;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LeftEyeMID;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> RightEyeMID;
+
+	bool bLoggedNonZeroBlerc = false;
 };

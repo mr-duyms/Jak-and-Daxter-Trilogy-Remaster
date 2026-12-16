@@ -145,3 +145,9 @@ opengoal_config/OpenGOAL/*/settings/input-settings.json
 /tools/wire_upscaled_hero_textures.py
 /tools/wire_user_upscaled_batch.py
 /tools/generate_trilogy_joint_dumps.py
+
+# ---------- Generated JakTextureTool textures (rebuilt by tools/build_jak_texture_tool.py) ----------
+JakTextureTool/01_Original_Jak_Textures/
+JakTextureTool/02_UV_Guides/
+JakTextureTool/03_Reference_Jak_V3/
+JakTextureTool/04_Put_Reimagined_Textures_Here/

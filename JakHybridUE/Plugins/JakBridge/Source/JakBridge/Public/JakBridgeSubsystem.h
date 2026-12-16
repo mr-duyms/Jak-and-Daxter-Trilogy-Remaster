@@ -7,6 +7,7 @@
 #include "JakBridgeSubsystem.generated.h"
 
 class APlayerController;
+class UTexture2D;
 
 UENUM(BlueprintType)
 enum class EJakGameId : uint8
@@ -99,6 +100,8 @@ public:
 	void SendBoatZoomerMode(int32 Mode);
 	void SendTrilogyPower(const FString& PowerCmd);
 	bool CopyLatestOverlay(TArray<uint8>& OutRGBA, uint32& OutWidth, uint32& OutHeight, bool& bOutActive, uint64& InOutLastSeq);
+	UTexture2D* GetLiveEyeAtlasTexture() const { return LiveEyeAtlasTexture; }
+	uint64 GetValidEyesMask() const { return ValidEyesMask; }
 	bool TransitionToTrilogyChapter(UWorld* World, EJakGameId TargetGame, bool bStoryIntro = false, const FString& OptionalCheckpoint = TEXT(""));
 	bool TransitionToTrilogyChapterWithMode(UWorld* World, EJakGameId TargetGame, EJakLaunchMode LaunchMode, const FString& OptionalCheckpoint = TEXT(""));
 	bool IsGameReady(EJakGameId Game) const;
@@ -125,12 +128,22 @@ private:
 
 	void PollAndWriteInput(float DeltaTime);
 	bool ReadLatestSlotLockFree();
+	void UpdateLiveEyeAtlas();
 
 	void* ShmHandle = nullptr;
 	void* FrameEventHandle = nullptr;
 	JakBridgeSharedMemory* ShmPtr = nullptr;
 	void* OverlayShmHandle = nullptr;
 	JakBridgeOverlayShared* OverlayShmPtr = nullptr;
+	void* EyesShmHandle = nullptr;
+	JakBridgeEyesShared* EyesShmPtr = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> LiveEyeAtlasTexture;
+
+	TArray<uint8> EyeAtlasStagingRGBA;
+	uint64 LastEyesSeq = 0;
+	uint64 ValidEyesMask = 0;
 
 	FProcHandle GkProcHandle;
 	bool bWeSpawnedGk = false;

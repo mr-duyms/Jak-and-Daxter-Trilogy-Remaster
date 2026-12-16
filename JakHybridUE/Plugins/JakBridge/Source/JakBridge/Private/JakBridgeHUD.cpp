@@ -348,7 +348,7 @@ void AJakBridgeHUD::BeginPlay()
 	AutoPulseSettledTicks = 0;
 	bCapturedOriginalMenuShot = false;
 	FParse::Value(FCommandLine::Get(), TEXT("JakAutoShot="), AutoShotOverridePath);
-	int32 AuthFlag = 1;
+	int32 AuthFlag = 0;
 	FParse::Value(FCommandLine::Get(), TEXT("JakAuthenticChars="), AuthFlag);
 	bUseAuthenticChars = (AuthFlag > 0);
 	int32 OgHudFlag = 1;
@@ -1276,9 +1276,6 @@ void AJakBridgeHUD::DrawAuthenticOGHud(const JakBridgeFrameSlot& Frame, float Ca
 	};
 	UTexture2D* PetalTex[3] = { HudTexHealth[0].Get(), HudTexHealth[2].Get(), HudTexHealth[1].Get() };
 
-	// Soft circular dark backing behind the 3 petals
-	DrawRect(FLinearColor(0.03f, 0.05f, 0.08f, 0.42f * HudAlpha), Hx + 6.0f, Hy + 4.0f, PetalSz * 1.18f, PetalSz * 1.12f);
-
 	for (int32 i = 0; i < 3; ++i)
 	{
 		if (!PetalTex[i]) continue;
@@ -1325,9 +1322,13 @@ void AJakBridgeHUD::DrawAuthenticOGHud(const JakBridgeFrameSlot& Frame, float Ca
 	const float OrbX  = PanelX + 124.0f;
 	const float FlyX  = PanelX + 242.0f;
 	const FLinearColor GoldNum(1.0f, 0.85f, 0.28f, HudAlpha);
+	const FLinearColor ShadowCol(0.02f, 0.02f, 0.03f, 0.88f * HudAlpha);
 
-	DrawRect(FLinearColor(0.04f, 0.06f, 0.10f, 0.56f * HudAlpha), PanelX, Hy - 4.0f, PanelW, 74.0f);
-	DrawRect(FLinearColor(kColGold.R, kColGold.G, kColGold.B, HudAlpha), RightEdge - 3.0f, Hy - 4.0f, 3.0f, 74.0f);
+	auto DrawShadowedText = [&](const FString& Txt, const FLinearColor& Col, float X, float Y, UFont* Font, float Scale)
+	{
+		DrawText(Txt, ShadowCol, X + 2.0f, Y + 2.0f, Font, Scale);
+		DrawText(Txt, Col, X, Y, Font, Scale);
+	};
 
 	if (HudTexPowerCell)
 	{
@@ -1338,7 +1339,7 @@ void AJakBridgeHUD::DrawAuthenticOGHud(const JakBridgeFrameSlot& Frame, float Ca
 		DrawTexture(HudTexPowerCellOrbit, CellX, Hy + 2.0f, IconSz, IconSz, 0.f, 0.f, 1.f, 1.f,
 			FLinearColor(0.95f, 0.95f, 1.0f, 0.90f * HudAlpha), BLEND_Translucent, 1.0f, false, SpinDeg, FVector2D(0.5f, 0.5f));
 	}
-	DrawText(FString::Printf(TEXT("%u"), Frame.world.power_cells), GoldNum, CellX + IconSz + 4.0f, Hy + 11.0f, GEngine->GetLargeFont(), 1.30f);
+	DrawShadowedText(FString::Printf(TEXT("%u"), Frame.world.power_cells), GoldNum, CellX + IconSz + 4.0f, Hy + 11.0f, GEngine->GetLargeFont(), 1.30f);
 
 	if (HudTexOrbIcon)
 	{
@@ -1353,20 +1354,20 @@ void AJakBridgeHUD::DrawAuthenticOGHud(const JakBridgeFrameSlot& Frame, float Ca
 	{
 		DrawTexture(HudTexEgg, OrbX, Hy + 2.0f, IconSz - 2.0f, IconSz - 2.0f, 0.f, 0.f, 1.f, 1.f, FLinearColor(0.96f, 0.54f, 0.20f, HudAlpha));
 	}
-	DrawText(FString::Printf(TEXT("%u"), Frame.world.precursor_orbs), GoldNum, OrbX + IconSz + 2.0f, Hy + 11.0f, GEngine->GetLargeFont(), 1.30f);
+	DrawShadowedText(FString::Printf(TEXT("%u"), Frame.world.precursor_orbs), GoldNum, OrbX + IconSz + 2.0f, Hy + 11.0f, GEngine->GetLargeFont(), 1.30f);
 
 	if (HudTexBuzzer)
 	{
 		DrawTexture(HudTexBuzzer, FlyX, Hy + 2.0f, IconSz - 2.0f, IconSz - 2.0f, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, HudAlpha));
 	}
-	DrawText(FString::Printf(TEXT("%u"), Frame.world.scout_flies), GoldNum, FlyX + IconSz + 2.0f, Hy + 11.0f, GEngine->GetLargeFont(), 1.30f);
+	DrawShadowedText(FString::Printf(TEXT("%u"), Frame.world.scout_flies), GoldNum, FlyX + IconSz + 2.0f, Hy + 11.0f, GEngine->GetLargeFont(), 1.30f);
 
 	const FString ZoneName = (Frame.world.active_level_count > 0)
 		? FriendlyLevelName(Frame.world.active_levels[0])
 		: TEXT("Sandover Village");
 	const int32 HourInt = FMath::FloorToInt(Frame.world.time_of_day);
 	const int32 MinInt = FMath::FloorToInt((Frame.world.time_of_day - HourInt) * 60.0f);
-	DrawText(FString::Printf(TEXT("%s   |   %02d:%02d"), *ZoneName.ToUpper(), HourInt % 24, MinInt % 60),
+	DrawShadowedText(FString::Printf(TEXT("%s   |   %02d:%02d"), *ZoneName.ToUpper(), HourInt % 24, MinInt % 60),
 		FLinearColor(kColParchment.R, kColParchment.G, kColParchment.B, HudAlpha), CellX, Hy + 50.0f, GEngine->GetSmallFont(), 0.96f);
 }
 

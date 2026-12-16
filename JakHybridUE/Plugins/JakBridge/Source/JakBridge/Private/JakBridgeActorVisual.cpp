@@ -12,7 +12,10 @@
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -68,6 +71,13 @@ static const int32 GSidekickParents[] = {
 	20, 21, 20, 23, 6, 25, 26, 27, 28, 27, 30, 3, 32, 33, 34, 35, 32, 37, 38, 32,
 	40, 41, 42, 20, 44, 27, 46
 };
+
+static bool IsOttselSidekickModel(const FString& InModelName)
+{
+	return InModelName.Equals(TEXT("sidekick"), ESearchCase::IgnoreCase) ||
+		InModelName.StartsWith(TEXT("sidekick-lod"), ESearchCase::IgnoreCase) ||
+		InModelName.StartsWith(TEXT("sidekick_"), ESearchCase::IgnoreCase);
+}
 }
 
 AJakBridgeActorVisual::AJakBridgeActorVisual()
@@ -103,6 +113,9 @@ void AJakBridgeActorVisual::ConfigureModel(const FString& InModelName, USkeletal
 	ModelName = InModelName;
 	bHasSkeletalMesh = (SkelMesh != nullptr);
 	bHasStaticMesh = (StatMesh != nullptr);
+	LeftEyeMID = nullptr;
+	RightEyeMID = nullptr;
+	bLoggedNonZeroBlerc = false;
 
 	if (bHasSkeletalMesh)
 	{
@@ -112,10 +125,37 @@ void AJakBridgeActorVisual::ConfigureModel(const FString& InModelName, USkeletal
 		{
 			PoseableMesh->SetBoundsScale(12.0f);
 		}
+		PoseableMesh->bDisableMorphTarget = false;
 		PoseableMesh->SetSkinnedAssetAndUpdate(SkelMesh, true);
 		PoseableMesh->SetVisibility(true, true);
 		StaticMesh->SetVisibility(false, true);
 		BuildBoneMap(SkelMesh);
+
+		const TArray<FSkeletalMaterial>& SkelMats = SkelMesh->GetMaterials();
+		for (int32 SlotIdx = 0; SlotIdx < SkelMats.Num(); ++SlotIdx)
+		{
+			const FString SlotStr = SkelMats[SlotIdx].MaterialSlotName.ToString().ToLower();
+			const FString MatStr = SkelMats[SlotIdx].MaterialInterface
+				? SkelMats[SlotIdx].MaterialInterface->GetName().ToLower()
+				: FString();
+			const bool bIsLeft = SlotStr.Contains(TEXT("programmer_eye_left")) || MatStr.Contains(TEXT("programmer_eye_left"));
+			const bool bIsRight = SlotStr.Contains(TEXT("programmer_eye_right")) || MatStr.Contains(TEXT("programmer_eye_right"));
+			if ((bIsLeft || bIsRight) && SkelMats[SlotIdx].MaterialInterface)
+			{
+				UMaterialInstanceDynamic* MID = PoseableMesh->CreateDynamicMaterialInstance(SlotIdx, SkelMats[SlotIdx].MaterialInterface);
+				if (MID)
+				{
+					if (bIsLeft && !LeftEyeMID)
+					{
+						LeftEyeMID = MID;
+					}
+					else if (bIsRight && !RightEyeMID)
+					{
+						RightEyeMID = MID;
+					}
+				}
+			}
+		}
 	}
 	else if (bHasStaticMesh)
 	{
@@ -135,7 +175,7 @@ void AJakBridgeActorVisual::ConfigureModel(const FString& InModelName, USkeletal
 		GoalBoneParents.Reset();
 		GoalBoneParents.Append(GEicharParents, UE_ARRAY_COUNT(GEicharParents));
 	}
-	else if (ModelName.StartsWith(TEXT("sidekick")))
+	else if (IsOttselSidekickModel(ModelName))
 	{
 		GoalBoneParents.Reset();
 		GoalBoneParents.Append(GSidekickParents, UE_ARRAY_COUNT(GSidekickParents));
@@ -267,7 +307,7 @@ void AJakBridgeActorVisual::BuildBoneMap(USkeletalMesh* SkelMesh)
 		}
 		GoalBoneParents.Append(GEicharParents, UE_ARRAY_COUNT(GEicharParents));
 	}
-	else if (GameId == EJakGameId::Jak1 && ModelName.StartsWith(TEXT("sidekick")))
+	else if (GameId == EJakGameId::Jak1 && IsOttselSidekickModel(ModelName))
 	{
 		for (int32 i = 1; i < static_cast<int32>(UE_ARRAY_COUNT(GSidekickJointNames)); ++i)
 		{
@@ -408,7 +448,7 @@ void AJakBridgeActorVisual::BuildBoneMap(USkeletalMesh* SkelMesh)
 
 	const FString MeshPathLower = SkelMesh->GetPathName().ToLower();
 	const FString ModelNameLower = ModelName.ToLower();
-	const bool bIsJakV3 = ModelName.StartsWith(TEXT("eichar")) && SkelMesh->GetPathName().Contains(TEXT("/Characters/Jak/"));
+	const bool bIsJakV3 = SkelMesh->GetName().Contains(TEXT("jak_v3"), ESearchCase::IgnoreCase);
 	int32 MappedCount = 0;
 	for (int32 UEBoneIdx = 0; UEBoneIdx < NumUEBones; ++UEBoneIdx)
 	{
@@ -556,7 +596,9 @@ void AJakBridgeActorVisual::ApplyFrameActor(
 	uint32 PrevBonePoolSize,
 	float InterpAlpha,
 	uint64 FrameSeq,
-	bool bDrawDebugBones)
+	bool bDrawDebugBones,
+	UTexture2D* LiveEyeAtlas,
+	uint64 ValidEyesMask)
 {
 	LastSeenFrameSeq = FrameSeq;
 
@@ -690,9 +732,37 @@ void AJakBridgeActorVisual::ApplyFrameActor(
 						{
 							const int32 WeightIdx = PoseableMesh->MorphTargetWeights.Add(W);
 							PoseableMesh->ActiveMorphTargets.Add(MT, WeightIdx);
+							if (!bLoggedNonZeroBlerc)
+							{
+								bLoggedNonZeroBlerc = true;
+								UE_LOG(LogJakBridge, Log, TEXT("[Morphs] Model '%s' active blerc[%u] '%s' weight=%.3f (total=%d)"),
+									*ModelName, m, *MT->GetName(), W, CachedMorphTargets.Num());
+							}
 						}
 					}
 				}
+			}
+
+			if (LiveEyeAtlas)
+			{
+				auto ApplyEyeMID = [&](UMaterialInstanceDynamic* EyeMID, uint8 EyeSlot)
+				{
+					if (!EyeMID || EyeSlot >= JAK_EYE_MAX_SLOTS || (ValidEyesMask & (1ULL << EyeSlot)) == 0)
+					{
+						return;
+					}
+					const uint32 Col = EyeSlot % JAK_EYE_ATLAS_COLS;
+					const uint32 Row = EyeSlot / JAK_EYE_ATLAS_COLS;
+					const FLinearColor Rect(
+						static_cast<float>(Col) / static_cast<float>(JAK_EYE_ATLAS_COLS),
+						static_cast<float>(Row) / static_cast<float>(JAK_EYE_ATLAS_ROWS),
+						1.0f / static_cast<float>(JAK_EYE_ATLAS_COLS),
+						1.0f / static_cast<float>(JAK_EYE_ATLAS_ROWS));
+					EyeMID->SetTextureParameterValue(TEXT("BaseColorTex"), LiveEyeAtlas);
+					EyeMID->SetVectorParameterValue(TEXT("EyeUVRect"), Rect);
+				};
+				ApplyEyeMID(LeftEyeMID.Get(), Actor.eye_slot_left);
+				ApplyEyeMID(RightEyeMID.Get(), Actor.eye_slot_right);
 			}
 
 			PoseableMesh->MarkRefreshTransformDirty();
@@ -714,7 +784,7 @@ void AJakBridgeActorVisual::ApplyFrameActor(
 		{
 			const FColor BoneColor = ModelName.StartsWith(TEXT("eichar"))
 				? FColor::Cyan
-				: (ModelName.StartsWith(TEXT("sidekick")) ? FColor::Orange : FColor::Green);
+				: (IsOttselSidekickModel(ModelName) ? FColor::Orange : FColor::Green);
 
 			if (!bHasSkeletalMesh && !bHasStaticMesh)
 			{

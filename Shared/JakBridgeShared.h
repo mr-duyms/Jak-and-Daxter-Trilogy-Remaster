@@ -4,10 +4,10 @@
 #include <cstdint>
 
 static constexpr uint32_t JAK_BRIDGE_MAGIC       = 0x4A414B35; // "JAK5"
-static constexpr uint32_t JAK_BRIDGE_VERSION     = 8;
+static constexpr uint32_t JAK_BRIDGE_VERSION     = 9;
 static constexpr uint32_t JAK_BRIDGE_RING_SLOTS  = 3;
 static constexpr uint32_t JAK_BRIDGE_MAX_ACTORS  = 256;
-static constexpr uint32_t JAK_BRIDGE_MAX_SPRITES = 768;
+static constexpr uint32_t JAK_BRIDGE_MAX_SPRITES = 1536;
 static constexpr uint32_t JAK_BRIDGE_MAX_BONES   = 4096;
 static constexpr uint32_t JAK_BRIDGE_MAX_BLERC   = 40;
 static constexpr uint32_t JAK_BRIDGE_MAX_LEVELS  = 12;
@@ -16,6 +16,12 @@ static constexpr uint32_t JAK_OVERLAY_MAX_W      = 1280;
 static constexpr uint32_t JAK_OVERLAY_MAX_H      = 720;
 static constexpr uint32_t JAK_OVERLAY_SLOTS      = 2;
 static constexpr const wchar_t* JAK_BRIDGE_OVERLAY_SHM_NAME = L"Local\\JakPoC_Overlay_SHM_v1";
+
+static constexpr uint32_t JAK_EYE_MAX_SLOTS      = 40; // 20 pairs * 2 eyes
+static constexpr uint32_t JAK_EYE_TEX_DIM        = 128;
+static constexpr uint32_t JAK_EYE_ATLAS_COLS     = 8;
+static constexpr uint32_t JAK_EYE_ATLAS_ROWS     = 5;
+static constexpr const wchar_t* JAK_BRIDGE_EYES_SHM_NAME = L"Local\\JakPoC_Eyes_SHM_v1";
 
 enum JakGameId : uint8_t {
   JAK_GAME_UNKNOWN = 0,
@@ -208,6 +214,9 @@ struct alignas(16) JakBridgeActor {
   float    blerc_weights[JAK_BRIDGE_MAX_BLERC];
   char     model_name[48];    // e.g. "eichar-lod0", "sidekick-lod0", "money-lod0"
   char     level_name[16];    // e.g. "village1", "GAME"
+  uint8_t  eye_slot_left;     // 0..39 EyeRenderer slot (0xFF = none)
+  uint8_t  eye_slot_right;    // 0..39 EyeRenderer slot (0xFF = none)
+  uint8_t  _pad_eye[14];
 };
 
 struct alignas(16) JakBridgeSprite {
@@ -218,8 +227,10 @@ struct alignas(16) JakBridgeSprite {
   uint16_t tex_id;      // 0..47 index into effects atlas, or 0xFFFF unknown
   uint8_t  blend_mode;  // 0 = additive, 1 = alpha blend
   uint8_t  is_3d;       // 0 = 2D camera-facing, 1 = 3D flat sprite
+  float    quat[3];     // 3D sprite quaternion (qx, qy, qz) matching sprite3_3d.vert
+  uint32_t _pad;
 };
-static_assert(sizeof(JakBridgeSprite) == 32, "JakBridgeSprite size mismatch");
+static_assert(sizeof(JakBridgeSprite) == 48, "JakBridgeSprite size mismatch");
 
 struct alignas(64) JakBridgeFrameSlot {
   uint64_t            frame_seq;       // Monotonic 60Hz OpenGOAL frame index
@@ -253,6 +264,15 @@ struct alignas(64) JakBridgeOverlayShared {
   JakBridgeOverlaySlot  slots[JAK_OVERLAY_SLOTS];
 };
 
+struct alignas(64) JakBridgeEyesShared {
+  uint32_t              magic;
+  uint32_t              version;
+  uint32_t              _pad_hdr[2];
+  std::atomic<uint64_t> seq;
+  std::atomic<uint64_t> valid_mask;
+  uint8_t               rgba[JAK_EYE_MAX_SLOTS][JAK_EYE_TEX_DIM * JAK_EYE_TEX_DIM * 4];
+};
+
 struct alignas(64) JakBridgeSharedMemory {
   uint32_t              magic;           // JAK_BRIDGE_MAGIC
   uint32_t              version;         // JAK_BRIDGE_VERSION
@@ -269,5 +289,5 @@ struct alignas(64) JakBridgeSharedMemory {
 
 static_assert(std::atomic<uint32_t>::is_always_lock_free, "32-bit atomics must be lock-free");
 static_assert(std::atomic<uint64_t>::is_always_lock_free, "64-bit atomics must be lock-free");
-static_assert(sizeof(JakBridgeActor) == 256, "JakBridgeActor size mismatch");
+static_assert(sizeof(JakBridgeActor) == 272, "JakBridgeActor size mismatch");
 static_assert(sizeof(JakMat4f) == 64, "JakMat4f size mismatch");

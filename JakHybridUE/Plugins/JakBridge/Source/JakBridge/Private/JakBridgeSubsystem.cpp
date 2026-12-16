@@ -3,7 +3,12 @@
 
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "RHI.h"
+#include "RHICommandList.h"
+#include "RenderingThread.h"
+#include "TextureResource.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
@@ -151,6 +156,44 @@ bool UJakBridgeSubsystem::OpenOrCreateSharedMemory()
 			UE_LOG(LogJakBridge, Warning, TEXT("CreateFileMappingW(Overlay) failed: %lu"), GetLastError());
 		}
 	}
+
+	if (!EyesShmPtr)
+	{
+		HANDLE hEyes = CreateFileMappingW(
+			INVALID_HANDLE_VALUE,
+			nullptr,
+			PAGE_READWRITE,
+			0,
+			static_cast<DWORD>(sizeof(JakBridgeEyesShared)),
+			JAK_BRIDGE_EYES_SHM_NAME);
+		if (hEyes)
+		{
+			const bool bEyesExists = (GetLastError() == ERROR_ALREADY_EXISTS);
+			void* EyesView = MapViewOfFile(hEyes, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(JakBridgeEyesShared));
+			if (EyesView)
+			{
+				EyesShmHandle = hEyes;
+				EyesShmPtr = static_cast<JakBridgeEyesShared*>(EyesView);
+				if (!bEyesExists || EyesShmPtr->magic != JAK_BRIDGE_MAGIC || EyesShmPtr->version != JAK_BRIDGE_VERSION)
+				{
+					std::memset(EyesShmPtr, 0, sizeof(JakBridgeEyesShared));
+					EyesShmPtr->magic = JAK_BRIDGE_MAGIC;
+					EyesShmPtr->version = JAK_BRIDGE_VERSION;
+					EyesShmPtr->seq.store(0, std::memory_order_relaxed);
+					EyesShmPtr->valid_mask.store(0, std::memory_order_relaxed);
+				}
+			}
+			else
+			{
+				UE_LOG(LogJakBridge, Warning, TEXT("MapViewOfFile(Eyes) failed: %lu"), GetLastError());
+				CloseHandle(hEyes);
+			}
+		}
+		else
+		{
+			UE_LOG(LogJakBridge, Warning, TEXT("CreateFileMappingW(Eyes) failed: %lu"), GetLastError());
+		}
+	}
 	return true;
 }
 
@@ -276,6 +319,9 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 
 	UE_LOG(LogJakBridge, Log, TEXT("Launching OpenGOAL headless: %s %s"), *GkExe, *Params);
 
+	const FString JointDumpDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(RootDir, TEXT("tools/joint_dumps")));
+	FPlatformMisc::SetEnvironmentVar(TEXT("JAK_JOINT_DUMP_DIR"), *JointDumpDir);
+
 	uint32 ChildPid = 0;
 	GkProcHandle = FPlatformProcess::CreateProc(
 		*GkExe,
@@ -301,6 +347,18 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 
 void UJakBridgeSubsystem::CloseSharedMemory()
 {
+	if (EyesShmPtr)
+	{
+		UnmapViewOfFile(EyesShmPtr);
+		EyesShmPtr = nullptr;
+	}
+	if (EyesShmHandle)
+	{
+		CloseHandle(static_cast<HANDLE>(EyesShmHandle));
+		EyesShmHandle = nullptr;
+	}
+	LastEyesSeq = 0;
+	ValidEyesMask = 0;
 	if (OverlayShmPtr)
 	{
 		UnmapViewOfFile(OverlayShmPtr);
@@ -780,6 +838,7 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 	PollAndWriteInput(DeltaTime);
 
 	const bool bGotNew = ReadLatestSlotLockFree();
+	UpdateLiveEyeAtlas();
 	if (bGotNew)
 	{
 		LastNewFrameWallTime = Now;
@@ -1052,4 +1111,86 @@ bool UJakBridgeSubsystem::CopyLatestOverlay(TArray<uint8>& OutRGBA, uint32& OutW
 	bOutActive = true;
 	InOutLastSeq = SeqBefore;
 	return true;
+}
+
+void UJakBridgeSubsystem::UpdateLiveEyeAtlas()
+{
+	if (!EyesShmPtr || EyesShmPtr->magic != JAK_BRIDGE_MAGIC || EyesShmPtr->version != JAK_BRIDGE_VERSION)
+	{
+		return;
+	}
+
+	const uint64 PubSeq = EyesShmPtr->seq.load(std::memory_order_acquire);
+	if (PubSeq == 0 || PubSeq == LastEyesSeq)
+	{
+		return;
+	}
+
+	const uint64 Mask = EyesShmPtr->valid_mask.load(std::memory_order_acquire);
+	if (Mask == 0)
+	{
+		return;
+	}
+
+	constexpr uint32 Dim = JAK_EYE_TEX_DIM;
+	constexpr uint32 AtlasW = JAK_EYE_ATLAS_COLS * Dim;
+	constexpr uint32 AtlasH = JAK_EYE_ATLAS_ROWS * Dim;
+
+	if (!LiveEyeAtlasTexture)
+	{
+		LiveEyeAtlasTexture = UTexture2D::CreateTransient(AtlasW, AtlasH, PF_R8G8B8A8, TEXT("JakLiveEyeAtlas"));
+		if (LiveEyeAtlasTexture)
+		{
+			LiveEyeAtlasTexture->Filter = TF_Bilinear;
+			LiveEyeAtlasTexture->SRGB = true;
+			LiveEyeAtlasTexture->AddressX = TA_Clamp;
+			LiveEyeAtlasTexture->AddressY = TA_Clamp;
+			LiveEyeAtlasTexture->NeverStream = true;
+			LiveEyeAtlasTexture->UpdateResource();
+		}
+	}
+
+	const int32 TotalBytes = static_cast<int32>(AtlasW * AtlasH * 4u);
+	if (EyeAtlasStagingRGBA.Num() != TotalBytes)
+	{
+		EyeAtlasStagingRGBA.SetNumZeroed(TotalBytes);
+	}
+
+	constexpr uint32 SlotRowBytes = Dim * 4u;
+	constexpr uint32 AtlasRowBytes = AtlasW * 4u;
+	uint8* DstBase = EyeAtlasStagingRGBA.GetData();
+
+	for (uint32 s = 0; s < JAK_EYE_MAX_SLOTS; ++s)
+	{
+		if ((Mask & (1ULL << s)) == 0)
+		{
+			continue;
+		}
+		const uint32 Col = s % JAK_EYE_ATLAS_COLS;
+		const uint32 Row = s / JAK_EYE_ATLAS_COLS;
+		const uint8* Src = EyesShmPtr->rgba[s];
+		for (uint32 y = 0; y < Dim; ++y)
+		{
+			uint8* Dst = DstBase + static_cast<SIZE_T>((Row * Dim + y) * AtlasRowBytes + Col * SlotRowBytes);
+			FMemory::Memcpy(Dst, Src + static_cast<SIZE_T>(y) * SlotRowBytes, SlotRowBytes);
+		}
+	}
+
+	LastEyesSeq = PubSeq;
+	ValidEyesMask = Mask;
+
+	if (LiveEyeAtlasTexture && LiveEyeAtlasTexture->GetResource())
+	{
+		FTextureResource* TexRes = LiveEyeAtlasTexture->GetResource();
+		TArray<uint8> UploadCopy = EyeAtlasStagingRGBA;
+		ENQUEUE_RENDER_COMMAND(UpdateJakLiveEyeAtlas)(
+			[TexRes, Data = MoveTemp(UploadCopy), AtlasW, AtlasH](FRHICommandListImmediate& RHICmdList)
+			{
+				if (FRHITexture* RHI = TexRes ? TexRes->GetTexture2DRHI() : nullptr)
+				{
+					const FUpdateTextureRegion2D Region(0, 0, 0, 0, AtlasW, AtlasH);
+					RHICmdList.UpdateTexture2D(RHI, 0, Region, AtlasW * 4u, Data.GetData());
+				}
+			});
+	}
 }

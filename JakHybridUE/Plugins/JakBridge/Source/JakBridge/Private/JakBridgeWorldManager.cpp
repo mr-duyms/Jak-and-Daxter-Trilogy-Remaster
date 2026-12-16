@@ -179,11 +179,29 @@ void AJakBridgeWorldManager::ResolveDefaultAssets()
 			}
 			else if (FullPath.Contains(TEXT("/characters/jak/")))
 			{
-				BindSkelPath(TEXT("eichar"));
+				if (FullPath.Contains(TEXT("eichar_upgraded")))
+				{
+					SkelMeshPaths.Add(TEXT("eichar"), SoftPath);
+				}
+				else if (!SkelMeshPaths.Contains(TEXT("eichar")))
+				{
+					BindSkelPath(TEXT("eichar"));
+				}
 			}
 			else if (FullPath.Contains(TEXT("/characters/daxter/")))
 			{
-				BindSkelPath(TEXT("sidekick"));
+				if (FullPath.Contains(TEXT("sidekick_upgraded")))
+				{
+					SkelMeshPaths.Add(TEXT("sidekick"), SoftPath);
+				}
+				else if (!SkelMeshPaths.Contains(TEXT("sidekick")))
+				{
+					BindSkelPath(TEXT("sidekick"));
+				}
+			}
+			else if (FullPath.Contains(TEXT("/characters/babak/")))
+			{
+				SkelMeshPaths.Add(TEXT("babak"), SoftPath);
 			}
 			else if (LowerName.Contains(TEXT("fuel-cell")) || LowerName.Contains(TEXT("fuelcell")) || FullPath.Contains(TEXT("/collectables/fuel-cell")))
 			{
@@ -314,10 +332,6 @@ void AJakBridgeWorldManager::ResolveDefaultAssets()
 			else if (FullPath.Contains(TEXT("/props/")) && LowerName.Contains(TEXT("warp-gate-switch")))
 			{
 				BindStatPath(TEXT("warp-gate-switch"));
-			}
-			else if (FullPath.Contains(TEXT("/props/")) && LowerName.Contains(TEXT("warpgate")))
-			{
-				BindStatPath(TEXT("warpgate"));
 			}
 			else if (FullPath.Contains(TEXT("/props/")) && LowerName.Contains(TEXT("windmill")))
 			{
@@ -534,9 +548,13 @@ void AJakBridgeWorldManager::BeginPlay()
 			ActiveGameId = Bridge->GetActiveGameId();
 		}
 	}
-	int32 AuthCharsFlag = 1;
+	int32 AuthCharsFlag = 0;
 	FParse::Value(FCommandLine::Get(), TEXT("JakAuthenticChars="), AuthCharsFlag);
-	bUseAuthenticCharacters = (AuthCharsFlag > 0);
+	bUserAuthenticCharsPref = (AuthCharsFlag > 0);
+	bUseAuthenticCharacters = bUserAuthenticCharsPref;
+	bOpeningAuthenticActive = false;
+	bHasLeftOpeningScene = false;
+	OpeningEndCooldownFrames = 0;
 	ResolveDefaultAssets();
 
 	FParse::Value(FCommandLine::Get(), TEXT("JakAutoVerifyShot="), AutoVerifyShotFrame);
@@ -711,6 +729,15 @@ void AJakBridgeWorldManager::BeginPlay()
 }
 
 void AJakBridgeWorldManager::SetUseAuthenticCharacters(bool bAuthentic)
+{
+	bUserAuthenticCharsPref = bAuthentic;
+	if (!bOpeningAuthenticActive)
+	{
+		ApplyAuthenticCharactersState(bAuthentic);
+	}
+}
+
+void AJakBridgeWorldManager::ApplyAuthenticCharactersState(bool bAuthentic)
 {
 	if (bUseAuthenticCharacters == bAuthentic)
 	{
@@ -1545,6 +1572,10 @@ void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
 		for (uint32 i = 0; i < Count; ++i)
 		{
 			const JakBridgeSprite& Sp = Frame.sprites[i];
+			if (Sp.rgba[3] < 2)
+			{
+				continue;
+			}
 			const FVector Pos = FJakCoordMath::GoalPosToUE(Sp.pos);
 			const FVector Delta = CamLoc - Pos;
 			const float DistSq = Delta.SizeSquared();
@@ -1556,7 +1587,17 @@ void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
 			FQuat RotQ = FQuat::Identity;
 			if (Sp.is_3d != 0)
 			{
-				RotQ = FQuat(FVector::UpVector, Sp.rot_rad);
+				const float qx = Sp.quat[0];
+				const float qy = Sp.quat[1];
+				const float qz = Sp.quat[2];
+				const float qw = FMath::Sqrt(FMath::Max(0.0f, 1.0f - (qx * qx + qy * qy + qz * qz)));
+				FQuat Qog(qx, qy, qz, qw);
+				Qog.Normalize();
+				const FVector RightOG = Qog.RotateVector(FVector(1.0f, 0.0f, 0.0f));
+				const FVector UpOG = Qog.RotateVector(FVector(0.0f, 0.0f, 1.0f));
+				const FVector RightUE(RightOG.X, RightOG.Z, RightOG.Y);
+				const FVector FwdUE(UpOG.X, UpOG.Z, UpOG.Y);
+				RotQ = FRotationMatrix::MakeFromXY(RightUE, FwdUE).ToQuat();
 			}
 			else
 			{
@@ -1569,8 +1610,10 @@ void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
 
 			const float DiaX = (Sp.pos[3] / 4096.0f) * 100.0f;
 			const float DiaY = (Sp.size_y / 4096.0f) * 100.0f;
-			const float Sx = FMath::Clamp(DiaX / 100.0f, 0.08f, 3.8f) * 0.72f;
-			const float Sy = FMath::Clamp(DiaY / 100.0f, 0.08f, 3.8f) * 0.72f;
+			const float MaxScale = (Sp.is_3d != 0) ? 12.0f : 3.8f;
+			const float ShrinkFactor = (Sp.is_3d != 0) ? 1.0f : 0.72f;
+			const float Sx = FMath::Clamp(DiaX / 100.0f, 0.08f, MaxScale) * ShrinkFactor;
+			const float Sy = FMath::Clamp(DiaY / 100.0f, 0.08f, MaxScale) * ShrinkFactor;
 			const FTransform Xf(RotQ, Pos, FVector(Sx, Sy, 1.0f));
 
 			UInstancedStaticMeshComponent* TargetISM = (Sp.blend_mode != 0 && SpriteAlphaISM)
@@ -1587,7 +1630,7 @@ void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
 			const float R = FMath::Clamp(static_cast<float>(Sp.rgba[0]) / 128.0f, 0.0f, 1.35f);
 			const float G = FMath::Clamp(static_cast<float>(Sp.rgba[1]) / 128.0f, 0.0f, 1.35f);
 			const float B = FMath::Clamp(static_cast<float>(Sp.rgba[2]) / 128.0f, 0.0f, 1.35f);
-			const float A = FMath::Clamp(static_cast<float>(Sp.rgba[3]) / 128.0f, 0.05f, 1.0f) *
+			const float A = FMath::Clamp(static_cast<float>(Sp.rgba[3]) / 128.0f, 0.0f, 1.0f) *
 				((Sp.blend_mode == 0) ? 0.65f : 0.64f);
 
 			TargetISM->SetCustomDataValue(Idx, 0, R, false);
@@ -1644,6 +1687,52 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			PrevActorById.Add(PrevFrame.actors[k].actor_id, k);
 		}
 	}
+
+	if (ActiveGameId == EJakGameId::Jak1 && !bHasLeftOpeningScene)
+	{
+		bool bHasOpeningCast = false;
+		for (uint32 i = 0; i < ActorCount; ++i)
+		{
+			const FString AN = UTF8_TO_TCHAR(Frame.actors[i].model_name);
+			if (AN.StartsWith(TEXT("sidekick-human")) || AN.StartsWith(TEXT("evilbro")) || AN.StartsWith(TEXT("evilsis")))
+			{
+				bHasOpeningCast = true;
+				break;
+			}
+		}
+		const FString ContStr = UTF8_TO_TCHAR(Frame.world.current_continue);
+		const bool bCutscene = Bridge->IsCutsceneActive();
+		const bool bInOpeningBiomeOrCont =
+			CurrentPrimaryBiome.Equals(TEXT("misty")) ||
+			CurrentPrimaryBiome.Equals(TEXT("intro")) ||
+			ContStr.Contains(TEXT("intro")) ||
+			(CurrentPrimaryBiome.Equals(TEXT("village1")) && Frame.world.power_cells == 0 && bOpeningAuthenticActive);
+
+		if (bHasOpeningCast || (bCutscene && bInOpeningBiomeOrCont))
+		{
+			OpeningEndCooldownFrames = 0;
+			if (!bOpeningAuthenticActive)
+			{
+				bOpeningAuthenticActive = true;
+				ApplyAuthenticCharactersState(true);
+				UE_LOG(LogJakBridge, Log, TEXT("[OpeningScene] Switched to authentic OG Jak & Daxter models for opening cutscene."));
+			}
+		}
+		else if (bOpeningAuthenticActive && !bCutscene)
+		{
+			OpeningEndCooldownFrames++;
+			if (OpeningEndCooldownFrames >= 90)
+			{
+				bHasLeftOpeningScene = true;
+				bOpeningAuthenticActive = false;
+				ApplyAuthenticCharactersState(bUserAuthenticCharsPref);
+				UE_LOG(LogJakBridge, Log, TEXT("[OpeningScene] Restored upgraded Jak & furry ottsel Daxter models for gameplay (auth=%d)."), bUserAuthenticCharsPref ? 1 : 0);
+			}
+		}
+	}
+
+	UTexture2D* LiveEyeAtlas = Bridge->GetLiveEyeAtlasTexture();
+	const uint64 ValidEyesMask = Bridge->GetValidEyesMask();
 
 	for (uint32 i = 0; i < ActorCount; ++i)
 	{
@@ -1705,7 +1794,9 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			PrevBonePoolUsed,
 			Alpha,
 			Frame.frame_seq,
-			bDebugBones);
+			bDebugBones,
+			LiveEyeAtlas,
+			ValidEyesMask);
 
 		if (NormKey == TEXT("eichar") || NormKey == TEXT("jakb") || NormKey == TEXT("jakb-c") || NormKey == TEXT("jakc-highres"))
 		{
@@ -1820,10 +1911,11 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			FGenericPlatformMisc::RequestExit(false);
 		}
 	}
-	else if (!AutoShotPath.IsEmpty())
+	else if (!AutoShotPath.IsEmpty() && !FParse::Param(FCommandLine::Get(), TEXT("JakNewGame")) &&
+		FCString::Stristr(FCommandLine::Get(), TEXT("JakAutoShotSec=")) == nullptr)
 	{
 		const double ElapsedWall = FPlatformTime::Seconds() - AutoShotStartWallTime;
-		if (Bridge->HasValidFrame() && Frame.frame_seq >= 60 && AreActiveSublevelsVisible())
+		if (Bridge->HasValidFrame() && Frame.frame_seq >= 60 && Frame.camera.pmode_alp <= 0.15f && AreActiveSublevelsVisible())
 		{
 			AutoShotVisibleTicks++;
 		}
