@@ -5,5 +5,37 @@
     "01_Core_Project_Code_Binaries_Jak1World.zip"
   ],
   "release_url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.0-alpha",
-  "notes": "Initial UE 5.9 Trilogy Hub alpha: OpenGOAL 60 Hz bridge, authentic PS2 2D overlay, Zoomer boat, Furry Daxter, live 8x5 Eye Atlas, and 327 remastered meshes & AI-upscaled/HD PBR textures."
+  "notes": "Initial UE 5.9 Trilogy Hub alpha: OpenGOAL 60 Hz bridge, authentic PS2 2D overlay, Zoomer boat, Furry Daxter, live 8x5 Eye Atlas, and 327 remastered meshes & AI-upscaled/HD PBR textures.",
+  "recent_fixes": [
+    {
+      "sha": "0d26e99",
+      "date": "2026-12-16",
+      "summary": "Include 327 remastered meshes, AI-upscaled/HD PBR textures & turnkey Setup.ps1 import pipeline",
+      "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/0d26e99"
+    },
+    {
+      "sha": "f8b21f5",
+      "date": "2026-12-16",
+      "summary": "Fix live 8x5 eye atlas, mouth morphs, OG opening cast, furry Daxter, sprites, and sky/warpgate visuals",
+      "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/f8b21f5"
+    },
+    {
+      "sha": "6cd697c",
+      "date": "2026-12-16",
+      "summary": "Pre-release polish: New Game intro cutscenes, full Trilogy Lobby, Ottselesque fonts, PS2 menu overlay & Daxter V3 rig fix",
+      "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/6cd697c"
+    },
+    {
+      "sha": "fcca679",
+      "date": "2026-12-16",
+      "summary": "Upgrade JakHybridUE to Unreal Engine 5.9 and verify live",
+      "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/fcca679"
+    },
+    {
+      "sha": "84c7980",
+      "date": "2026-12-16",
+      "summary": "Continuous Trilogy launcher, authentic OG 2D overlay, Zoomer boat, cross-game powers & custom overrides",
+      "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/84c7980"
+    }
+  ]
 }

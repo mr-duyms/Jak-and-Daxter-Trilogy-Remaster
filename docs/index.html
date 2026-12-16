@@ -1376,6 +1376,21 @@
           </div>
         </div>
       </div>
+
+      <div class="eco-card eco-blue reveal" style="margin-top:1.25rem;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.85rem;">
+          <div>
+            <span class="eco-badge badge-blue" style="margin-bottom:0.35rem;">Live Changelog • Auto-Updated From GitHub</span>
+            <h3 style="margin:0;">Recent Fixes &amp; Updates on <code>main</code></h3>
+          </div>
+          <a class="btn-secondary" style="padding:0.5rem 0.9rem;font-size:0.82rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commits/main" target="_blank" rel="noopener noreferrer">
+            Full Commit History ↗
+          </a>
+        </div>
+        <div id="live-fixes-list" style="display:flex;flex-direction:column;gap:0.55rem;">
+          <div style="font-size:0.86rem;color:var(--muted);">Loading recent fixes from GitHub...</div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -1636,6 +1651,21 @@
           </div>
         </div>
       </div>
+
+      <div class="eco-card eco-blue reveal" style="margin-top:1.25rem;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.85rem;">
+          <div>
+            <span class="eco-badge badge-blue" style="margin-bottom:0.35rem;">Live Changelog • Auto-Updated From GitHub</span>
+            <h3 style="margin:0;">Recent Fixes &amp; Updates on <code>main</code></h3>
+          </div>
+          <a class="btn-secondary" style="padding:0.5rem 0.9rem;font-size:0.82rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commits/main" target="_blank" rel="noopener noreferrer">
+            Full Commit History ↗
+          </a>
+        </div>
+        <div id="live-fixes-list" style="display:flex;flex-direction:column;gap:0.55rem;">
+          <div style="font-size:0.86rem;color:var(--muted);">Loading recent fixes from GitHub...</div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -1694,6 +1724,21 @@
             <button class="copy-mini" type="button" data-copy="git pull --recurse-submodules &amp;&amp; Setup.cmd">Copy</button>
             <pre>git pull --recurse-submodules &amp;&amp; Setup.cmd</pre>
           </div>
+        </div>
+      </div>
+
+      <div class="eco-card eco-blue reveal" style="margin-top:1.25rem;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.85rem;">
+          <div>
+            <span class="eco-badge badge-blue" style="margin-bottom:0.35rem;">Live Changelog • Auto-Updated From GitHub</span>
+            <h3 style="margin:0;">Recent Fixes &amp; Updates on <code>main</code></h3>
+          </div>
+          <a class="btn-secondary" style="padding:0.5rem 0.9rem;font-size:0.82rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commits/main" target="_blank" rel="noopener noreferrer">
+            Full Commit History ↗
+          </a>
+        </div>
+        <div id="live-fixes-list" style="display:flex;flex-direction:column;gap:0.55rem;">
+          <div style="font-size:0.86rem;color:var(--muted);">Loading recent fixes from GitHub...</div>
         </div>
       </div>
     </div>
@@ -1820,6 +1865,21 @@
           </div>
         </div>
       </div>
+
+      <div class="eco-card eco-blue reveal" style="margin-top:1.25rem;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.85rem;">
+          <div>
+            <span class="eco-badge badge-blue" style="margin-bottom:0.35rem;">Live Changelog • Auto-Updated From GitHub</span>
+            <h3 style="margin:0;">Recent Fixes &amp; Updates on <code>main</code></h3>
+          </div>
+          <a class="btn-secondary" style="padding:0.5rem 0.9rem;font-size:0.82rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commits/main" target="_blank" rel="noopener noreferrer">
+            Full Commit History ↗
+          </a>
+        </div>
+        <div id="live-fixes-list" style="display:flex;flex-direction:column;gap:0.55rem;">
+          <div style="font-size:0.86rem;color:var(--muted);">Loading recent fixes from GitHub...</div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -1940,6 +2000,21 @@
               Submit Custom Mesh / Texture ↗
             </a>
           </div>
+        </div>
+      </div>
+
+      <div class="eco-card eco-blue reveal" style="margin-top:1.25rem;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.85rem;">
+          <div>
+            <span class="eco-badge badge-blue" style="margin-bottom:0.35rem;">Live Changelog • Auto-Updated From GitHub</span>
+            <h3 style="margin:0;">Recent Fixes &amp; Updates on <code>main</code></h3>
+          </div>
+          <a class="btn-secondary" style="padding:0.5rem 0.9rem;font-size:0.82rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commits/main" target="_blank" rel="noopener noreferrer">
+            Full Commit History ↗
+          </a>
+        </div>
+        <div id="live-fixes-list" style="display:flex;flex-direction:column;gap:0.55rem;">
+          <div style="font-size:0.86rem;color:var(--muted);">Loading recent fixes from GitHub...</div>
         </div>
       </div>
     </div>
@@ -2329,7 +2404,38 @@
       } catch {}
     })();
 
-    // Live release & latest.json hydration
+    // Live release, latest.json & live commit changelog hydration
+    function renderFixes(items) {
+      const container = document.getElementById('live-fixes-list');
+      if (!container || !Array.isArray(items) || !items.length) return;
+      container.innerHTML = '';
+      for (const item of items) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;flex-wrap:wrap;align-items:baseline;gap:0.65rem;padding:0.55rem 0.75rem;border-radius:0.55rem;background:var(--inset);border:1px solid var(--border);font-size:0.85rem;';
+
+        const dateEl = document.createElement('span');
+        dateEl.style.cssText = 'color:var(--muted);font-size:0.78rem;white-space:nowrap;';
+        dateEl.textContent = item.date || '';
+
+        const shaLink = document.createElement('a');
+        shaLink.href = item.url || 'https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commits/main';
+        shaLink.target = '_blank';
+        shaLink.rel = 'noopener noreferrer';
+        shaLink.className = 'font-mono';
+        shaLink.style.cssText = 'color:#67e8f9;font-size:0.78rem;text-decoration:underline;white-space:nowrap;';
+        shaLink.textContent = item.sha || 'commit';
+
+        const msgEl = document.createElement('span');
+        msgEl.style.cssText = 'color:#e2e8f0;flex:1;min-width:12rem;';
+        msgEl.textContent = item.summary || '';
+
+        row.appendChild(dateEl);
+        row.appendChild(shaLink);
+        row.appendChild(msgEl);
+        container.appendChild(row);
+      }
+    }
+
     (async function loadLatestRelease() {
       try {
         const res = await fetch('latest.json', { cache: 'no-store' });
@@ -2345,6 +2451,24 @@
             document.getElementById('rel-zips').textContent = d.changed_zips.join(', ');
           }
           if (d.release_url) document.getElementById('rel-link').href = d.release_url;
+          if (Array.isArray(d.recent_fixes) && d.recent_fixes.length) {
+            renderFixes(d.recent_fixes);
+          }
+        }
+      } catch {}
+
+      try {
+        const commitsRes = await fetch('https://api.github.com/repos/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commits?sha=main&per_page=8');
+        if (commitsRes.ok) {
+          const commits = await commitsRes.json();
+          if (Array.isArray(commits) && commits.length) {
+            renderFixes(commits.map((c) => ({
+              sha: (c.sha || '').slice(0, 7),
+              date: ((c.commit && c.commit.author && c.commit.author.date) || '').slice(0, 10),
+              summary: ((c.commit && c.commit.message) || '').split('\n')[0],
+              url: c.html_url
+            })));
+          }
         }
       } catch {}
 
