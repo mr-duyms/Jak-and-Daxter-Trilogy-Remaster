@@ -1183,13 +1183,20 @@
               <strong>Privacy Note:</strong> GitHub waitlist requests are public issues—<strong>do not enter your personal email address</strong>. We'll reply via your GitHub or Discord handle when your wave opens.
             </div>
 
-            <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:0.85rem;">
+            <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:0.85rem;align-items:center;">
               <button id="btn-submit-gh" type="button" class="btn-primary" style="padding:0.7rem 1.15rem;font-size:0.86rem;">
                 Submit Waitlist Request on GitHub ↗
               </button>
               <button id="btn-copy-wl" type="button" class="btn-secondary" style="padding:0.7rem 1.15rem;font-size:0.86rem;">
                 Copy Application (for Discord / DM)
               </button>
+            </div>
+            <div id="wl-feedback" style="margin-top:0.75rem;font-size:0.82rem;min-height:1.2rem;color:#cbd5e1;"></div>
+            <div style="margin-top:0.65rem;padding-top:0.75rem;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.6rem;font-size:0.82rem;">
+              <span id="wl-count" style="color:var(--muted);">Playtester queue on GitHub</span>
+              <a href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues?q=is%3Aissue+label%3Aplaytest-waitlist" target="_blank" rel="noopener noreferrer" style="color:var(--gold-bright);font-weight:600;text-decoration:underline;">
+                View Waitlist Queue on GitHub ↗
+              </a>
             </div>
           </form>
         </div>
@@ -1246,9 +1253,12 @@
           <span class="eco-badge badge-gold">Step 2 • GitHub Issue</span>
           <h3>Open the Bug Report Form</h3>
           <p>Click below to open our structured GitHub Bug Report template (check off Jak 1 / II / 3, UE 5.9, and your controller).</p>
-          <div style="margin-top:1rem;">
-            <a class="btn-primary" style="padding:0.65rem 1.05rem;font-size:0.84rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new/choose" target="_blank" rel="noopener noreferrer">
-              Open GitHub Issue Tracker ↗
+          <div style="margin-top:1rem;display:flex;flex-wrap:wrap;gap:0.6rem;align-items:center;">
+            <a class="btn-primary" style="padding:0.65rem 1.05rem;font-size:0.84rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new?template=bug_report.md" target="_blank" rel="noopener noreferrer">
+              Open Bug Report Form ↗
+            </a>
+            <a href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new/choose" target="_blank" rel="noopener noreferrer" style="font-size:0.8rem;color:var(--muted);text-decoration:underline;">
+              All Issue Types
             </a>
           </div>
         </article>
@@ -1508,17 +1518,23 @@
       return { handle, gpu, title, body };
     }
 
+    const wlFeedback = document.getElementById('wl-feedback');
+
     document.getElementById('btn-submit-gh').addEventListener('click', () => {
       const { handle, gpu, title, body } = buildWaitlistData();
       if (!handle || !gpu) {
-        alert('Please enter your GitHub or Discord handle and your GPU / Windows version first.');
+        wlFeedback.style.color = '#fcd34d';
+        wlFeedback.textContent = 'Please enter your GitHub or Discord handle and your GPU / Windows version first.';
         return;
       }
       const url = 'https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new'
-        + '?labels=' + encodeURIComponent('playtest-waitlist')
+        + '?template=' + encodeURIComponent('playtest_request.md')
+        + '&labels=' + encodeURIComponent('playtest-waitlist')
         + '&title=' + encodeURIComponent(title)
         + '&body=' + encodeURIComponent(body);
       window.open(url, '_blank', 'noopener,noreferrer');
+      wlFeedback.style.color = '#6ee7b7';
+      wlFeedback.textContent = 'Opened your pre-filled waitlist request in a new GitHub tab — click GitHub\'s green "Create" button there to lock in your spot!';
     });
 
     document.getElementById('btn-copy-wl').addEventListener('click', async () => {
@@ -1527,8 +1543,25 @@
       try { await navigator.clipboard.writeText(body); } catch {}
       const prev = btn.textContent;
       btn.textContent = '✓ Copied Application!';
+      wlFeedback.style.color = '#6ee7b7';
+      wlFeedback.textContent = 'Copied your waitlist application to clipboard.';
       setTimeout(() => { btn.textContent = prev; }, 2000);
     });
+
+    // Live waitlist queue counter (graceful fallback if rate-limited)
+    (async function loadWaitlistCount() {
+      const el = document.getElementById('wl-count');
+      if (!el) return;
+      try {
+        const res = await fetch('https://api.github.com/repos/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues?labels=playtest-waitlist&state=all&per_page=100');
+        if (!res.ok) return;
+        const items = await res.json();
+        if (Array.isArray(items)) {
+          const openCount = items.filter((i) => i.state === 'open').length;
+          el.textContent = `Queue status: ${openCount} waiting • ${items.length} total requests`;
+        }
+      } catch {}
+    })();
   </script>
 </body>
 </html>
