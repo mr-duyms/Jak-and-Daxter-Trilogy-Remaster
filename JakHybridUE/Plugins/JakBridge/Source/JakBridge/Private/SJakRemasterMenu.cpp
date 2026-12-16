@@ -79,13 +79,13 @@ void SJakRemasterMenu::Construct(const FArguments& InArgs)
 		FLinearColor(0.85f, 0.24f, 0.24f, 0.55f),
 		FLinearColor(0.95f, 0.30f, 0.30f, 0.75f));
 
-	const FSlateFontInfo TitleFont = JakStyleHelpers::GetMenuDisplayFont(21.0f, true);
+	const FSlateFontInfo TitleFont = JakStyleHelpers::GetMenuDisplayFont(22.0f, true);
 	const FSlateFontInfo SubFont = FCoreStyle::GetDefaultFontStyle("Regular", 10);
-	const FSlateFontInfo TabFont = FCoreStyle::GetDefaultFontStyle("Bold", 11);
-	const FSlateFontInfo CloseFont = FCoreStyle::GetDefaultFontStyle("Bold", 10);
+	const FSlateFontInfo TabFont = JakStyleHelpers::GetMenuDisplayFont(13.5f, true);
+	const FSlateFontInfo CloseFont = JakStyleHelpers::GetMenuDisplayFont(12.0f, true);
 
 	TSharedRef<SHorizontalBox> TabRowBox = SNew(SHorizontalBox);
-	const TCHAR* TabLabels[3] = { TEXT("[L1]   SETTINGS"), TEXT("DEV OPTIONS"), TEXT("PROGRESS & SAVES   [R1]") };
+	const TCHAR* TabLabels[3] = { TEXT("L1 - SETTINGS"), TEXT("DEV OPTIONS"), TEXT("PROGRESS & SAVES - R1") };
 	for (int32 t = 0; t < 3; ++t)
 	{
 		if (t > 0)
@@ -218,7 +218,7 @@ void SJakRemasterMenu::Construct(const FArguments& InArgs)
 								})
 								[
 									SNew(STextBlock)
-									.Text(FText::FromString(TEXT("X  CLOSE")))
+									.Text(FText::FromString(TEXT("CLOSE")))
 									.Font(CloseFont)
 									.ColorAndOpacity(JakMenuPalette::Parchment)
 								]
@@ -253,7 +253,7 @@ void SJakRemasterMenu::Construct(const FArguments& InArgs)
 					.Padding(FMargin(24.0f, 4.0f, 24.0f, 14.0f))
 					[
 						SNew(STextBlock)
-						.Text(FText::FromString(TEXT("L1/R1 or Q/E: Switch Tabs   |   D-Pad / Stick / WASD / Arrows: Navigate   |   Cross / Enter: Confirm   |   Mouse: Direct Click   |   Circle / Esc / Tab / Options: Close")))
+						.Text(FText::FromString(TEXT("L1/R1 or Q/E: Tabs   |   Arrows / WASD: Navigate   |   Enter / Cross: Confirm   |   Esc / Start: PS2 Menu   |   F1 / Tab / P / Select: Settings")))
 						.Font(SubFont)
 						.ColorAndOpacity(JakMenuPalette::Muted)
 					]
@@ -265,7 +265,10 @@ void SJakRemasterMenu::Construct(const FArguments& InArgs)
 
 TSharedRef<SWidget> SJakRemasterMenu::BuildRowWidget(int32 RowIdx, const FJakMenuRowData& Row)
 {
-	const FSlateFontInfo RowFont = FCoreStyle::GetDefaultFontStyle("Bold", 11);
+	// Action rows & Progress tab use Ottselesque display font; Settings & Dev Options parameter rows stay clean sans-serif.
+	const FSlateFontInfo ActionFont = JakStyleHelpers::GetMenuDisplayFont(15.0f, true);
+	const FSlateFontInfo SettingsRowFont = FCoreStyle::GetDefaultFontStyle("Bold", 11);
+	const FSlateFontInfo RowFont = (Row.Kind == EJakMenuRowKind::Action || BuiltTab == 2) ? ActionFont : SettingsRowFont;
 	const FSlateFontInfo StepFont = FCoreStyle::GetDefaultFontStyle("Bold", 11);
 
 	FRowWidgetRefs Refs;
@@ -541,8 +544,8 @@ void SJakRemasterMenu::RebuildTabContents(const FJakMenuViewModel& InVM)
 
 	if (InVM.ActiveTab == 2)
 	{
-		const FSlateFontInfo CompFont = FCoreStyle::GetDefaultFontStyle("Bold", 11);
-		const FSlateFontInfo SlotFont = FCoreStyle::GetDefaultFontStyle("Regular", 10);
+		const FSlateFontInfo CompFont = JakStyleHelpers::GetMenuDisplayFont(13.5f, true);
+		const FSlateFontInfo SlotFont = JakStyleHelpers::GetMenuDisplayFont(12.5f, true);
 
 		BodyContainer->AddSlot()
 		.AutoHeight()

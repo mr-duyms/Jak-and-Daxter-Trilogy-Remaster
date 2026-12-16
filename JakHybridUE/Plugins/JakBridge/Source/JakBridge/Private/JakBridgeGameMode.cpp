@@ -109,7 +109,7 @@ void AJakBridgeGameMode::BeginPlay()
 	{
 		if (UJakBridgeSubsystem* Bridge = GI->GetSubsystem<UJakBridgeSubsystem>())
 		{
-			if (Bridge->GetNextLaunchStoryIntro())
+			if (Bridge->GetNextLaunchStoryIntro() || Bridge->GetNextLaunchMode() == EJakLaunchMode::OriginalTitle)
 			{
 				StartLevel.Empty();
 			}
@@ -126,9 +126,15 @@ void AJakBridgeGameMode::BeginPlay()
 		World->SpawnActor<AJakBridgeWorldManager>(AJakBridgeWorldManager::StaticClass(), FTransform::Identity, Params);
 
 		FString ShotPath;
-		if (FParse::Value(FCommandLine::Get(), TEXT("JakAutoShot="), ShotPath) && !ShotPath.IsEmpty())
+		if (FParse::Value(FCommandLine::Get(), TEXT("JakAutoShot="), ShotPath) && !ShotPath.IsEmpty() &&
+			!FParse::Param(FCommandLine::Get(), TEXT("JakAutoPulseStart")))
 		{
-			const bool bIncludeHud = FParse::Param(FCommandLine::Get(), TEXT("JakDevMode"));
+			const bool bIncludeHud = FParse::Param(FCommandLine::Get(), TEXT("JakDevMode")) ||
+				FParse::Param(FCommandLine::Get(), TEXT("JakAutoShotWithUI")) ||
+				FParse::Param(FCommandLine::Get(), TEXT("JakNewGame"));
+			float AutoShotDelaySec = 10.0f;
+			FParse::Value(FCommandLine::Get(), TEXT("JakAutoShotSec="), AutoShotDelaySec);
+			AutoShotDelaySec = FMath::Max(2.0f, AutoShotDelaySec);
 			World->GetTimerManager().SetTimer(
 				AutoShotTimerHandle,
 				[ShotPath, bIncludeHud]()
@@ -136,7 +142,7 @@ void AJakBridgeGameMode::BeginPlay()
 					UE_LOG(LogJakBridge, Log, TEXT("[AutoShot] Capturing World (%s)"), *ShotPath);
 					FScreenshotRequest::RequestScreenshot(ShotPath, bIncludeHud, false);
 				},
-				10.0f,
+				AutoShotDelaySec,
 				false);
 			World->GetTimerManager().SetTimer(
 				AutoExitTimerHandle,
@@ -151,7 +157,7 @@ void AJakBridgeGameMode::BeginPlay()
 					}
 					FGenericPlatformMisc::RequestExit(false);
 				},
-				11.5f,
+				AutoShotDelaySec + 1.5f,
 				false);
 		}
 	}
@@ -189,7 +195,7 @@ void AJakBridgeGameMode::MountTrilogyLauncher()
 				}
 			}
 		})
-		.OnSelectGame_Lambda([this](EJakGameId ChosenGame, bool bStoryIntro, FString OptionalCheckpoint)
+		.OnSelectGame_Lambda([this](EJakGameId ChosenGame, EJakLaunchMode LaunchMode, FString OptionalCheckpoint)
 		{
 			UWorld* W = GetWorld();
 			UnmountTrilogyLauncher();
@@ -205,7 +211,7 @@ void AJakBridgeGameMode::MountTrilogyLauncher()
 				{
 					if (UJakBridgeSubsystem* Bridge = GameInst->GetSubsystem<UJakBridgeSubsystem>())
 					{
-						Bridge->TransitionToTrilogyChapter(W, ChosenGame, bStoryIntro, OptionalCheckpoint);
+						Bridge->TransitionToTrilogyChapterWithMode(W, ChosenGame, LaunchMode, OptionalCheckpoint);
 						return;
 					}
 				}

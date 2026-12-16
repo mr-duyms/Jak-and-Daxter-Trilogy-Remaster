@@ -1349,7 +1349,10 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   }
   if (!is_j1) {
     slot.world.progress_active = (slot.world.master_mode == JAK_MODE_PROGRESS) ? 1u : 0u;
-    const bool has_title = (slot.world.active_level_count > 0 && strcmp(slot.world.active_levels[0], "title") == 0);
+    const bool has_title =
+        (slot.world.active_level_count > 0 && strcmp(slot.world.active_levels[0], "title") == 0) ||
+        (slot.world.active_level_count > 1 && strcmp(slot.world.active_levels[1], "title") == 0) ||
+        (strstr(slot.world.current_continue, "title") != nullptr);
     const bool ov_always = (g_shm && (g_shm->input.flags & JAK_INPUT_OVERLAY_ALWAYS) != 0);
     g_overlay_capture_needed = ov_always || (slot.world.progress_active != 0) ||
         (slot.world.master_mode != JAK_MODE_GAME) || (slot.camera.is_cutscene != 0) || has_title;
@@ -1423,7 +1426,10 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
       }
     }
   }
-  const bool has_title = (slot.world.active_level_count > 0 && strcmp(slot.world.active_levels[0], "title") == 0);
+  const bool has_title =
+      (slot.world.active_level_count > 0 && strcmp(slot.world.active_levels[0], "title") == 0) ||
+      (slot.world.active_level_count > 1 && strcmp(slot.world.active_levels[1], "title") == 0) ||
+      (strstr(slot.world.current_continue, "title") != nullptr);
   const bool ov_always = (g_shm && (g_shm->input.flags & JAK_INPUT_OVERLAY_ALWAYS) != 0);
   g_overlay_capture_needed = ov_always || (slot.world.progress_active != 0) ||
       (slot.world.master_mode != JAK_MODE_GAME) || (slot.camera.is_cutscene != 0) || has_title;
@@ -1666,13 +1672,13 @@ void ue_bridge_publish_paused_heartbeat() {
   }
 }
 
-void ue_bridge_add_merc_actor(const DmaTransfer& setup, const char* level_name) {
+bool ue_bridge_add_merc_actor(const DmaTransfer& setup, const char* level_name) {
   if (!g_shm || !g_in_frame || !setup.data || setup.size_bytes < 128) {
-    return;
+    return false;
   }
   JakBridgeFrameSlot& slot = g_shm->slots[g_write_slot];
   if (slot.actor_count >= JAK_BRIDGE_MAX_ACTORS) {
-    return;
+    return false;
   }
 
   const u8* p = setup.data;
@@ -1683,7 +1689,7 @@ void ue_bridge_add_merc_actor(const DmaTransfer& setup, const char* level_name) 
   model_name[127] = '\0';
   p += 128;
   if (p + sizeof(MercVuLights) + 16 + 128 > p_end) {
-    return;
+    return false;
   }
 
   p += sizeof(MercVuLights);
@@ -1808,7 +1814,24 @@ void ue_bridge_add_merc_actor(const DmaTransfer& setup, const char* level_name) 
     actor.actor_id = setup.data_offset;
   }
 
+  const bool in_menu_or_title =
+      (slot.world.progress_active != 0) ||
+      (slot.world.master_mode != JAK_MODE_GAME) ||
+      (strstr(slot.world.current_continue, "title") != nullptr);
+
+  const bool is_hud_or_menu =
+      ((actor.flags & JAK_ACTOR_HUD_SPACE) != 0) ||
+      (strstr(actor.model_name, "logo") != nullptr) ||
+      (strncmp(actor.model_name, "ndi", 3) == 0) ||
+      (strncmp(actor.model_name, "progress", 8) == 0) ||
+      (strncmp(actor.model_name, "hud-", 4) == 0) ||
+      (strncmp(actor.model_name, "bigmap", 6) == 0) ||
+      (in_menu_or_title &&
+       (strncmp(actor.model_name, "fuelcell-naked", 14) == 0 ||
+        strcmp(actor.model_name, "money") == 0));
+
   slot.actor_count++;
+  return is_hud_or_menu;
 }
 
 void ue_bridge_publish_frame(u64 frame_seq, float pmode_alp, const u8 fog_rgba[4]) {

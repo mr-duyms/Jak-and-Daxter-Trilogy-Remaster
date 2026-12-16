@@ -37,6 +37,18 @@ void UJakBridgeSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	FMemory::Memzero(PrevFrame);
 	bDevModeEnabled = FParse::Param(FCommandLine::Get(), TEXT("JakDevMode"));
 	bAmbientLauncherMode = false;
+	if (FParse::Param(FCommandLine::Get(), TEXT("JakNewGame")))
+	{
+		NextLaunchMode = EJakLaunchMode::NewGameCutscenes;
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("JakOriginalTitle")))
+	{
+		NextLaunchMode = EJakLaunchMode::OriginalTitle;
+	}
+	else
+	{
+		NextLaunchMode = EJakLaunchMode::FastSandbox;
+	}
 }
 
 void UJakBridgeSubsystem::Deinitialize()
@@ -239,6 +251,8 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 		return false;
 	}
 
+	const EJakLaunchMode Mode = NextLaunchMode;
+	NextLaunchMode = EJakLaunchMode::FastSandbox;
 	const bool bUseOverlay = !FParse::Param(FCommandLine::Get(), TEXT("JakNoOverlay"));
 	FString Params = FString::Printf(
 		TEXT("--ue-bridge%s -g %s --proj-path \"%s\" --config-path \"%s\" -- -boot -fakeiso -debug"),
@@ -246,9 +260,16 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 		*CliName,
 		*ProjDir,
 		*ConfigDir);
-	const bool bPlayStoryIntro = bNextLaunchStoryIntro;
-	bNextLaunchStoryIntro = false;
-	if (ActiveGameId == EJakGameId::Jak1 && !bPlayStoryIntro && !StartLevel.IsEmpty())
+	if (Mode == EJakLaunchMode::NewGameCutscenes)
+	{
+		PendingContinueWarp = TEXT("__new_game__");
+	}
+	else if (Mode == EJakLaunchMode::OriginalTitle)
+	{
+		// Boot directly into OpenGOAL title-start without warping away.
+		PendingContinueWarp.Empty();
+	}
+	else if (ActiveGameId == EJakGameId::Jak1 && !StartLevel.IsEmpty())
 	{
 		Params += FString::Printf(TEXT(" -level %s"), *StartLevel);
 	}
@@ -461,6 +482,40 @@ void UJakBridgeSubsystem::PulseOpenGoalStart()
 	PulseStartFrames = 4;
 }
 
+void UJakBridgeSubsystem::PulseOriginalMenuButton(uint16 BtnMask, int32 Frames)
+{
+	PulsedMenuButtons |= BtnMask;
+	PulsedMenuButtonFrames = FMath::Max(PulsedMenuButtonFrames, FMath::Max(1, Frames));
+}
+
+bool UJakBridgeSubsystem::IsOriginalMenuOrTitleOpen() const
+{
+	if (!bHasCurrFrame)
+	{
+		return false;
+	}
+	if (CurrFrame.world.progress_active != 0 ||
+		CurrFrame.world.master_mode == JAK_MODE_PROGRESS ||
+		CurrFrame.world.master_mode == JAK_MODE_PAUSE ||
+		CurrFrame.world.master_mode == JAK_MODE_MENU)
+	{
+		return true;
+	}
+	for (uint8 i = 0; i < FMath::Min<uint8>(CurrFrame.world.active_level_count, JAK_BRIDGE_MAX_LEVELS); ++i)
+	{
+		if (FCStringAnsi::Stricmp(CurrFrame.world.active_levels[i], "title") == 0)
+		{
+			return true;
+		}
+	}
+	return (FCStringAnsi::Stristr(CurrFrame.world.current_continue, "title") != nullptr);
+}
+
+bool UJakBridgeSubsystem::IsCutsceneActive() const
+{
+	return bHasCurrFrame && (CurrFrame.camera.is_cutscene != 0);
+}
+
 void UJakBridgeSubsystem::SetSyntheticInputOverride(bool bEnable, uint16 InButtons, uint8 InLX, uint8 InLY, uint8 InRX, uint8 InRY)
 {
 	bUseSyntheticInput = bEnable;
@@ -524,13 +579,21 @@ void UJakBridgeSubsystem::PollAndWriteInput(float DeltaTime)
 	UWorld* World = GI ? GI->GetWorld() : nullptr;
 	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
 
-	const bool bGoalMenuOpen = bHasCurrFrame &&
-		(CurrFrame.world.progress_active != 0 || CurrFrame.world.master_mode == JAK_MODE_PROGRESS);
+	const bool bGoalMenuOpen = IsOriginalMenuOrTitleOpen();
 	const bool bInCutscene = bHasCurrFrame && (CurrFrame.camera.is_cutscene != 0);
 	const uint32 OutFlags = JAK_INPUT_UE_CONNECTED | JAK_INPUT_ALLOW_START |
 		(bOverlayAlways ? JAK_INPUT_OVERLAY_ALWAYS : 0u);
 
 	uint16 Buttons = 0;
+	if (PulsedMenuButtonFrames > 0)
+	{
+		Buttons |= PulsedMenuButtons;
+		PulsedMenuButtonFrames--;
+		if (PulsedMenuButtonFrames <= 0)
+		{
+			PulsedMenuButtons = 0;
+		}
+	}
 	float LX = 0.0f;
 	float LY = 0.0f;
 	float RX = 0.0f;
@@ -546,7 +609,7 @@ void UJakBridgeSubsystem::PollAndWriteInput(float DeltaTime)
 
 		if (bGoalMenuOpen)
 		{
-			// OpenGOAL Save/Load Ring: zero mouse leakage, clean keyboard nav & Escape/Tab to close
+			// OpenGOAL Save/Load Ring & Title Menu: zero mouse-look leakage; Escape is handled via PulseOpenGoalStart in HUD
 			if (PC->IsInputKeyDown(EKeys::Up)    || PC->IsInputKeyDown(EKeys::W)) Buttons |= JAK_BTN_DUP;
 			if (PC->IsInputKeyDown(EKeys::Right) || PC->IsInputKeyDown(EKeys::D)) Buttons |= JAK_BTN_DRIGHT;
 			if (PC->IsInputKeyDown(EKeys::Down)  || PC->IsInputKeyDown(EKeys::S)) Buttons |= JAK_BTN_DDOWN;
@@ -559,7 +622,7 @@ void UJakBridgeSubsystem::PollAndWriteInput(float DeltaTime)
 				Buttons |= JAK_BTN_CIRCLE;
 			if (PC->IsInputKeyDown(EKeys::Gamepad_LeftShoulder)  || PC->IsInputKeyDown(EKeys::Q)) Buttons |= JAK_BTN_L1;
 			if (PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder) || PC->IsInputKeyDown(EKeys::E)) Buttons |= JAK_BTN_R1;
-			if (PC->IsInputKeyDown(EKeys::Escape) || PC->IsInputKeyDown(EKeys::Tab) || PC->IsInputKeyDown(EKeys::Gamepad_Special_Right))
+			if (PC->IsInputKeyDown(EKeys::Gamepad_Special_Right))
 				Buttons |= JAK_BTN_START;
 		}
 		else
@@ -862,6 +925,15 @@ void UJakBridgeSubsystem::SaveTrilogyCampaign(EJakGameId Game, const FString& Ch
 
 bool UJakBridgeSubsystem::TransitionToTrilogyChapter(UWorld* World, EJakGameId TargetGame, bool bStoryIntro, const FString& OptionalCheckpoint)
 {
+	return TransitionToTrilogyChapterWithMode(
+		World,
+		TargetGame,
+		bStoryIntro ? EJakLaunchMode::NewGameCutscenes : EJakLaunchMode::FastSandbox,
+		OptionalCheckpoint);
+}
+
+bool UJakBridgeSubsystem::TransitionToTrilogyChapterWithMode(UWorld* World, EJakGameId TargetGame, EJakLaunchMode LaunchMode, const FString& OptionalCheckpoint)
+{
 	if (!World)
 	{
 		return false;
@@ -870,10 +942,35 @@ bool UJakBridgeSubsystem::TransitionToTrilogyChapter(UWorld* World, EJakGameId T
 	{
 		SaveTrilogyCampaign(ActiveGameId, UTF8_TO_TCHAR(CurrFrame.world.current_continue));
 	}
+
+	EJakLaunchMode EffectiveMode = LaunchMode;
+	FString EffectiveCheckpoint = OptionalCheckpoint;
+	if (EffectiveMode == EJakLaunchMode::Continue)
+	{
+		const FJakTrilogyCampaignState State = LoadTrilogyCampaign();
+		const int32 Idx = FMath::Clamp(static_cast<int32>(TargetGame) - 1, 0, 2);
+		const FString SavedCp = State.LastCheckpoints[Idx];
+		if (State.bHasSavedProgress && !SavedCp.IsEmpty())
+		{
+			EffectiveMode = EJakLaunchMode::FastSandbox;
+			if (EffectiveCheckpoint.IsEmpty())
+			{
+				EffectiveCheckpoint = SavedCp;
+			}
+		}
+		else
+		{
+			EffectiveMode = EJakLaunchMode::NewGameCutscenes;
+			EffectiveCheckpoint.Empty();
+		}
+	}
+
 	SetAmbientLauncherMode(false);
-	SetNextLaunchStoryIntro(bStoryIntro);
-	SetPendingContinueWarp(OptionalCheckpoint);
-	if (bStoryIntro || TargetGame != ActiveGameId)
+	SetNextLaunchMode(EffectiveMode);
+	SetPendingContinueWarp(EffectiveCheckpoint);
+	if (EffectiveMode == EJakLaunchMode::NewGameCutscenes ||
+		EffectiveMode == EJakLaunchMode::OriginalTitle ||
+		TargetGame != ActiveGameId)
 	{
 		StopBridge();
 	}

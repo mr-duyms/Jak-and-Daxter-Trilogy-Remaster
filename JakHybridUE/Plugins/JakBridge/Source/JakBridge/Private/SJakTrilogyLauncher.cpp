@@ -4,6 +4,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Framework/Application/SlateApplication.h"
+#include "HAL/FileManager.h"
 #include "Input/Reply.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -32,9 +33,9 @@
 
 namespace JakTrilogyPalette
 {
-static const FLinearColor LeftScrim(0.015f, 0.022f, 0.036f, 0.68f);
-static const FLinearColor DrawerBg(0.018f, 0.026f, 0.044f, 0.88f);
-static const FLinearColor DrawerCardBg(0.040f, 0.058f, 0.092f, 0.85f);
+static const FLinearColor LeftScrim(0.015f, 0.022f, 0.036f, 0.72f);
+static const FLinearColor DrawerBg(0.018f, 0.026f, 0.044f, 0.90f);
+static const FLinearColor DrawerCardBg(0.040f, 0.058f, 0.092f, 0.86f);
 static const FLinearColor Gold(0.93f, 0.74f, 0.28f, 1.0f);
 static const FLinearColor Parchment(0.96f, 0.94f, 0.89f, 1.0f);
 static const FLinearColor ParchmentDim(0.76f, 0.78f, 0.84f, 0.88f);
@@ -46,18 +47,20 @@ static const FLinearColor NeedsAmber(0.96f, 0.64f, 0.24f, 1.0f);
 static const FLinearColor SubtleRule(1.0f, 1.0f, 1.0f, 0.14f);
 }
 
-static const TCHAR* kLauncherGradeNames[] =
-{
-	TEXT("Auto Biome"),
-	TEXT("Tropical Vibrant"),
-	TEXT("Golden Sunset"),
-	TEXT("Crisp Classic HD")
+static const TCHAR* kOptQualityLabels[] = {
+	TEXT("Low (Fast)"), TEXT("Medium (Balanced)"), TEXT("High (Remaster)"), TEXT("Ultra (PS5)"), TEXT("Cinematic (100%)")
 };
-
-static const TCHAR* kLauncherStartModeNames[] =
-{
-	TEXT("Fast World (Sandover)"),
-	TEXT("Full OG Title & Intro")
+static const TCHAR* kOptResScaleLabels[] = {
+	TEXT("50% (Performance)"), TEXT("65% (Balanced)"), TEXT("75% (Default)"), TEXT("85% (Quality)"), TEXT("100% (Native)")
+};
+static const TCHAR* kOptGradeLabels[] = {
+	TEXT("Auto Biome"), TEXT("Tropical Vibrant"), TEXT("Golden Sunset"), TEXT("Crisp Classic HD")
+};
+static const TCHAR* kOptHudModeLabels[] = {
+	TEXT("Auto-Hide (OG)"), TEXT("Always On (OG)"), TEXT("Remaster Minimal"), TEXT("Hidden")
+};
+static const TCHAR* kOptOverlayLabels[] = {
+	TEXT("Auto (OG Menus & Cutscenes)"), TEXT("Always On (OG HUD + Menus)"), TEXT("Off (UE5 Minimal)")
 };
 
 static FButtonStyle MakeLauncherFlatStyle(const FSlateBrush* Brush, const FLinearColor& Norm, const FLinearColor& Hov, const FLinearColor& Press)
@@ -113,7 +116,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 	ChapterAccents[1] = JakTrilogyPalette::AccentPurple;
 	ChapterAccents[2] = JakTrilogyPalette::AccentDesert;
 
-	LoadRemasterVisualGrade();
+	LoadRemasterSettings();
 
 	if (BridgeSubsystem)
 	{
@@ -126,7 +129,6 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 		{
 			SelectedGameIdx = FMath::Clamp(static_cast<int32>(CampaignState.LastGame) - 1, 0, 2);
 		}
-		// Pre-populate ISO path if previously saved in setup_settings.json
 		const FString SetupJsonPath = FPaths::Combine(BridgeSubsystem->GetProjectRootDir(), TEXT("setup_settings.json"));
 		FString SetupJson;
 		if (FFileHelper::LoadFileToString(SetupJson, *SetupJsonPath))
@@ -155,13 +157,20 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 		FLinearColor(0.93f, 0.74f, 0.28f, 0.36f),
 		FLinearColor(0.93f, 0.74f, 0.28f, 0.52f));
 
+	// Stylised Ottselesque fonts for ALL Lobby / Chapter / Load Game menu surfaces
 	const FSlateFontInfo HeroFont = JakStyleHelpers::GetMenuDisplayFont(42.0f, true);
-	const FSlateFontInfo ChapterRowFont = JakStyleHelpers::GetMenuDisplayFont(17.0f, true);
-	const FSlateFontInfo HeroSubFont = FCoreStyle::GetDefaultFontStyle("Bold", 11);
-	const FSlateFontInfo RowFont = FCoreStyle::GetDefaultFontStyle("Bold", 14);
-	const FSlateFontInfo ValueFont = FCoreStyle::GetDefaultFontStyle("Bold", 12);
+	const FSlateFontInfo HeroSubFont = JakStyleHelpers::GetMenuDisplayFont(13.0f, true);
+	const FSlateFontInfo ChapterFont = JakStyleHelpers::GetMenuDisplayFont(16.0f, true);
+	const FSlateFontInfo RailFont = JakStyleHelpers::GetMenuDisplayFont(19.0f, true);
+	const FSlateFontInfo RailBadgeFont = JakStyleHelpers::GetMenuDisplayFont(12.0f, true);
+	const FSlateFontInfo LoadHdrFont = JakStyleHelpers::GetMenuDisplayFont(18.0f, true);
+	const FSlateFontInfo LoadSlotFont = JakStyleHelpers::GetMenuDisplayFont(14.0f, true);
+
+	// Clean sans-serif fonts STRICTLY for Options/Settings parameter controls, technical logs & hint strip
+	const FSlateFontInfo OptHdrFont = FCoreStyle::GetDefaultFontStyle("Bold", 14);
+	const FSlateFontInfo OptLabelFont = FCoreStyle::GetDefaultFontStyle("Bold", 11);
+	const FSlateFontInfo OptValueFont = FCoreStyle::GetDefaultFontStyle("Bold", 11);
 	const FSlateFontInfo MetaFont = FCoreStyle::GetDefaultFontStyle("Regular", 10);
-	const FSlateFontInfo DrawerHdrFont = FCoreStyle::GetDefaultFontStyle("Bold", 13);
 	const FSlateFontInfo DrawerBodyFont = FCoreStyle::GetDefaultFontStyle("Regular", 10);
 	const FSlateFontInfo DrawerBtnFont = FCoreStyle::GetDefaultFontStyle("Bold", 10);
 
@@ -169,7 +178,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 	{
 		return SNew(SButton)
 			.ButtonStyle(&RowBtnStyle)
-			.ContentPadding(FMargin(0.0f, 7.0f, 10.0f, 7.0f))
+			.ContentPadding(FMargin(0.0f, 8.0f, 10.0f, 8.0f))
 			.OnClicked_Lambda([this, RowIdx]()
 			{
 				SetFocusedRow(RowIdx);
@@ -200,7 +209,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 				[
 					SAssignNew(RowTitleTexts[RowIdx], STextBlock)
 					.Text(FText::FromString(Label))
-					.Font((RowIdx >= 1 && RowIdx <= 3) ? ChapterRowFont : RowFont)
+					.Font(RailFont)
 					.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
 					.ShadowOffset(FVector2D(1.0f, 2.0f))
 					.ShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f))
@@ -215,46 +224,169 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 			];
 	};
 
+	auto BuildOptionRow = [&](int32 OptIdx, const FString& Label) -> TSharedRef<SWidget>
+	{
+		return SNew(SBorder)
+			.BorderImage(WhiteBrush)
+			.BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg)
+			.Padding(FMargin(12.0f, 9.0f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot()
+				.FillWidth(1.0f)
+				.VAlign(VAlign_Center)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Label))
+					.Font(OptLabelFont)
+					.ColorAndOpacity(JakTrilogyPalette::Parchment)
+				]
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					[
+						SNew(SButton)
+						.ButtonStyle(&DrawerBtnStyle)
+						.ContentPadding(FMargin(8.0f, 3.0f))
+						.OnClicked_Lambda([this, OptIdx]()
+						{
+							StepOptionRow(OptIdx, -1);
+							return FReply::Handled();
+						})
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("<")))
+							.Font(OptValueFont)
+							.ColorAndOpacity(JakTrilogyPalette::Parchment)
+						]
+					]
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					[
+						SNew(SBox)
+						.WidthOverride(210.0f)
+						.HAlign(HAlign_Center)
+						[
+							SAssignNew(OptionValueTexts[OptIdx], STextBlock)
+							.Text(FText::FromString(TEXT("-")))
+							.Font(OptValueFont)
+							.ColorAndOpacity(JakTrilogyPalette::Gold)
+						]
+					]
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					[
+						SNew(SButton)
+						.ButtonStyle(&DrawerBtnStyle)
+						.ContentPadding(FMargin(8.0f, 3.0f))
+						.OnClicked_Lambda([this, OptIdx]()
+						{
+							StepOptionRow(OptIdx, 1);
+							return FReply::Handled();
+						})
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT(">")))
+							.Font(OptValueFont)
+							.ColorAndOpacity(JakTrilogyPalette::Parchment)
+						]
+					]
+				]
+			];
+	};
+
+	auto BuildLoadSlotCard = [&](int32 SlotIdx) -> TSharedRef<SWidget>
+	{
+		return SNew(SButton)
+			.ButtonStyle(&RowBtnStyle)
+			.ContentPadding(FMargin(0.0f))
+			.OnClicked_Lambda([this, SlotIdx]()
+			{
+				const EJakGameId TargetGame = Chapters[FMath::Clamp(SelectedGameIdx, 0, 2)].GameId;
+				if (SlotIdx == 0 && CampaignState.bHasSavedProgress)
+				{
+					const int32 CpIdx = FMath::Clamp(static_cast<int32>(TargetGame) - 1, 0, 2);
+					const FString Cp = CampaignState.LastCheckpoints[CpIdx];
+					OnSelectGameDelegate.ExecuteIfBound(TargetGame, EJakLaunchMode::Continue, Cp);
+				}
+				else
+				{
+					OnSelectGameDelegate.ExecuteIfBound(TargetGame, EJakLaunchMode::OriginalTitle, FString());
+				}
+				return FReply::Handled();
+			})
+			[
+				SNew(SBorder)
+				.BorderImage(WhiteBrush)
+				.BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg)
+				.Padding(FMargin(14.0f, 11.0f))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					[
+						SAssignNew(LoadSlotTitleTexts[SlotIdx], STextBlock)
+						.Text(FText::FromString(FString::Printf(TEXT("MEMORY CARD SLOT %d"), SlotIdx + 1)))
+						.Font(LoadSlotFont)
+						.ColorAndOpacity(JakTrilogyPalette::Gold)
+					]
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.Padding(FMargin(0.0f, 3.0f, 0.0f, 0.0f))
+					[
+						SAssignNew(LoadSlotMetaTexts[SlotIdx], STextBlock)
+						.Text(FText::FromString(TEXT("< OPEN IN PS2 MEMORY CARD RING >")))
+						.Font(LoadSlotFont)
+						.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
+					]
+				]
+			];
+	};
+
 	const FString ContinueSummary = CampaignState.bHasSavedProgress
-		? FString::Printf(TEXT("%s  •  %s"),
+		? FString::Printf(TEXT("%s - %s"),
 			*UJakBridgeSubsystem::GetGameCliName(CampaignState.LastGame).ToUpper(),
 			*CampaignState.LastCheckpoints[FMath::Clamp(static_cast<int32>(CampaignState.LastGame) - 1, 0, 2)])
-		: TEXT("NEW CAMPAIGN  •  SANDOVER VILLAGE");
+		: TEXT("START NEW ADVENTURE");
 
 	ChildSlot
 	[
 		SNew(SOverlay)
 
-		// Main foreground layout: Left Witcher-style Trilogy Rail + Right Setup/Overrides Drawer
 		+ SOverlay::Slot()
 		[
 			SNew(SHorizontalBox)
 
-			// Left rail (38% transparent dark scrim fading softly into the live 3D Sandover backdrop)
+			// Left Stylized Lobby Rail
 			+ SHorizontalBox::Slot()
 			.AutoWidth()
 			[
 				SNew(SBorder)
 				.BorderImage(WhiteBrush)
 				.BorderBackgroundColor(JakTrilogyPalette::LeftScrim)
-				.Padding(FMargin(44.0f, 36.0f, 36.0f, 30.0f))
+				.Padding(FMargin(44.0f, 34.0f, 36.0f, 28.0f))
 				[
 					SNew(SBox)
-					.WidthOverride(510.0f)
+					.WidthOverride(520.0f)
 					[
 						SNew(SVerticalBox)
 
-						// Header block
+						// Header
 						+ SVerticalBox::Slot()
 						.AutoHeight()
-						.Padding(FMargin(0.0f, 0.0f, 0.0f, 18.0f))
+						.Padding(FMargin(0.0f, 0.0f, 0.0f, 14.0f))
 						[
 							SNew(SVerticalBox)
 							+ SVerticalBox::Slot()
 							.AutoHeight()
 							[
 								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("UE5.9 LUMEN  •  OPENGOAL CONNECTED TRILOGY")))
+								.Text(FText::FromString(TEXT("UE5.9 LUMEN - OPENGOAL CONNECTED TRILOGY")))
 								.Font(HeroSubFont)
 								.ColorAndOpacity(JakTrilogyPalette::AccentTeal)
 							]
@@ -274,61 +406,122 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 							[
 								SNew(STextBlock)
 								.Text(FText::FromString(TEXT("THE CONTINUOUS TRILOGY COLLECTION")))
-								.Font(FCoreStyle::GetDefaultFontStyle("Bold", 15))
+								.Font(HeroSubFont)
 								.ColorAndOpacity(JakTrilogyPalette::Parchment)
 							]
 						]
 
+						// Chapter Selector Strip (< Chapter > [READY])
 						+ SVerticalBox::Slot()
 						.AutoHeight()
-						.Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+						.Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
 						[
-							SNew(SBorder)
+							SAssignNew(ChapterStripBorder, SBorder)
 							.BorderImage(WhiteBrush)
-							.BorderBackgroundColor(JakTrilogyPalette::SubtleRule)
+							.BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg)
+							.Padding(FMargin(10.0f, 8.0f))
 							[
-								SNew(SBox).HeightOverride(1.0f)
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot()
+								.AutoWidth()
+								.VAlign(VAlign_Center)
+								[
+									SNew(SButton)
+									.ButtonStyle(&DrawerBtnStyle)
+									.ContentPadding(FMargin(10.0f, 4.0f))
+									.OnClicked_Lambda([this]()
+									{
+										CycleSelectedChapter(-1);
+										return FReply::Handled();
+									})
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("<")))
+										.Font(OptHdrFont)
+										.ColorAndOpacity(JakTrilogyPalette::Gold)
+									]
+								]
+								+ SHorizontalBox::Slot()
+								.FillWidth(1.0f)
+								.VAlign(VAlign_Center)
+								.Padding(FMargin(10.0f, 0.0f))
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot()
+									.AutoHeight()
+									[
+										SAssignNew(ChapterSelectorTitleText, STextBlock)
+										.Text(FText::FromString(Chapters[SelectedGameIdx].Title))
+										.Font(ChapterFont)
+										.ColorAndOpacity(JakTrilogyPalette::Parchment)
+									]
+									+ SVerticalBox::Slot()
+									.AutoHeight()
+									[
+										SAssignNew(ChapterReadyBadgeText, STextBlock)
+										.Text(FText::FromString(TEXT("CHECKING")))
+										.Font(RailBadgeFont)
+										.ColorAndOpacity(JakTrilogyPalette::ReadyGreen)
+									]
+								]
+								+ SHorizontalBox::Slot()
+								.AutoWidth()
+								.VAlign(VAlign_Center)
+								[
+									SNew(SButton)
+									.ButtonStyle(&DrawerBtnStyle)
+									.ContentPadding(FMargin(10.0f, 4.0f))
+									.OnClicked_Lambda([this]()
+									{
+										CycleSelectedChapter(1);
+										return FReply::Handled();
+									})
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT(">")))
+										.Font(OptHdrFont)
+										.ColorAndOpacity(JakTrilogyPalette::Gold)
+									]
+								]
 							]
 						]
 
-						// Row 0: Continue Trilogy
+						// Main Trilogy Menu Rail
 						+ SVerticalBox::Slot()
 						.AutoHeight()
 						[
-							BuildRailRow(0, TEXT("CONTINUE TRILOGY"),
+							BuildRailRow(0, TEXT("CONTINUE"),
 								SAssignNew(ContinueValueText, STextBlock)
 								.Text(FText::FromString(ContinueSummary))
-								.Font(ValueFont)
+								.Font(RailBadgeFont)
 								.ColorAndOpacity(JakTrilogyPalette::Gold))
 						]
-
-						// Rows 1..3: Chapters with [READY] / [NEEDS ISO] badges
 						+ SVerticalBox::Slot()
 						.AutoHeight()
 						[
-							BuildRailRow(1, Chapters[0].Title,
-								SAssignNew(GameBadgeTexts[0], STextBlock)
-								.Text(FText::FromString(TEXT("[CHECKING]")))
-								.Font(ValueFont)
-								.ColorAndOpacity(JakTrilogyPalette::ReadyGreen))
+							BuildRailRow(1, TEXT("NEW GAME"),
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("OPENING CUTSCENES")))
+								.Font(RailBadgeFont)
+								.ColorAndOpacity(JakTrilogyPalette::AccentTeal))
 						]
 						+ SVerticalBox::Slot()
 						.AutoHeight()
 						[
-							BuildRailRow(2, Chapters[1].Title,
-								SAssignNew(GameBadgeTexts[1], STextBlock)
-								.Text(FText::FromString(TEXT("[CHECKING]")))
-								.Font(ValueFont)
-								.ColorAndOpacity(JakTrilogyPalette::ReadyGreen))
+							BuildRailRow(2, TEXT("LOAD GAME"),
+								SAssignNew(LoadDrawerValueText, STextBlock)
+								.Text(FText::FromString(TEXT("SLOTS")))
+								.Font(RailBadgeFont)
+								.ColorAndOpacity(JakTrilogyPalette::ParchmentDim))
 						]
 						+ SVerticalBox::Slot()
 						.AutoHeight()
 						[
-							BuildRailRow(3, Chapters[2].Title,
-								SAssignNew(GameBadgeTexts[2], STextBlock)
-								.Text(FText::FromString(TEXT("[CHECKING]")))
-								.Font(ValueFont)
-								.ColorAndOpacity(JakTrilogyPalette::ReadyGreen))
+							BuildRailRow(3, TEXT("ORIGINAL TITLE MENU"),
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("PS2 CLASSIC RING")))
+								.Font(RailBadgeFont)
+								.ColorAndOpacity(JakTrilogyPalette::Gold))
 						]
 
 						+ SVerticalBox::Slot()
@@ -343,58 +536,30 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 							]
 						]
 
-						// Row 4: Start Mode
 						+ SVerticalBox::Slot()
 						.AutoHeight()
 						[
-							BuildRailRow(4, TEXT("START MODE"),
-								SAssignNew(StartModeValueText, STextBlock)
-								.Text(FText::FromString(kLauncherStartModeNames[0]))
-								.Font(ValueFont)
-								.ColorAndOpacity(JakTrilogyPalette::AccentTeal))
-						]
-
-						// Row 5: Color Grade
-						+ SVerticalBox::Slot()
-						.AutoHeight()
-						[
-							BuildRailRow(5, TEXT("COLOR GRADE"),
-								SAssignNew(VisualGradeValueText, STextBlock)
-								.Text(FText::FromString(kLauncherGradeNames[VisualGradeIdx]))
-								.Font(ValueFont)
-								.ColorAndOpacity(JakTrilogyPalette::Gold))
-						]
-
-						// Row 6: Dev Mode
-						+ SVerticalBox::Slot()
-						.AutoHeight()
-						[
-							BuildRailRow(6, TEXT("DEV MODE"),
-								SAssignNew(DevModeValueText, STextBlock)
-								.Text(FText::FromString(bDevModeEnabled ? TEXT("ON") : TEXT("OFF")))
-								.Font(ValueFont)
-								.ColorAndOpacity(bDevModeEnabled ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim))
-						]
-
-						// Row 7: Setup & Overrides Drawer
-						+ SVerticalBox::Slot()
-						.AutoHeight()
-						[
-							BuildRailRow(7, TEXT("SETUP & OVERRIDES"),
-								SAssignNew(SetupDrawerValueText, STextBlock)
-								.Text(FText::FromString(TEXT("[OPEN]")))
-								.Font(ValueFont)
+							BuildRailRow(4, TEXT("OPTIONS"),
+								SAssignNew(OptionsDrawerValueText, STextBlock)
+								.Text(FText::FromString(TEXT("SETTINGS")))
+								.Font(RailBadgeFont)
 								.ColorAndOpacity(JakTrilogyPalette::ParchmentDim))
 						]
-
-						// Row 8: Quit
 						+ SVerticalBox::Slot()
 						.AutoHeight()
 						[
-							BuildRailRow(8, TEXT("QUIT TO DESKTOP"), TSharedPtr<SWidget>())
+							BuildRailRow(5, TEXT("SETUP & OVERRIDES"),
+								SAssignNew(SetupDrawerValueText, STextBlock)
+								.Text(FText::FromString(TEXT("ISO AND MODS")))
+								.Font(RailBadgeFont)
+								.ColorAndOpacity(JakTrilogyPalette::ParchmentDim))
+						]
+						+ SVerticalBox::Slot()
+						.AutoHeight()
+						[
+							BuildRailRow(6, TEXT("QUIT TO DESKTOP"), TSharedPtr<SWidget>())
 						]
 
-						// Bottom chapter metadata & controller prompt
 						+ SVerticalBox::Slot()
 						.FillHeight(1.0f)
 						[
@@ -422,7 +587,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 						.AutoHeight()
 						[
 							SAssignNew(ControllerBadgeText, STextBlock)
-							.Text(FText::FromString(TEXT("Input: Keyboard + Mouse   |   W/S / D-Pad: Select   |   A/D: Step   |   Enter / Cross: Launch")))
+							.Text(FText::FromString(TEXT("Input: Keyboard + Mouse   |   W/S: Select   |   Q/E: Chapter   |   Enter: Confirm")))
 							.Font(MetaFont)
 							.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
 						]
@@ -436,216 +601,333 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 				SNew(SSpacer)
 			]
 
-			// Right-side BYO-ISO Setup & Custom Overrides Drawer (collapsed until opened)
+			// Right Contextual Drawers: Load Game, Options (Settings), Setup & Overrides
 			+ SHorizontalBox::Slot()
 			.AutoWidth()
-			.Padding(FMargin(0.0f, 36.0f, 36.0f, 36.0f))
+			.Padding(FMargin(0.0f, 34.0f, 34.0f, 34.0f))
 			[
-				SAssignNew(SetupDrawerBorder, SBorder)
-				.BorderImage(WhiteBrush)
-				.BorderBackgroundColor(JakTrilogyPalette::DrawerBg)
-				.Padding(FMargin(24.0f, 22.0f, 24.0f, 22.0f))
-				.Visibility(EVisibility::Collapsed)
-				[
-					SNew(SBox)
-					.WidthOverride(470.0f)
-					[
-						SNew(SVerticalBox)
+				SNew(SOverlay)
 
-						+ SVerticalBox::Slot()
-						.AutoHeight()
-						.Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+				// 1) LOAD GAME DRAWER (Ottselesque font)
+				+ SOverlay::Slot()
+				[
+					SAssignNew(LoadDrawerBorder, SBorder)
+					.BorderImage(WhiteBrush)
+					.BorderBackgroundColor(JakTrilogyPalette::DrawerBg)
+					.Padding(FMargin(24.0f, 22.0f))
+					.Visibility(EVisibility::Collapsed)
+					[
+						SNew(SBox)
+						.WidthOverride(470.0f)
 						[
-							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot()
-							.FillWidth(1.0f)
-							.VAlign(VAlign_Center)
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot()
+							.AutoHeight()
+							.Padding(FMargin(0.0f, 0.0f, 0.0f, 14.0f))
 							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("BYO-ISO SETUP & CUSTOM OVERRIDES")))
-								.Font(DrawerHdrFont)
-								.ColorAndOpacity(JakTrilogyPalette::Gold)
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot()
+								.FillWidth(1.0f)
+								.VAlign(VAlign_Center)
+								[
+									SNew(STextBlock)
+									.Text(FText::FromString(TEXT("LOAD GAME  -  MEMORY CARD")))
+									.Font(LoadHdrFont)
+									.ColorAndOpacity(JakTrilogyPalette::Gold)
+								]
+								+ SHorizontalBox::Slot()
+								.AutoWidth()
+								[
+									SNew(SButton)
+									.ButtonStyle(&DrawerBtnStyle)
+									.ContentPadding(FMargin(10.0f, 4.0f))
+									.OnClicked_Lambda([this]()
+									{
+										SetActiveDrawer(EJakLobbyDrawer::None);
+										return FReply::Handled();
+									})
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("CLOSE")))
+										.Font(LoadSlotFont)
+										.ColorAndOpacity(JakTrilogyPalette::Parchment)
+									]
+								]
 							]
-							+ SHorizontalBox::Slot()
-							.AutoWidth()
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))[ BuildLoadSlotCard(0) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))[ BuildLoadSlotCard(1) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))[ BuildLoadSlotCard(2) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 14.0f))[ BuildLoadSlotCard(3) ]
+							+ SVerticalBox::Slot()
+							.AutoHeight()
 							[
 								SNew(SButton)
 								.ButtonStyle(&DrawerBtnStyle)
-								.ContentPadding(FMargin(10.0f, 4.0f))
+								.ContentPadding(FMargin(14.0f, 10.0f))
+								.HAlign(HAlign_Center)
 								.OnClicked_Lambda([this]()
 								{
-									ToggleSetupDrawer(false);
+									const EJakGameId TargetGame = Chapters[FMath::Clamp(SelectedGameIdx, 0, 2)].GameId;
+									OnSelectGameDelegate.ExecuteIfBound(TargetGame, EJakLaunchMode::OriginalTitle, FString());
 									return FReply::Handled();
 								})
 								[
 									SNew(STextBlock)
-									.Text(FText::FromString(TEXT("CLOSE [O]")))
-									.Font(DrawerBtnFont)
-									.ColorAndOpacity(JakTrilogyPalette::Parchment)
+									.Text(FText::FromString(TEXT("OPEN ORIGINAL PS2 LOAD RING")))
+									.Font(LoadSlotFont)
+									.ColorAndOpacity(JakTrilogyPalette::Gold)
 								]
 							]
 						]
+					]
+				]
 
-						// Card 1: Legal ISO Import & Setup.ps1 runner
-						+ SVerticalBox::Slot()
-						.AutoHeight()
-						.Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+				// 2) OPTIONS (SETTINGS) DRAWER (Clean Sans-Serif ONLY)
+				+ SOverlay::Slot()
+				[
+					SAssignNew(OptionsDrawerBorder, SBorder)
+					.BorderImage(WhiteBrush)
+					.BorderBackgroundColor(JakTrilogyPalette::DrawerBg)
+					.Padding(FMargin(24.0f, 22.0f))
+					.Visibility(EVisibility::Collapsed)
+					[
+						SNew(SBox)
+						.WidthOverride(470.0f)
 						[
-							SNew(SBorder)
-							.BorderImage(WhiteBrush)
-							.BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg)
-							.Padding(FMargin(14.0f, 12.0f))
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot()
+							.AutoHeight()
+							.Padding(FMargin(0.0f, 0.0f, 0.0f, 14.0f))
 							[
-								SNew(SVerticalBox)
-								+ SVerticalBox::Slot()
-								.AutoHeight()
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot()
+								.FillWidth(1.0f)
+								.VAlign(VAlign_Center)
 								[
 									SNew(STextBlock)
-									.Text(FText::FromString(TEXT("1. EXTRACT LEGAL PS2 ISO (OPENGOAL BUILDER)")))
-									.Font(DrawerBtnFont)
-									.ColorAndOpacity(JakTrilogyPalette::AccentTeal)
-								]
-								+ SVerticalBox::Slot()
-								.AutoHeight()
-								.Padding(FMargin(0.0f, 6.0f, 0.0f, 8.0f))
-								[
-									SAssignNew(IsoPathText, STextBlock)
-									.Text(FText::FromString(SelectedIsoPath.IsEmpty() ? TEXT("No ISO selected yet...") : SelectedIsoPath))
-									.Font(DrawerBodyFont)
-									.ColorAndOpacity(JakTrilogyPalette::Parchment)
-									.AutoWrapText(true)
-								]
-								+ SVerticalBox::Slot()
-								.AutoHeight()
-								[
-									SNew(SHorizontalBox)
-									+ SHorizontalBox::Slot()
-									.AutoWidth()
-									.Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
-									[
-										SNew(SButton)
-										.ButtonStyle(&DrawerBtnStyle)
-										.ContentPadding(FMargin(12.0f, 6.0f))
-										.OnClicked(this, &SJakTrilogyLauncher::HandleBrowseIsoClicked)
-										[
-											SNew(STextBlock)
-											.Text(FText::FromString(TEXT("BROWSE ISO...")))
-											.Font(DrawerBtnFont)
-											.ColorAndOpacity(JakTrilogyPalette::Parchment)
-										]
-									]
-									+ SHorizontalBox::Slot()
-									.AutoWidth()
-									.Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
-									[
-										SNew(SButton)
-										.ButtonStyle(&DrawerBtnStyle)
-										.ContentPadding(FMargin(12.0f, 6.0f))
-										.OnClicked(this, &SJakTrilogyLauncher::HandleRunSetupClicked)
-										[
-											SNew(STextBlock)
-											.Text(FText::FromString(TEXT("RUN SETUP.PS1")))
-											.Font(DrawerBtnFont)
-											.ColorAndOpacity(JakTrilogyPalette::Gold)
-										]
-									]
-									+ SHorizontalBox::Slot()
-									.AutoWidth()
-									[
-										SNew(SButton)
-										.ButtonStyle(&DrawerBtnStyle)
-										.ContentPadding(FMargin(12.0f, 6.0f))
-										.OnClicked(this, &SJakTrilogyLauncher::HandleCancelSetupClicked)
-										[
-											SNew(STextBlock)
-											.Text(FText::FromString(TEXT("CANCEL")))
-											.Font(DrawerBtnFont)
-											.ColorAndOpacity(JakTrilogyPalette::NeedsAmber)
-										]
-									]
-								]
-								+ SVerticalBox::Slot()
-								.AutoHeight()
-								.Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))
-								[
-									SAssignNew(SetupStatusText, STextBlock)
-									.Text(FText::FromString(SetupStatusMessage))
-									.Font(DrawerBodyFont)
+									.Text(FText::FromString(TEXT("OPTIONS  &  REMASTER SETTINGS")))
+									.Font(OptHdrFont)
 									.ColorAndOpacity(JakTrilogyPalette::Gold)
-									.AutoWrapText(true)
 								]
-							]
-						]
-
-						// Live setup output log
-						+ SVerticalBox::Slot()
-						.FillHeight(1.0f)
-						.Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
-						[
-							SNew(SBorder)
-							.BorderImage(WhiteBrush)
-							.BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg)
-							.Padding(FMargin(10.0f))
-							[
-								SAssignNew(SetupLogScrollBox, SScrollBox)
-								+ SScrollBox::Slot()
+								+ SHorizontalBox::Slot()
+								.AutoWidth()
 								[
-									SAssignNew(SetupLogText, STextBlock)
-									.Text(FText::FromString(SetupLogBuffer))
-									.Font(FCoreStyle::GetDefaultFontStyle("Mono", 9))
-									.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
-									.AutoWrapText(true)
-								]
-							]
-						]
-
-						// Card 2: Contributor Custom Asset Overrides
-						+ SVerticalBox::Slot()
-						.AutoHeight()
-						[
-							SNew(SBorder)
-							.BorderImage(WhiteBrush)
-							.BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg)
-							.Padding(FMargin(14.0f, 12.0f))
-							[
-								SNew(SVerticalBox)
-								+ SVerticalBox::Slot()
-								.AutoHeight()
-								[
-									SNew(SHorizontalBox)
-									+ SHorizontalBox::Slot()
-									.FillWidth(1.0f)
-									.VAlign(VAlign_Center)
+									SNew(SButton)
+									.ButtonStyle(&DrawerBtnStyle)
+									.ContentPadding(FMargin(10.0f, 4.0f))
+									.OnClicked_Lambda([this]()
+									{
+										SetActiveDrawer(EJakLobbyDrawer::None);
+										return FReply::Handled();
+									})
 									[
 										SNew(STextBlock)
-										.Text(FText::FromString(TEXT("2. CONTRIBUTOR MESH & TEXTURE OVERRIDES")))
+										.Text(FText::FromString(TEXT("CLOSE")))
+										.Font(DrawerBtnFont)
+										.ColorAndOpacity(JakTrilogyPalette::Parchment)
+									]
+								]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(0, TEXT("Graphics Preset")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(1, TEXT("Resolution Scale (TSR)")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(2, TEXT("Remaster Color Grade")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(3, TEXT("Character Models")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(4, TEXT("HUD Visibility")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(5, TEXT("OG Menu Overlay Mode")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(6, TEXT("Developer Mode")) ]
+							+ SVerticalBox::Slot()
+							.AutoHeight()
+							.Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))
+							[
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("Saved automatically to Saved/Config/JakRemasterSettings.json. Press F1 / Tab in-game for full Lumen, Exposure, Bloom & World Warps.")))
+								.Font(MetaFont)
+								.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
+								.AutoWrapText(true)
+							]
+						]
+					]
+				]
+
+				// 3) BYO-ISO SETUP & OVERRIDES DRAWER
+				+ SOverlay::Slot()
+				[
+					SAssignNew(SetupDrawerBorder, SBorder)
+					.BorderImage(WhiteBrush)
+					.BorderBackgroundColor(JakTrilogyPalette::DrawerBg)
+					.Padding(FMargin(24.0f, 22.0f))
+					.Visibility(EVisibility::Collapsed)
+					[
+						SNew(SBox)
+						.WidthOverride(470.0f)
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot()
+							.AutoHeight()
+							.Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot()
+								.FillWidth(1.0f)
+								.VAlign(VAlign_Center)
+								[
+									SNew(STextBlock)
+									.Text(FText::FromString(TEXT("BYO-ISO SETUP & CUSTOM OVERRIDES")))
+									.Font(LoadSlotFont)
+									.ColorAndOpacity(JakTrilogyPalette::Gold)
+								]
+								+ SHorizontalBox::Slot()
+								.AutoWidth()
+								[
+									SNew(SButton)
+									.ButtonStyle(&DrawerBtnStyle)
+									.ContentPadding(FMargin(10.0f, 4.0f))
+									.OnClicked_Lambda([this]()
+									{
+										SetActiveDrawer(EJakLobbyDrawer::None);
+										return FReply::Handled();
+									})
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("CLOSE [O]")))
+										.Font(DrawerBtnFont)
+										.ColorAndOpacity(JakTrilogyPalette::Parchment)
+									]
+								]
+							]
+							+ SVerticalBox::Slot()
+							.AutoHeight()
+							.Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+							[
+								SNew(SBorder)
+								.BorderImage(WhiteBrush)
+								.BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg)
+								.Padding(FMargin(14.0f, 12.0f))
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot()
+									.AutoHeight()
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("1. EXTRACT LEGAL PS2 ISO (OPENGOAL BUILDER)")))
 										.Font(DrawerBtnFont)
 										.ColorAndOpacity(JakTrilogyPalette::AccentTeal)
 									]
-									+ SHorizontalBox::Slot()
-									.AutoWidth()
+									+ SVerticalBox::Slot()
+									.AutoHeight()
+									.Padding(FMargin(0.0f, 6.0f, 0.0f, 8.0f))
 									[
-										SNew(SButton)
-										.ButtonStyle(&DrawerBtnStyle)
-										.ContentPadding(FMargin(10.0f, 4.0f))
-										.OnClicked(this, &SJakTrilogyLauncher::HandleReloadOverridesClicked)
+										SAssignNew(IsoPathText, STextBlock)
+										.Text(FText::FromString(SelectedIsoPath.IsEmpty() ? TEXT("No ISO selected yet...") : SelectedIsoPath))
+										.Font(DrawerBodyFont)
+										.ColorAndOpacity(JakTrilogyPalette::Parchment)
+										.AutoWrapText(true)
+									]
+									+ SVerticalBox::Slot()
+									.AutoHeight()
+									[
+										SNew(SHorizontalBox)
+										+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
 										[
-											SNew(STextBlock)
-											.Text(FText::FromString(TEXT("RELOAD MANIFEST")))
-											.Font(DrawerBtnFont)
-											.ColorAndOpacity(JakTrilogyPalette::Gold)
+											SNew(SButton)
+											.ButtonStyle(&DrawerBtnStyle)
+											.ContentPadding(FMargin(12.0f, 6.0f))
+											.OnClicked(this, &SJakTrilogyLauncher::HandleBrowseIsoClicked)
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("BROWSE ISO..."))).Font(DrawerBtnFont).ColorAndOpacity(JakTrilogyPalette::Parchment)
+											]
+										]
+										+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 8.0f, 0.0f))
+										[
+											SNew(SButton)
+											.ButtonStyle(&DrawerBtnStyle)
+											.ContentPadding(FMargin(12.0f, 6.0f))
+											.OnClicked(this, &SJakTrilogyLauncher::HandleRunSetupClicked)
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("RUN SETUP.PS1"))).Font(DrawerBtnFont).ColorAndOpacity(JakTrilogyPalette::Gold)
+											]
+										]
+										+ SHorizontalBox::Slot().AutoWidth()
+										[
+											SNew(SButton)
+											.ButtonStyle(&DrawerBtnStyle)
+											.ContentPadding(FMargin(12.0f, 6.0f))
+											.OnClicked(this, &SJakTrilogyLauncher::HandleCancelSetupClicked)
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("CANCEL"))).Font(DrawerBtnFont).ColorAndOpacity(JakTrilogyPalette::NeedsAmber)
+											]
 										]
 									]
+									+ SVerticalBox::Slot()
+									.AutoHeight()
+									.Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))
+									[
+										SAssignNew(SetupStatusText, STextBlock)
+										.Text(FText::FromString(SetupStatusMessage))
+										.Font(DrawerBodyFont)
+										.ColorAndOpacity(JakTrilogyPalette::Gold)
+										.AutoWrapText(true)
+									]
 								]
-								+ SVerticalBox::Slot()
-								.AutoHeight()
-								.Padding(FMargin(0.0f, 6.0f, 0.0f, 0.0f))
+							]
+							+ SVerticalBox::Slot()
+							.FillHeight(1.0f)
+							.Padding(FMargin(0.0f, 0.0f, 0.0f, 12.0f))
+							[
+								SNew(SBorder)
+								.BorderImage(WhiteBrush)
+								.BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg)
+								.Padding(FMargin(10.0f))
 								[
-									SAssignNew(OverridesStatusText, STextBlock)
-									.Text(FText::FromString(TEXT("Checking CustomOverrides/override_manifest.json...")))
-									.Font(DrawerBodyFont)
-									.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
-									.AutoWrapText(true)
+									SAssignNew(SetupLogScrollBox, SScrollBox)
+									+ SScrollBox::Slot()
+									[
+										SAssignNew(SetupLogText, STextBlock)
+										.Text(FText::FromString(SetupLogBuffer))
+										.Font(FCoreStyle::GetDefaultFontStyle("Mono", 9))
+										.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
+										.AutoWrapText(true)
+									]
+								]
+							]
+							+ SVerticalBox::Slot()
+							.AutoHeight()
+							[
+								SNew(SBorder)
+								.BorderImage(WhiteBrush)
+								.BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg)
+								.Padding(FMargin(14.0f, 12.0f))
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot()
+									.AutoHeight()
+									[
+										SNew(SHorizontalBox)
+										+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+										[
+											SNew(STextBlock).Text(FText::FromString(TEXT("2. CONTRIBUTOR MESH & TEXTURE OVERRIDES"))).Font(DrawerBtnFont).ColorAndOpacity(JakTrilogyPalette::AccentTeal)
+										]
+										+ SHorizontalBox::Slot().AutoWidth()
+										[
+											SNew(SButton)
+											.ButtonStyle(&DrawerBtnStyle)
+											.ContentPadding(FMargin(10.0f, 4.0f))
+											.OnClicked(this, &SJakTrilogyLauncher::HandleReloadOverridesClicked)
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("RELOAD MANIFEST"))).Font(DrawerBtnFont).ColorAndOpacity(JakTrilogyPalette::Gold)
+											]
+										]
+									]
+									+ SVerticalBox::Slot()
+									.AutoHeight()
+									.Padding(FMargin(0.0f, 6.0f, 0.0f, 0.0f))
+									[
+										SAssignNew(OverridesStatusText, STextBlock)
+										.Text(FText::FromString(TEXT("Checking CustomOverrides/override_manifest.json...")))
+										.Font(DrawerBodyFont)
+										.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
+										.AutoWrapText(true)
+									]
 								]
 							]
 						]
@@ -656,6 +938,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 	];
 
 	RefreshGameBadgesAndOverrides();
+	RefreshLoadSlots();
 	RefreshSelectionVisuals();
 }
 
@@ -680,11 +963,11 @@ void SJakTrilogyLauncher::Tick(const FGeometry& AllottedGeometry, const double I
 	if (ControllerBadgeText.IsValid())
 	{
 		const FString InputLabel = bSdlConn && Frame.world.controller_name[0]
-			? FString::Printf(TEXT("Controller: %s [SDL]   |   D-Pad/Stick: Navigate   |   Cross: Launch   |   L1/R1: Step"),
+			? FString::Printf(TEXT("Controller: %s [SDL]   |   D-Pad/Stick: Select   |   L1/R1: Chapter   |   Cross: Confirm"),
 				UTF8_TO_TCHAR(Frame.world.controller_name))
 			: (bSawXInputActivity
-				? TEXT("Controller: XInput Gamepad   |   D-Pad/Stick: Navigate   |   A: Launch   |   Left/Right: Step")
-				: TEXT("Input: Keyboard + Mouse   |   W/S / D-Pad: Select   |   A/D: Step   |   Enter / Cross: Launch"));
+				? TEXT("Controller: XInput Gamepad   |   D-Pad/Stick: Select   |   LB/RB: Chapter   |   A: Confirm")
+				: TEXT("Input: Keyboard + Mouse   |   W/S: Select   |   Q/E: Chapter   |   Enter: Confirm"));
 		ControllerBadgeText->SetText(FText::FromString(InputLabel));
 	}
 
@@ -720,11 +1003,19 @@ void SJakTrilogyLauncher::Tick(const FGeometry& AllottedGeometry, const double I
 		SetFocusedRow((FocusedRowIdx + 1) % NumMenuRows);
 	}
 
-	if (JustPressed(JAK_BTN_DLEFT) || JustPressed(JAK_BTN_L1))
+	if (JustPressed(JAK_BTN_L1))
+	{
+		CycleSelectedChapter(-1);
+	}
+	else if (JustPressed(JAK_BTN_R1))
+	{
+		CycleSelectedChapter(1);
+	}
+	else if (JustPressed(JAK_BTN_DLEFT))
 	{
 		StepFocusedRow(-1);
 	}
-	else if (JustPressed(JAK_BTN_DRIGHT) || JustPressed(JAK_BTN_R1))
+	else if (JustPressed(JAK_BTN_DRIGHT))
 	{
 		StepFocusedRow(1);
 	}
@@ -732,9 +1023,9 @@ void SJakTrilogyLauncher::Tick(const FGeometry& AllottedGeometry, const double I
 	{
 		ActivateRow(FocusedRowIdx);
 	}
-	else if (JustPressed(JAK_BTN_CIRCLE) && bSetupDrawerOpen)
+	else if (JustPressed(JAK_BTN_CIRCLE) && ActiveDrawer != EJakLobbyDrawer::None)
 	{
-		ToggleSetupDrawer(false);
+		SetActiveDrawer(EJakLobbyDrawer::None);
 	}
 
 	PrevSdlButtons = CurrBtns;
@@ -780,61 +1071,46 @@ FReply SJakTrilogyLauncher::OnAnalogValueChanged(const FGeometry& MyGeometry, co
 void SJakTrilogyLauncher::SetFocusedRow(int32 NewIdx)
 {
 	FocusedRowIdx = FMath::Clamp(NewIdx, 0, NumMenuRows - 1);
-	if (FocusedRowIdx >= 1 && FocusedRowIdx <= 3)
-	{
-		SelectedGameIdx = FocusedRowIdx - 1;
-	}
+	RefreshSelectionVisuals();
+}
+
+void SJakTrilogyLauncher::CycleSelectedChapter(int32 StepDir)
+{
+	SelectedGameIdx = (SelectedGameIdx + StepDir + 3) % 3;
+	RefreshLoadSlots();
 	RefreshSelectionVisuals();
 }
 
 void SJakTrilogyLauncher::StepFocusedRow(int32 StepDir)
 {
-	if (FocusedRowIdx == 4)
+	if (FocusedRowIdx == 4 && ActiveDrawer == EJakLobbyDrawer::Options)
 	{
-		CycleStartMode(StepDir);
+		StepOptionRow(0, StepDir);
 	}
-	else if (FocusedRowIdx == 5)
+	else
 	{
-		CycleVisualGrade(StepDir);
-	}
-	else if (FocusedRowIdx == 6)
-	{
-		ToggleDevMode();
-	}
-	else if (FocusedRowIdx == 7)
-	{
-		ToggleSetupDrawer(!bSetupDrawerOpen);
+		CycleSelectedChapter(StepDir);
 	}
 }
 
-void SJakTrilogyLauncher::CycleStartMode(int32 StepDir)
+void SJakTrilogyLauncher::SetActiveDrawer(EJakLobbyDrawer Drawer)
 {
-	const int32 N = UE_ARRAY_COUNT(kLauncherStartModeNames);
-	StartModeIdx = (StartModeIdx + StepDir + N) % N;
-	RefreshSelectionVisuals();
-}
-
-void SJakTrilogyLauncher::CycleVisualGrade(int32 StepDir)
-{
-	const int32 N = UE_ARRAY_COUNT(kLauncherGradeNames);
-	VisualGradeIdx = (VisualGradeIdx + StepDir + N) % N;
-	SaveRemasterVisualGrade();
-	RefreshSelectionVisuals();
-}
-
-void SJakTrilogyLauncher::ToggleDevMode()
-{
-	bDevModeEnabled = !bDevModeEnabled;
-	OnToggleDevModeDelegate.ExecuteIfBound(bDevModeEnabled);
-	RefreshSelectionVisuals();
-}
-
-void SJakTrilogyLauncher::ToggleSetupDrawer(bool bOpen)
-{
-	bSetupDrawerOpen = bOpen;
+	ActiveDrawer = Drawer;
+	if (LoadDrawerBorder.IsValid())
+	{
+		LoadDrawerBorder->SetVisibility(ActiveDrawer == EJakLobbyDrawer::LoadGame ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (OptionsDrawerBorder.IsValid())
+	{
+		OptionsDrawerBorder->SetVisibility(ActiveDrawer == EJakLobbyDrawer::Options ? EVisibility::Visible : EVisibility::Collapsed);
+	}
 	if (SetupDrawerBorder.IsValid())
 	{
-		SetupDrawerBorder->SetVisibility(bSetupDrawerOpen ? EVisibility::Visible : EVisibility::Collapsed);
+		SetupDrawerBorder->SetVisibility(ActiveDrawer == EJakLobbyDrawer::Setup ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (ActiveDrawer == EJakLobbyDrawer::LoadGame)
+	{
+		RefreshLoadSlots();
 	}
 	RefreshSelectionVisuals();
 }
@@ -846,11 +1122,6 @@ void SJakTrilogyLauncher::RefreshGameBadgesAndOverrides()
 		for (int32 i = 0; i < 3; ++i)
 		{
 			bGameReady[i] = BridgeSubsystem->IsGameReady(static_cast<EJakGameId>(i + 1));
-			if (GameBadgeTexts[i].IsValid())
-			{
-				GameBadgeTexts[i]->SetText(FText::FromString(bGameReady[i] ? TEXT("[READY]") : TEXT("[NEEDS ISO]")));
-				GameBadgeTexts[i]->SetColorAndOpacity(bGameReady[i] ? JakTrilogyPalette::ReadyGreen : JakTrilogyPalette::NeedsAmber);
-			}
 		}
 
 		const FString RootDir = BridgeSubsystem->GetProjectRootDir();
@@ -892,11 +1163,108 @@ void SJakTrilogyLauncher::RefreshGameBadgesAndOverrides()
 	}
 }
 
+void SJakTrilogyLauncher::RefreshLoadSlots()
+{
+	const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 2);
+	const FString CliName = UJakBridgeSubsystem::GetGameCliName(Chapters[CapIdx].GameId);
+	const FString RootDir = BridgeSubsystem ? BridgeSubsystem->GetProjectRootDir() : FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("..")));
+	const FString SaveDir = FPaths::Combine(RootDir, TEXT("opengoal_config"), CliName, TEXT("saves"));
+
+	for (int32 s = 0; s < 4; ++s)
+	{
+		FString Title = FString::Printf(TEXT("MEMORY CARD FILE %d"), s + 1);
+		FString Meta = TEXT("< CLICK TO OPEN IN PS2 LOAD RING >");
+
+		const FString SaveBin = FPaths::Combine(SaveDir, FString::Printf(TEXT("SAVE%d.bin"), s));
+		const FString BankBin = FPaths::Combine(SaveDir, FString::Printf(TEXT("bank%d.bin"), s));
+		FDateTime Stamp;
+		bool bHasFile = false;
+		if (FPaths::FileExists(SaveBin))
+		{
+			Stamp = IFileManager::Get().GetTimeStamp(*SaveBin);
+			bHasFile = true;
+		}
+		else if (FPaths::FileExists(BankBin))
+		{
+			Stamp = IFileManager::Get().GetTimeStamp(*BankBin);
+			bHasFile = true;
+		}
+
+		if (s == 0 && CampaignState.bHasSavedProgress && !CampaignState.LastCheckpoints[CapIdx].IsEmpty())
+		{
+			Title = FString::Printf(TEXT("SLOT 1  -  %s"), *CampaignState.LastCheckpoints[CapIdx].ToUpper());
+			Meta = bHasFile
+				? FString::Printf(TEXT("SAVED CHECKPOINT  •  %s  (CLICK TO RESUME)"), *Stamp.ToString(TEXT("%Y-%m-%d %H:%M")))
+				: TEXT("LAST TRILOGY CHECKPOINT  (CLICK TO RESUME)");
+		}
+		else if (bHasFile)
+		{
+			Meta = FString::Printf(TEXT("PS2 SAVE DATA FOUND (%s)  •  OPEN IN PS2 RING"), *Stamp.ToString(TEXT("%Y-%m-%d %H:%M")));
+		}
+
+		if (LoadSlotTitleTexts[s].IsValid())
+		{
+			LoadSlotTitleTexts[s]->SetText(FText::FromString(Title));
+		}
+		if (LoadSlotMetaTexts[s].IsValid())
+		{
+			LoadSlotMetaTexts[s]->SetText(FText::FromString(Meta));
+		}
+	}
+}
+
+void SJakTrilogyLauncher::StepOptionRow(int32 OptIdx, int32 StepDir)
+{
+	switch (OptIdx)
+	{
+		case 0:
+		{
+			const int32 N = UE_ARRAY_COUNT(kOptQualityLabels);
+			QualityPresetIdx = (QualityPresetIdx + StepDir + N) % N;
+			break;
+		}
+		case 1:
+		{
+			const int32 N = UE_ARRAY_COUNT(kOptResScaleLabels);
+			ResScaleIdx = (ResScaleIdx + StepDir + N) % N;
+			break;
+		}
+		case 2:
+		{
+			const int32 N = UE_ARRAY_COUNT(kOptGradeLabels);
+			VisualGradeIdx = (VisualGradeIdx + StepDir + N) % N;
+			break;
+		}
+		case 3:
+			bUseAuthenticChars = !bUseAuthenticChars;
+			break;
+		case 4:
+		{
+			const int32 N = UE_ARRAY_COUNT(kOptHudModeLabels);
+			HudModeIdx = (HudModeIdx + StepDir + N) % N;
+			break;
+		}
+		case 5:
+		{
+			const int32 N = UE_ARRAY_COUNT(kOptOverlayLabels);
+			OgOverlayModeIdx = (OgOverlayModeIdx + StepDir + N) % N;
+			break;
+		}
+		case 6:
+			bDevModeEnabled = !bDevModeEnabled;
+			OnToggleDevModeDelegate.ExecuteIfBound(bDevModeEnabled);
+			break;
+		default:
+			break;
+	}
+	SaveRemasterSettings();
+	RefreshSelectionVisuals();
+}
+
 void SJakTrilogyLauncher::RefreshSelectionVisuals()
 {
-	const FLinearColor ActiveAccent = (FocusedRowIdx >= 1 && FocusedRowIdx <= 3)
-		? ChapterAccents[FocusedRowIdx - 1]
-		: JakTrilogyPalette::Gold;
+	const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 2);
+	const FLinearColor ActiveAccent = ChapterAccents[CapIdx];
 
 	for (int32 i = 0; i < NumMenuRows; ++i)
 	{
@@ -908,35 +1276,20 @@ void SJakTrilogyLauncher::RefreshSelectionVisuals()
 		}
 		if (RowTitleTexts[i].IsValid())
 		{
-			FLinearColor TextCol = bSel ? ActiveAccent : JakTrilogyPalette::ParchmentDim;
-			if (!bSel && (i == 0 || (i >= 1 && i <= 3)))
-			{
-				TextCol = JakTrilogyPalette::Parchment;
-			}
-			RowTitleTexts[i]->SetColorAndOpacity(TextCol);
+			RowTitleTexts[i]->SetColorAndOpacity(bSel ? ActiveAccent : (i <= 3 ? JakTrilogyPalette::Parchment : JakTrilogyPalette::ParchmentDim));
 		}
 	}
 
-	if (StartModeValueText.IsValid())
+	if (ChapterSelectorTitleText.IsValid())
 	{
-		StartModeValueText->SetText(FText::FromString(kLauncherStartModeNames[FMath::Clamp(StartModeIdx, 0, 1)]));
+		ChapterSelectorTitleText->SetText(FText::FromString(Chapters[CapIdx].Title));
+		ChapterSelectorTitleText->SetColorAndOpacity(ActiveAccent);
 	}
-	if (VisualGradeValueText.IsValid())
+	if (ChapterReadyBadgeText.IsValid())
 	{
-		VisualGradeValueText->SetText(FText::FromString(kLauncherGradeNames[FMath::Clamp(VisualGradeIdx, 0, 3)]));
+		ChapterReadyBadgeText->SetText(FText::FromString(bGameReady[CapIdx] ? TEXT("READY TO PLAY") : TEXT("NEEDS ISO SETUP")));
+		ChapterReadyBadgeText->SetColorAndOpacity(bGameReady[CapIdx] ? JakTrilogyPalette::ReadyGreen : JakTrilogyPalette::NeedsAmber);
 	}
-	if (DevModeValueText.IsValid())
-	{
-		DevModeValueText->SetText(FText::FromString(bDevModeEnabled ? TEXT("ON") : TEXT("OFF")));
-		DevModeValueText->SetColorAndOpacity(bDevModeEnabled ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim);
-	}
-	if (SetupDrawerValueText.IsValid())
-	{
-		SetupDrawerValueText->SetText(FText::FromString(bSetupDrawerOpen ? TEXT("[OPENED]") : TEXT("[OPEN]")));
-		SetupDrawerValueText->SetColorAndOpacity(bSetupDrawerOpen ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim);
-	}
-
-	const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 2);
 	if (ChapterSubtitleText.IsValid())
 	{
 		ChapterSubtitleText->SetText(FText::FromString(Chapters[CapIdx].Subtitle));
@@ -944,7 +1297,35 @@ void SJakTrilogyLauncher::RefreshSelectionVisuals()
 	if (ChapterZoneCountText.IsValid())
 	{
 		ChapterZoneCountText->SetText(FText::FromString(Chapters[CapIdx].ZoneBadge));
-		ChapterZoneCountText->SetColorAndOpacity(ChapterAccents[CapIdx]);
+		ChapterZoneCountText->SetColorAndOpacity(ActiveAccent);
+	}
+
+	if (LoadDrawerValueText.IsValid())
+	{
+		LoadDrawerValueText->SetText(FText::FromString(ActiveDrawer == EJakLobbyDrawer::LoadGame ? TEXT("OPENED") : TEXT("SLOTS")));
+		LoadDrawerValueText->SetColorAndOpacity(ActiveDrawer == EJakLobbyDrawer::LoadGame ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim);
+	}
+	if (OptionsDrawerValueText.IsValid())
+	{
+		OptionsDrawerValueText->SetText(FText::FromString(ActiveDrawer == EJakLobbyDrawer::Options ? TEXT("OPENED") : TEXT("SETTINGS")));
+		OptionsDrawerValueText->SetColorAndOpacity(ActiveDrawer == EJakLobbyDrawer::Options ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim);
+	}
+	if (SetupDrawerValueText.IsValid())
+	{
+		SetupDrawerValueText->SetText(FText::FromString(ActiveDrawer == EJakLobbyDrawer::Setup ? TEXT("OPENED") : TEXT("ISO AND MODS")));
+		SetupDrawerValueText->SetColorAndOpacity(ActiveDrawer == EJakLobbyDrawer::Setup ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim);
+	}
+
+	if (OptionValueTexts[0].IsValid()) OptionValueTexts[0]->SetText(FText::FromString(kOptQualityLabels[FMath::Clamp(QualityPresetIdx, 0, 4)]));
+	if (OptionValueTexts[1].IsValid()) OptionValueTexts[1]->SetText(FText::FromString(kOptResScaleLabels[FMath::Clamp(ResScaleIdx, 0, 4)]));
+	if (OptionValueTexts[2].IsValid()) OptionValueTexts[2]->SetText(FText::FromString(kOptGradeLabels[FMath::Clamp(VisualGradeIdx, 0, 3)]));
+	if (OptionValueTexts[3].IsValid()) OptionValueTexts[3]->SetText(FText::FromString(bUseAuthenticChars ? TEXT("Authentic PS2 (OG Eyes)") : TEXT("V3 Remastered")));
+	if (OptionValueTexts[4].IsValid()) OptionValueTexts[4]->SetText(FText::FromString(kOptHudModeLabels[FMath::Clamp(HudModeIdx, 0, 3)]));
+	if (OptionValueTexts[5].IsValid()) OptionValueTexts[5]->SetText(FText::FromString(kOptOverlayLabels[FMath::Clamp(OgOverlayModeIdx, 0, 2)]));
+	if (OptionValueTexts[6].IsValid())
+	{
+		OptionValueTexts[6]->SetText(FText::FromString(bDevModeEnabled ? TEXT("ON") : TEXT("OFF")));
+		OptionValueTexts[6]->SetColorAndOpacity(bDevModeEnabled ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim);
 	}
 }
 
@@ -954,44 +1335,36 @@ void SJakTrilogyLauncher::LaunchContinueTrilogy()
 	{
 		CampaignState = BridgeSubsystem->LoadTrilogyCampaign();
 	}
-	const EJakGameId GameToLaunch = CampaignState.bHasSavedProgress ? CampaignState.LastGame : EJakGameId::Jak1;
-	const int32 Idx = FMath::Clamp(static_cast<int32>(GameToLaunch) - 1, 0, 2);
-	const FString Checkpoint = (CampaignState.bHasSavedProgress && !CampaignState.LastCheckpoints[Idx].IsEmpty())
-		? CampaignState.LastCheckpoints[Idx]
-		: FString();
-	OnSelectGameDelegate.ExecuteIfBound(GameToLaunch, false, Checkpoint);
+	const EJakGameId GameToLaunch = CampaignState.bHasSavedProgress
+		? CampaignState.LastGame
+		: Chapters[FMath::Clamp(SelectedGameIdx, 0, 2)].GameId;
+	OnSelectGameDelegate.ExecuteIfBound(GameToLaunch, EJakLaunchMode::Continue, FString());
 }
 
 void SJakTrilogyLauncher::ActivateRow(int32 RowIdx)
 {
-	const bool bStoryIntro = (StartModeIdx == 1);
+	const EJakGameId TargetGame = Chapters[FMath::Clamp(SelectedGameIdx, 0, 2)].GameId;
 	switch (RowIdx)
 	{
 		case 0:
 			LaunchContinueTrilogy();
 			break;
 		case 1:
-			OnSelectGameDelegate.ExecuteIfBound(EJakGameId::Jak1, bStoryIntro, FString());
+			OnSelectGameDelegate.ExecuteIfBound(TargetGame, EJakLaunchMode::NewGameCutscenes, FString());
 			break;
 		case 2:
-			OnSelectGameDelegate.ExecuteIfBound(EJakGameId::Jak2, bStoryIntro, FString());
+			SetActiveDrawer(ActiveDrawer == EJakLobbyDrawer::LoadGame ? EJakLobbyDrawer::None : EJakLobbyDrawer::LoadGame);
 			break;
 		case 3:
-			OnSelectGameDelegate.ExecuteIfBound(EJakGameId::Jak3, bStoryIntro, FString());
+			OnSelectGameDelegate.ExecuteIfBound(TargetGame, EJakLaunchMode::OriginalTitle, FString());
 			break;
 		case 4:
-			CycleStartMode(1);
+			SetActiveDrawer(ActiveDrawer == EJakLobbyDrawer::Options ? EJakLobbyDrawer::None : EJakLobbyDrawer::Options);
 			break;
 		case 5:
-			CycleVisualGrade(1);
+			SetActiveDrawer(ActiveDrawer == EJakLobbyDrawer::Setup ? EJakLobbyDrawer::None : EJakLobbyDrawer::Setup);
 			break;
 		case 6:
-			ToggleDevMode();
-			break;
-		case 7:
-			ToggleSetupDrawer(!bSetupDrawerOpen);
-			break;
-		case 8:
 			OnQuitDelegate.ExecuteIfBound();
 			break;
 		default:
@@ -1022,6 +1395,16 @@ FReply SJakTrilogyLauncher::OnKeyDown(const FGeometry& MyGeometry, const FKeyEve
 		SetFocusedRow((FocusedRowIdx + 1) % NumMenuRows);
 		return FReply::Handled();
 	}
+	if (Key == EKeys::Q || Key == EKeys::Gamepad_LeftShoulder)
+	{
+		CycleSelectedChapter(-1);
+		return FReply::Handled();
+	}
+	if (Key == EKeys::E || Key == EKeys::Gamepad_RightShoulder)
+	{
+		CycleSelectedChapter(1);
+		return FReply::Handled();
+	}
 	if (Key == EKeys::Left || Key == EKeys::A || Key == EKeys::Gamepad_DPad_Left)
 	{
 		StepFocusedRow(-1);
@@ -1039,14 +1422,14 @@ FReply SJakTrilogyLauncher::OnKeyDown(const FGeometry& MyGeometry, const FKeyEve
 	}
 	if (Key == EKeys::O)
 	{
-		ToggleSetupDrawer(!bSetupDrawerOpen);
+		SetActiveDrawer(ActiveDrawer == EJakLobbyDrawer::Setup ? EJakLobbyDrawer::None : EJakLobbyDrawer::Setup);
 		return FReply::Handled();
 	}
 	if (Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right)
 	{
-		if (bSetupDrawerOpen)
+		if (ActiveDrawer != EJakLobbyDrawer::None)
 		{
-			ToggleSetupDrawer(false);
+			SetActiveDrawer(EJakLobbyDrawer::None);
 		}
 		else
 		{
@@ -1057,7 +1440,7 @@ FReply SJakTrilogyLauncher::OnKeyDown(const FGeometry& MyGeometry, const FKeyEve
 	return FReply::Unhandled();
 }
 
-void SJakTrilogyLauncher::LoadRemasterVisualGrade()
+void SJakTrilogyLauncher::LoadRemasterSettings()
 {
 	const FString SavePath = FPaths::ProjectSavedDir() / TEXT("Config/JakRemasterSettings.json");
 	FString JsonStr;
@@ -1067,17 +1450,21 @@ void SJakTrilogyLauncher::LoadRemasterVisualGrade()
 	}
 	TSharedPtr<FJsonObject> Root;
 	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
-	if (FJsonSerializer::Deserialize(Reader, Root) && Root.IsValid())
+	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
 	{
-		int32 Val = 0;
-		if (Root->TryGetNumberField(TEXT("VisualGradeIdx"), Val))
-		{
-			VisualGradeIdx = FMath::Clamp(Val, 0, UE_ARRAY_COUNT(kLauncherGradeNames) - 1);
-		}
+		return;
 	}
+	int32 Val = 0;
+	if (Root->TryGetNumberField(TEXT("QualityPresetIdx"), Val)) QualityPresetIdx = FMath::Clamp(Val, 0, UE_ARRAY_COUNT(kOptQualityLabels) - 1);
+	if (Root->TryGetNumberField(TEXT("ResScaleIdx"), Val)) ResScaleIdx = FMath::Clamp(Val, 0, UE_ARRAY_COUNT(kOptResScaleLabels) - 1);
+	if (Root->TryGetNumberField(TEXT("VisualGradeIdx"), Val)) VisualGradeIdx = FMath::Clamp(Val, 0, UE_ARRAY_COUNT(kOptGradeLabels) - 1);
+	if (Root->TryGetNumberField(TEXT("HudModeIdx"), Val)) HudModeIdx = FMath::Clamp(Val, 0, UE_ARRAY_COUNT(kOptHudModeLabels) - 1);
+	if (Root->TryGetNumberField(TEXT("OgOverlayModeIdx"), Val)) OgOverlayModeIdx = FMath::Clamp(Val, 0, UE_ARRAY_COUNT(kOptOverlayLabels) - 1);
+	bool bAuth = bUseAuthenticChars;
+	if (Root->TryGetBoolField(TEXT("bUseAuthenticChars"), bAuth)) bUseAuthenticChars = bAuth;
 }
 
-void SJakTrilogyLauncher::SaveRemasterVisualGrade() const
+void SJakTrilogyLauncher::SaveRemasterSettings() const
 {
 	const FString SavePath = FPaths::ProjectSavedDir() / TEXT("Config/JakRemasterSettings.json");
 	TSharedPtr<FJsonObject> Root;
@@ -1091,11 +1478,17 @@ void SJakTrilogyLauncher::SaveRemasterVisualGrade() const
 	{
 		Root = MakeShared<FJsonObject>();
 	}
+	Root->SetNumberField(TEXT("QualityPresetIdx"), QualityPresetIdx);
+	Root->SetNumberField(TEXT("ResScaleIdx"), ResScaleIdx);
 	Root->SetNumberField(TEXT("VisualGradeIdx"), VisualGradeIdx);
+	Root->SetBoolField(TEXT("bUseAuthenticChars"), bUseAuthenticChars);
+	Root->SetNumberField(TEXT("HudModeIdx"), HudModeIdx);
+	Root->SetNumberField(TEXT("OgOverlayModeIdx"), OgOverlayModeIdx);
 	FString OutJson;
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJson);
 	if (FJsonSerializer::Serialize(Root.ToSharedRef(), Writer))
 	{
+		IFileManager::Get().MakeDirectory(*FPaths::GetPath(SavePath), true);
 		FFileHelper::SaveStringToFile(OutJson, *SavePath);
 	}
 }

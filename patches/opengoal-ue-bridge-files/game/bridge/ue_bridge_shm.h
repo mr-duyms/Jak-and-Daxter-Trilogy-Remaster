@@ -9,7 +9,7 @@ bool ue_bridge_init();
 void ue_bridge_shutdown();
 
 void ue_bridge_begin_frame();
-void ue_bridge_add_merc_actor(const DmaTransfer& setup, const char* level_name);
+bool ue_bridge_add_merc_actor(const DmaTransfer& setup, const char* level_name);
 void ue_bridge_add_sprite(float x,
                           float y,
                           float z,

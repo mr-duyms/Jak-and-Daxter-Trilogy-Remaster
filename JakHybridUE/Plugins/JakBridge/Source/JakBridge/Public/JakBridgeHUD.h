@@ -51,6 +51,9 @@ private:
 	void DrawTrilogyHud(const JakBridgeFrameSlot& Frame, EJakGameId GameId, float CanvasW, float CanvasH, float HudAlpha);
 	void DrawProgressRingMenu(const JakBridgeFrameSlot& Frame);
 	void UpdateAndDrawOgOverlay(UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot& Frame);
+	void MountOgPillBar(APlayerController* PC, UJakBridgeSubsystem* Bridge);
+	void UnmountOgPillBar();
+	void HandleOriginalMenuOverlayUX(APlayerController* PC, UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot& Frame);
 	void DrawTrilogyGameplayOverlays(const JakBridgeFrameSlot& Frame, UJakBridgeSubsystem* Bridge);
 	void TickAutoVerifyPhase12(APlayerController* PC, UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot& Frame);
 
@@ -163,6 +166,7 @@ private:
 
 	TSharedPtr<class SJakRemasterMenu> RemasterMenuWidget;
 	TSharedPtr<class SWidget> RemasterMenuViewportHost;
+	TSharedPtr<class SWidget> OgPillBarViewportHost;
 
 	int32 AutoVerifyMenuMode = 0;
 	int32 AutoVerifyPhase12Mode = 0;
@@ -187,6 +191,13 @@ private:
 	bool bCapturedP1Action = false;
 	bool bCapturedP2Progress = false;
 	bool bCapturedP2Remaster = false;
+	bool bOgMenuCursorActive = false;
+	bool bAutoPulseStart = false;
+	bool bSentAutoPulseStart = false;
+	int32 AutoPulseWaitTicks = 0;
+	int32 AutoPulseSettledTicks = 0;
+	bool bCapturedOriginalMenuShot = false;
+	FString AutoShotOverridePath;
 
 	TWeakObjectPtr<AJakBridgeWorldManager> CachedWorldManager;
 };

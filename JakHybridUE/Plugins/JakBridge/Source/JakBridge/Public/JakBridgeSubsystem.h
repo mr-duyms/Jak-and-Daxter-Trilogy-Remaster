@@ -17,6 +17,15 @@ enum class EJakGameId : uint8
 	Jak3 = 3,
 };
 
+UENUM(BlueprintType)
+enum class EJakLaunchMode : uint8
+{
+	Continue = 0,
+	NewGameCutscenes = 1,
+	OriginalTitle = 2,
+	FastSandbox = 3,
+};
+
 struct FJakTrilogyCampaignState
 {
 	EJakGameId LastGame = EJakGameId::Jak1;
@@ -77,15 +86,21 @@ public:
 	void SendContinueWarp(const FString& ContinueName);
 	void RestartBridge();
 	void PulseOpenGoalStart();
+	void PulseOriginalMenuButton(uint16 BtnMask, int32 Frames = 3);
+	bool IsOriginalMenuOrTitleOpen() const;
+	bool IsCutsceneActive() const;
 	void SetOverlayAlways(bool bAlways) { bOverlayAlways = bAlways; }
 	bool IsOverlayAlways() const { return bOverlayAlways; }
-	void SetNextLaunchStoryIntro(bool bEnable) { bNextLaunchStoryIntro = bEnable; }
-	bool GetNextLaunchStoryIntro() const { return bNextLaunchStoryIntro; }
+	void SetNextLaunchMode(EJakLaunchMode Mode) { NextLaunchMode = Mode; }
+	EJakLaunchMode GetNextLaunchMode() const { return NextLaunchMode; }
+	void SetNextLaunchStoryIntro(bool bEnable) { NextLaunchMode = bEnable ? EJakLaunchMode::NewGameCutscenes : EJakLaunchMode::FastSandbox; }
+	bool GetNextLaunchStoryIntro() const { return NextLaunchMode == EJakLaunchMode::NewGameCutscenes; }
 	void SetPendingContinueWarp(const FString& ContinueName) { PendingContinueWarp = ContinueName; }
 	void SendBoatZoomerMode(int32 Mode);
 	void SendTrilogyPower(const FString& PowerCmd);
 	bool CopyLatestOverlay(TArray<uint8>& OutRGBA, uint32& OutWidth, uint32& OutHeight, bool& bOutActive, uint64& InOutLastSeq);
 	bool TransitionToTrilogyChapter(UWorld* World, EJakGameId TargetGame, bool bStoryIntro = false, const FString& OptionalCheckpoint = TEXT(""));
+	bool TransitionToTrilogyChapterWithMode(UWorld* World, EJakGameId TargetGame, EJakLaunchMode LaunchMode, const FString& OptionalCheckpoint = TEXT(""));
 	bool IsGameReady(EJakGameId Game) const;
 	FString GetProjectRootDir() const;
 	FString GetCampaignSavePath() const;
@@ -146,13 +161,15 @@ private:
 	bool bDevModeEnabled = false;
 	bool bAmbientLauncherMode = false;
 	bool bOverlayAlways = false;
-	bool bNextLaunchStoryIntro = false;
+	EJakLaunchMode NextLaunchMode = EJakLaunchMode::FastSandbox;
 	FString PendingContinueWarp;
 	double LastCampaignSaveTime = 0.0;
 	FString LastSavedCampaignKey;
 	double MenuCloseCooldownUntil = 0.0;
 	float FovOffsetDeg = 0.0f;
 	int32 PulseStartFrames = 0;
+	uint16 PulsedMenuButtons = 0;
+	int32 PulsedMenuButtonFrames = 0;
 	uint16 SynthButtons = 0;
 	uint8 SynthLX = 127;
 	uint8 SynthLY = 127;

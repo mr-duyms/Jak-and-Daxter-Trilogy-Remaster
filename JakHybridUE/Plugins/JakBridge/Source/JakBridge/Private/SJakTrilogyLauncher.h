@@ -7,18 +7,25 @@
 #include "Widgets/SCompoundWidget.h"
 
 class SBorder;
-class SButton;
 class SScrollBox;
 class STextBlock;
 
-DECLARE_DELEGATE_ThreeParams(FOnJakTrilogyGameSelected, EJakGameId, bool /*bStoryIntro*/, FString /*OptionalCheckpoint*/);
+DECLARE_DELEGATE_ThreeParams(FOnJakTrilogyGameSelected, EJakGameId, EJakLaunchMode /*LaunchMode*/, FString /*OptionalCheckpoint*/);
 DECLARE_DELEGATE_OneParam(FOnJakTrilogyDevModeToggled, bool);
 DECLARE_DELEGATE(FOnJakTrilogyQuit);
 
+enum class EJakLobbyDrawer : uint8
+{
+	None = 0,
+	LoadGame = 1,
+	Options = 2,
+	Setup = 3,
+};
+
 /**
- * Minimalist Witcher 3-inspired Trilogy Launcher rendered transparently in UE5 Slate
- * over a live 3D Sandover Village scene with Jak & Daxter idling in real time,
- * supporting SDL3/XInput controllers, unified Trilogy Continue, and BYO-ISO Setup & Custom Overrides.
+ * Full-featured Trilogy Lobby rendered cleanly in UE5 Slate over the live Sandover backdrop.
+ * Uses the stylised Ottselesque display font throughout the Lobby rail, Chapter Selector,
+ * and Load Game drawer, while keeping technical Settings/Options rows clean and legible.
  */
 class SJakTrilogyLauncher : public SCompoundWidget
 {
@@ -52,21 +59,21 @@ private:
 		FString ZoneBadge;
 	};
 
-	// 0:Continue Trilogy, 1:Jak1, 2:Jak2, 3:Jak3, 4:StartMode, 5:ColorGrade, 6:DevMode, 7:Setup&Overrides, 8:Quit
-	static constexpr int32 NumMenuRows = 9;
+	// 0:Continue, 1:New Game, 2:Load Game, 3:Original Title Menu, 4:Options, 5:Setup & Overrides, 6:Quit
+	static constexpr int32 NumMenuRows = 7;
 
 	void SetFocusedRow(int32 NewIdx);
 	void StepFocusedRow(int32 StepDir);
+	void CycleSelectedChapter(int32 StepDir);
+	void SetActiveDrawer(EJakLobbyDrawer Drawer);
 	void RefreshSelectionVisuals();
 	void RefreshGameBadgesAndOverrides();
-	void CycleStartMode(int32 StepDir);
-	void CycleVisualGrade(int32 StepDir);
-	void ToggleDevMode();
-	void ToggleSetupDrawer(bool bOpen);
+	void RefreshLoadSlots();
+	void StepOptionRow(int32 OptIdx, int32 StepDir);
 	void ActivateRow(int32 RowIdx);
 	void LaunchContinueTrilogy();
-	void LoadRemasterVisualGrade();
-	void SaveRemasterVisualGrade() const;
+	void LoadRemasterSettings();
+	void SaveRemasterSettings() const;
 
 	FReply HandleBrowseIsoClicked();
 	FReply HandleRunSetupClicked();
@@ -83,10 +90,16 @@ private:
 
 	int32 FocusedRowIdx = 0;
 	int32 SelectedGameIdx = 0; // 0=Jak1, 1=Jak2, 2=Jak3
-	int32 StartModeIdx = 0;    // 0=Fast World, 1=Full OG Title & Intro
-	int32 VisualGradeIdx = 0;  // 0=Auto Biome, 1=Tropical Vibrant, 2=Golden Sunset, 3=Crisp Classic HD
+	EJakLobbyDrawer ActiveDrawer = EJakLobbyDrawer::None;
+
+	// Persisted settings shared with JakRemasterSettings.json
+	int32 QualityPresetIdx = 2;   // High (Remaster)
+	int32 ResScaleIdx = 2;        // 75%
+	int32 VisualGradeIdx = 0;     // Auto Biome
+	bool bUseAuthenticChars = true;
+	int32 HudModeIdx = 0;         // Auto-Hide (OG)
+	int32 OgOverlayModeIdx = 0;   // Auto (OG Menus & Cutscenes)
 	bool bDevModeEnabled = false;
-	bool bSetupDrawerOpen = false;
 	bool bGameReady[3] = { false, false, false };
 
 	FJakTrilogyCampaignState CampaignState;
@@ -118,14 +131,23 @@ private:
 	TSharedPtr<SBorder> RowAccentBars[NumMenuRows];
 	TSharedPtr<STextBlock> RowTitleTexts[NumMenuRows];
 	TSharedPtr<STextBlock> ContinueValueText;
-	TSharedPtr<STextBlock> GameBadgeTexts[3];
-	TSharedPtr<STextBlock> StartModeValueText;
-	TSharedPtr<STextBlock> VisualGradeValueText;
-	TSharedPtr<STextBlock> DevModeValueText;
+	TSharedPtr<STextBlock> LoadDrawerValueText;
+	TSharedPtr<STextBlock> OptionsDrawerValueText;
 	TSharedPtr<STextBlock> SetupDrawerValueText;
+
+	TSharedPtr<SBorder> ChapterStripBorder;
+	TSharedPtr<STextBlock> ChapterSelectorTitleText;
+	TSharedPtr<STextBlock> ChapterReadyBadgeText;
 	TSharedPtr<STextBlock> ChapterSubtitleText;
 	TSharedPtr<STextBlock> ChapterZoneCountText;
 	TSharedPtr<STextBlock> ControllerBadgeText;
+
+	TSharedPtr<SBorder> LoadDrawerBorder;
+	TSharedPtr<STextBlock> LoadSlotTitleTexts[4];
+	TSharedPtr<STextBlock> LoadSlotMetaTexts[4];
+
+	TSharedPtr<SBorder> OptionsDrawerBorder;
+	TSharedPtr<STextBlock> OptionValueTexts[7];
 
 	TSharedPtr<SBorder> SetupDrawerBorder;
 	TSharedPtr<STextBlock> IsoPathText;

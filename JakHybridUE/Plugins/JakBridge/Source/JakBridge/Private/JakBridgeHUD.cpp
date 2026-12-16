@@ -3,6 +3,7 @@
 #include "JakBridgeSubsystem.h"
 #include "JakBridgeWorldManager.h"
 #include "JakCoordMath.h"
+#include "JakBridgeStyleHelpers.h"
 #include "SJakRemasterMenu.h"
 
 #include "CanvasItem.h"
@@ -32,7 +33,12 @@
 #include "Serialization/JsonWriter.h"
 #include "TextureResource.h"
 #include "UnrealClient.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/SBoxPanel.h"
 #include "Widgets/SWeakWidget.h"
+#include "Widgets/Text/STextBlock.h"
 
 #if WITH_EDITOR
 #include "ShaderCompiler.h"
@@ -336,6 +342,12 @@ void AJakBridgeHUD::BeginPlay()
 	Super::BeginPlay();
 	FParse::Value(FCommandLine::Get(), TEXT("JakAutoVerifyMenu="), AutoVerifyMenuMode);
 	FParse::Value(FCommandLine::Get(), TEXT("JakAutoVerifyPhase12="), AutoVerifyPhase12Mode);
+	bAutoPulseStart = FParse::Param(FCommandLine::Get(), TEXT("JakAutoPulseStart"));
+	bSentAutoPulseStart = false;
+	AutoPulseWaitTicks = 0;
+	AutoPulseSettledTicks = 0;
+	bCapturedOriginalMenuShot = false;
+	FParse::Value(FCommandLine::Get(), TEXT("JakAutoShot="), AutoShotOverridePath);
 	int32 AuthFlag = 1;
 	FParse::Value(FCommandLine::Get(), TEXT("JakAuthenticChars="), AuthFlag);
 	bUseAuthenticChars = (AuthFlag > 0);
@@ -444,6 +456,7 @@ AJakBridgeWorldManager* AJakBridgeHUD::FindWorldManager()
 
 void AJakBridgeHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	UnmountOgPillBar();
 	UnmountMenuWidget();
 	Super::EndPlay(EndPlayReason);
 }
@@ -595,10 +608,10 @@ int32 AJakBridgeHUD::GetTabRowCount(int32 TabIdx) const
 {
 	switch (TabIdx)
 	{
-		case 0:  return 20; // Settings (+ OG Overlay Mode + Return to Trilogy Hub + Quit to Desktop)
+		case 0:  return 21; // Settings (+ Open Original PS2 Menu + Return to Trilogy Hub + Quit to Desktop)
 		case 1:  return IsJak1Active() ? 15 : 14; // Dev Options + Zoomer Boat + Cross-Game Powers + Chapter Jump
 		case 2:  return 2;  // Progress & Saves actions
-		default: return 20;
+		default: return 21;
 	}
 }
 
@@ -1051,7 +1064,14 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				}
 				break;
 			}
-			case 18: // Return to Trilogy Hub
+			case 18: // Open Original PS2 Menu
+				if (bFromConfirm)
+				{
+					SetMenuOpen(PC, Bridge, false);
+					if (Bridge) Bridge->PulseOpenGoalStart();
+				}
+				break;
+			case 19: // Return to Trilogy Hub
 				if (bFromConfirm)
 				{
 					SetMenuOpen(PC, Bridge, false);
@@ -1062,7 +1082,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 					}
 				}
 				break;
-			case 19: // Quit to Desktop
+			case 20: // Quit to Desktop
 				if (bFromConfirm)
 				{
 					if (Bridge) Bridge->StopBridge();
@@ -1557,9 +1577,9 @@ void AJakBridgeHUD::DrawInGameHUD(
 		const bool bDevMode = (Bridge && Bridge->IsDevModeEnabled());
 		const FString CtrlTag = (Frame.world.sdl_connected != 0) ? UTF8_TO_TCHAR(Frame.world.controller_name) : TEXT("Keyboard/Mouse");
 		const FString Prompt = bDevMode
-			? FString::Printf(TEXT("DEV MODE  |  F8 / F12 / L3+R3: Capture Bug Report  |  [ESC / TAB] Menu  |  %s"), *CtrlTag)
-			: FString::Printf(TEXT("[H / L2] HUD   |   [ESC / TAB] Menu   |   [F9] Dev Coords   |   [F8] Bug Snap   |   %s"), *CtrlTag);
-		const float Pw = bDevMode ? 730.0f : 680.0f;
+			? FString::Printf(TEXT("DEV MODE  |  F8 / L3+R3: Bug Snap  |  [ESC] PS2 Menu  |  [F1 / TAB] Settings  |  %s"), *CtrlTag)
+			: FString::Printf(TEXT("[H / L2] HUD  |  [ESC] PS2 Menu  |  [F1 / TAB] Settings  |  [F9] Dev  |  %s"), *CtrlTag);
+		const float Pw = bDevMode ? 760.0f : 720.0f;
 		DrawRect(kColObsidian, CanvasW - Pw - 24.0f, CanvasH - 46.0f, Pw, 28.0f);
 		DrawText(Prompt, bDevMode ? kColGold : kColMuted, CanvasW - Pw - 12.0f, CanvasH - 40.0f, GEngine->GetSmallFont(), 0.88f);
 	}
@@ -1823,6 +1843,7 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 			{ EJakMenuRowKind::Stepper, TEXT("OG Overlay Mode"),        kOgOverlayLabels[FMath::Clamp(OgOverlayModeIdx, 0, 2)] },
 			{ EJakMenuRowKind::Stepper, TEXT("Time of Day"),            kTodLabels[FMath::Clamp(TimeOfDayPresetIdx, 0, 6)] },
 			{ EJakMenuRowKind::Stepper, TEXT("Camera FOV"),             kFovLabels[FMath::Clamp(FovModeIdx, 0, 3)] },
+			{ EJakMenuRowKind::Action,  TEXT("Open Original PS2 Menu"), TEXT("") },
 			{ EJakMenuRowKind::Action,  TEXT("Return to Trilogy Hub"),  TEXT("") },
 			{ EJakMenuRowKind::Action,  TEXT("Quit to Desktop"),        TEXT("") },
 		};
@@ -1894,8 +1915,46 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 
 void AJakBridgeHUD::TickAutoVerifyPhase12(APlayerController* PC, UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot& Frame)
 {
-	if ((AutoVerifyPhase12Mode <= 0 && AutoContinueWarp.IsEmpty()) || Frame.frame_seq < 60)
+	if ((AutoVerifyPhase12Mode <= 0 && AutoContinueWarp.IsEmpty() && !bAutoPulseStart) || Frame.frame_seq < 60)
 	{
+		return;
+	}
+
+	if (bAutoPulseStart)
+	{
+		if (!bSentAutoPulseStart && Frame.frame_seq >= 85)
+		{
+			bSentAutoPulseStart = true;
+			AutoPulseWaitTicks = 0;
+			AutoPulseSettledTicks = 0;
+			Bridge->PulseOpenGoalStart();
+			return;
+		}
+		if (bSentAutoPulseStart)
+		{
+			AutoPulseWaitTicks++;
+			if ((bOverlayActive && Bridge->IsOriginalMenuOrTitleOpen()) || AutoPulseWaitTicks >= 90)
+			{
+				AutoPulseSettledTicks++;
+			}
+			if (!bCapturedOriginalMenuShot && AutoPulseSettledTicks >= 25)
+			{
+				bCapturedOriginalMenuShot = true;
+				const FString TargetShot = AutoShotOverridePath.IsEmpty()
+					? GetToolsOutputPath(TEXT("verify_original_menu.png"))
+					: AutoShotOverridePath;
+				UE_LOG(LogJakBridge, Log, TEXT("[AutoPulseStart] Capturing OG Pause Ring (overlay=%d %ux%u prog=%u mode=%u seq=%llu) -> %s"),
+					bOverlayActive ? 1 : 0, OverlayTexW, OverlayTexH,
+					Frame.world.progress_active, Frame.world.master_mode,
+					static_cast<unsigned long long>(Frame.frame_seq), *TargetShot);
+				FScreenshotRequest::RequestScreenshot(TargetShot, true, false);
+			}
+			else if (bCapturedOriginalMenuShot && AutoPulseSettledTicks >= 42)
+			{
+				Bridge->StopBridge();
+				FGenericPlatformMisc::RequestExit(false);
+			}
+		}
 		return;
 	}
 
@@ -2365,16 +2424,28 @@ void AJakBridgeHUD::DrawHUD()
 		(PC && (PC->WasInputKeyJustPressed(EKeys::H) || PC->WasInputKeyJustPressed(EKeys::Gamepad_LeftTrigger) || PC->WasInputKeyJustPressed(EKeys::Gamepad_RightThumbstick))) ||
 		SdlJustPressed(JAK_BTN_L2) || SdlJustPressed(JAK_BTN_R3));
 
-	const bool bGoalRingOpen = (Frame.world.progress_active != 0 || Frame.world.master_mode == JAK_MODE_PROGRESS);
+	const bool bGoalRingOpen = Bridge->IsOriginalMenuOrTitleOpen();
 
-	// Unified Remaster Menu toggle (Esc / Tab / P / Share). Controller Start passes straight to OpenGOAL PS2 Progress Ring!
-	const bool bTogglePressed = !bGoalRingOpen && (
-		(PC && (PC->WasInputKeyJustPressed(EKeys::Escape) || PC->WasInputKeyJustPressed(EKeys::Tab) || PC->WasInputKeyJustPressed(EKeys::P))) ||
+	// Esc toggles Original PS2 Pause Ring (or closes Remaster Settings if open); F1/Tab/P/Select toggles Remaster Settings.
+	const bool bRemasterTogglePressed =
+		(PC && (PC->WasInputKeyJustPressed(EKeys::F1) || PC->WasInputKeyJustPressed(EKeys::Tab) || PC->WasInputKeyJustPressed(EKeys::P))) ||
 		(!bUseSdlCtrl && PC && PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)) ||
-		SdlJustPressed(JAK_BTN_SELECT));
+		SdlJustPressed(JAK_BTN_SELECT);
+	const bool bEscPressed = (PC && PC->WasInputKeyJustPressed(EKeys::Escape));
 
 	bool bJustOpenedMenu = false;
-	if (bTogglePressed)
+	if (bEscPressed)
+	{
+		if (bMenuOpen)
+		{
+			SetMenuOpen(PC, Bridge, false);
+		}
+		else
+		{
+			Bridge->PulseOpenGoalStart();
+		}
+	}
+	else if (bRemasterTogglePressed)
 	{
 		const bool bNextOpen = !bMenuOpen;
 		SetMenuOpen(PC, Bridge, bNextOpen);
@@ -2580,8 +2651,12 @@ void AJakBridgeHUD::DrawHUD()
 
 	PrevSdlButtons = CurrSdl;
 
-	DrawInGameHUD(Frame, Bridge, UE_Fps, CtrlName, bHudRevealPressed);
+	if (!Bridge->IsOriginalMenuOrTitleOpen())
+	{
+		DrawInGameHUD(Frame, Bridge, UE_Fps, CtrlName, bHudRevealPressed);
+	}
 	UpdateAndDrawOgOverlay(Bridge, Frame);
+	HandleOriginalMenuOverlayUX(PC, Bridge, Frame);
 	DrawTrilogyGameplayOverlays(Frame, Bridge);
 
 	if (bMenuOpen)
@@ -2654,6 +2729,203 @@ void AJakBridgeHUD::UpdateAndDrawOgOverlay(UJakBridgeSubsystem* Bridge, const Ja
 			FLinearColor::White);
 		Tile.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Tile);
+	}
+}
+
+void AJakBridgeHUD::MountOgPillBar(APlayerController* PC, UJakBridgeSubsystem* Bridge)
+{
+	UWorld* World = GetWorld();
+	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	if (!Viewport || OgPillBarViewportHost.IsValid() || !Bridge)
+	{
+		return;
+	}
+
+	const FSlateBrush* WhiteBrush = FCoreStyle::Get().GetBrush("WhiteBrush");
+	static FButtonStyle PillBtnStyle;
+	static bool bInitStyle = false;
+	if (!bInitStyle)
+	{
+		bInitStyle = true;
+		PillBtnStyle = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder");
+		FSlateBrush BNorm = *WhiteBrush;
+		BNorm.TintColor = FSlateColor(FLinearColor(0.02f, 0.03f, 0.055f, 0.88f));
+		FSlateBrush BHov = *WhiteBrush;
+		BHov.TintColor = FSlateColor(FLinearColor(0.91f, 0.725f, 0.28f, 0.34f));
+		FSlateBrush BPress = *WhiteBrush;
+		BPress.TintColor = FSlateColor(FLinearColor(0.91f, 0.725f, 0.28f, 0.56f));
+		PillBtnStyle.SetNormal(BNorm);
+		PillBtnStyle.SetHovered(BHov);
+		PillBtnStyle.SetPressed(BPress);
+		PillBtnStyle.SetNormalPadding(FMargin(0.0f));
+		PillBtnStyle.SetPressedPadding(FMargin(0.0f));
+	}
+
+	struct FPillDef
+	{
+		const TCHAR* Label;
+		uint16 BtnMask;
+		int32 Special;
+	};
+	static const FPillDef kPills[] = {
+		{ TEXT("PREV"),          JAK_BTN_DLEFT,    0 },
+		{ TEXT("NEXT"),          JAK_BTN_DRIGHT,   0 },
+		{ TEXT("UP"),            JAK_BTN_DUP,      0 },
+		{ TEXT("DOWN"),          JAK_BTN_DDOWN,    0 },
+		{ TEXT("SELECT"),        JAK_BTN_CROSS,    0 },
+		{ TEXT("BACK"),          JAK_BTN_TRIANGLE, 0 },
+		{ TEXT("SETTINGS - F1"), 0,                1 },
+		{ TEXT("LOBBY"),         0,                2 },
+	};
+
+	const FSlateFontInfo PillFont = JakStyleHelpers::GetMenuDisplayFont(14.0f, true);
+	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+	for (int32 i = 0; i < UE_ARRAY_COUNT(kPills); ++i)
+	{
+		const FPillDef& Def = kPills[i];
+		const uint16 Mask = Def.BtnMask;
+		const int32 Special = Def.Special;
+		Row->AddSlot()
+		.AutoWidth()
+		.Padding(FMargin(i == 0 ? 0.0f : 8.0f, 0.0f, 0.0f, 0.0f))
+		[
+			SNew(SBorder)
+			.BorderImage(WhiteBrush)
+			.BorderBackgroundColor(kColTeal)
+			.Padding(FMargin(0.0f, 0.0f, 0.0f, 2.0f))
+			[
+				SNew(SButton)
+				.ButtonStyle(&PillBtnStyle)
+				.IsFocusable(false)
+				.ContentPadding(FMargin(14.0f, 6.0f))
+				.OnClicked_Lambda([this, Mask, Special]() -> FReply
+				{
+					UGameInstance* GI = GetGameInstance();
+					UJakBridgeSubsystem* B = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+					APlayerController* OwnPC = GetOwningPlayerController();
+					if (Special == 1)
+					{
+						SetMenuOpen(OwnPC, B, true);
+					}
+					else if (Special == 2)
+					{
+						if (B) B->StopBridge();
+						if (UWorld* W = GetWorld())
+						{
+							UGameplayStatics::OpenLevel(W, FName(TEXT("/Game/Maps/L_JakTrilogy_Launcher")));
+						}
+					}
+					else if (B && Mask != 0)
+					{
+						B->PulseOriginalMenuButton(Mask, 3);
+					}
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Def.Label))
+					.Font(PillFont)
+					.ColorAndOpacity(kColGold)
+					.ShadowOffset(FVector2D(1.0f, 1.5f))
+					.ShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.90f))
+				]
+			]
+		];
+	}
+
+	OgPillBarViewportHost = SNew(SBox)
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Bottom)
+		.Padding(FMargin(0.0f, 0.0f, 0.0f, 22.0f))
+		[
+			Row
+		];
+	Viewport->AddViewportWidgetContent(OgPillBarViewportHost.ToSharedRef(), 95);
+}
+
+void AJakBridgeHUD::UnmountOgPillBar()
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (UGameViewportClient* Viewport = World->GetGameViewport())
+		{
+			if (OgPillBarViewportHost.IsValid())
+			{
+				Viewport->RemoveViewportWidgetContent(OgPillBarViewportHost.ToSharedRef());
+			}
+		}
+	}
+	OgPillBarViewportHost.Reset();
+}
+
+void AJakBridgeHUD::HandleOriginalMenuOverlayUX(APlayerController* PC, UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot& Frame)
+{
+	const bool bOgInteractive = Bridge && !bMenuOpen && Bridge->IsOriginalMenuOrTitleOpen();
+	if (bOgInteractive != bOgMenuCursorActive)
+	{
+		bOgMenuCursorActive = bOgInteractive;
+		if (bOgInteractive)
+		{
+			MountOgPillBar(PC, Bridge);
+			if (PC)
+			{
+				PC->SetShowMouseCursor(true);
+				FInputModeGameAndUI Mode;
+				Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+				Mode.SetHideCursorDuringCapture(false);
+				PC->SetInputMode(Mode);
+			}
+		}
+		else
+		{
+			UnmountOgPillBar();
+			if (PC && !bMenuOpen)
+			{
+				PC->SetShowMouseCursor(false);
+				FInputModeGameOnly Mode;
+				PC->SetInputMode(Mode);
+			}
+		}
+	}
+
+	if (!bOgInteractive || !PC || !Canvas)
+	{
+		return;
+	}
+
+	float MX = -1.0f;
+	float MY = -1.0f;
+	const bool bHasMouse = PC->GetMousePosition(MX, MY);
+	const float CanvasW = Canvas->ClipX;
+	const float CanvasH = Canvas->ClipY;
+	// Click outside the bottom pill zone navigates the PS2 menu ring directly
+	if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && bHasMouse && CanvasW > 1.0f && MY < (CanvasH - 72.0f))
+	{
+		const float FracX = MX / CanvasW;
+		if (FracX < 0.28f)
+		{
+			Bridge->PulseOriginalMenuButton(JAK_BTN_DLEFT, 3);
+		}
+		else if (FracX > 0.72f)
+		{
+			Bridge->PulseOriginalMenuButton(JAK_BTN_DRIGHT, 3);
+		}
+		else
+		{
+			Bridge->PulseOriginalMenuButton(JAK_BTN_CROSS, 3);
+		}
+	}
+	else if (PC->WasInputKeyJustPressed(EKeys::RightMouseButton))
+	{
+		Bridge->PulseOriginalMenuButton(JAK_BTN_TRIANGLE, 3);
+	}
+	else if (PC->WasInputKeyJustPressed(EKeys::MouseScrollUp))
+	{
+		Bridge->PulseOriginalMenuButton(JAK_BTN_DUP, 2);
+	}
+	else if (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))
+	{
+		Bridge->PulseOriginalMenuButton(JAK_BTN_DDOWN, 2);
 	}
 }
 

@@ -211,7 +211,7 @@ index 02653cb0..8ae0ad2f 100644
        glBlendEquation(GL_FUNC_ADD);
      } else if (state.a == GsAlpha::BlendMode::SOURCE && state.b == GsAlpha::BlendMode::SOURCE &&
 diff --git a/game/graphics/opengl_renderer/OpenGLRenderer.cpp b/game/graphics/opengl_renderer/OpenGLRenderer.cpp
-index cc19099d..29c57b67 100644
+index cc19099d..95f66e0f 100644
 --- a/game/graphics/opengl_renderer/OpenGLRenderer.cpp
 +++ b/game/graphics/opengl_renderer/OpenGLRenderer.cpp
 @@ -1,10 +1,14 @@
@@ -297,13 +297,13 @@ index cc19099d..29c57b67 100644
 -    // lg::info("Render: {} start", g_current_renderer);
 -    renderer->render(dma, &m_render_state, bucket_prof);
 +    if (g_ue_bridge_enabled && g_ue_bridge_overlay) {
++      if (bucket_id == 0) {
++        clear_overlay_fbo(m_fbo_state.render_fbo);
++      }
 +      if (bucket_id == (size_t)jak1::BucketId::PRE_SPRITE_TEX) {
 +        ue_bridge_process_jak1_sprite_dma(dma, m_render_state.next_bucket, true);
 +      } else if (bucket_id == (size_t)jak1::BucketId::SPRITE) {
 +        ue_bridge_process_jak1_sprite_dma(dma, m_render_state.next_bucket, false);
-+      }
-+      if (bucket_id == (size_t)jak1::BucketId::DEBUG) {
-+        clear_overlay_fbo(m_fbo_state.render_fbo);
 +      }
 +      const auto cat = m_bucket_categories[bucket_id];
 +      const bool skip_world_gl =
@@ -332,7 +332,7 @@ index cc19099d..29c57b67 100644
 -    // lg::info("Render: {} start", g_current_renderer);
 -    renderer->render(dma, &m_render_state, bucket_prof);
 +    if (g_ue_bridge_enabled && g_ue_bridge_overlay) {
-+      if (bucket_id == (size_t)jak2::BucketId::DEBUG_NO_ZBUF1) {
++      if (bucket_id == 0) {
 +        clear_overlay_fbo(m_fbo_state.render_fbo);
 +      }
 +      const auto cat = m_bucket_categories[bucket_id];
@@ -361,7 +361,7 @@ index cc19099d..29c57b67 100644
 -    // lg::info("Render: {} start", g_current_renderer);
 -    renderer->render(dma, &m_render_state, bucket_prof);
 +    if (g_ue_bridge_enabled && g_ue_bridge_overlay) {
-+      if (bucket_id == (size_t)jak3::BucketId::DEBUG_NO_ZBUF1) {
++      if (bucket_id == 0) {
 +        clear_overlay_fbo(m_fbo_state.render_fbo);
 +      }
 +      const auto cat = m_bucket_categories[bucket_id];
@@ -396,8 +396,35 @@ index 68671105..0814fe93 100644
    GameVersion m_version;
 +  std::vector<u8> m_overlay_readback_buf;
  };
+diff --git a/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp b/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
+index 434ee92f..ffef40d0 100644
+--- a/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
++++ b/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "Generic2.h"
+ #include "game/graphics/gfx.h"
++#include "game/runtime.h"
+ 
+ void Generic2::opengl_setup(ShaderLibrary& shaders) {
+   // create OpenGL objects
+@@ -322,9 +323,11 @@ void Generic2::do_draws(SharedRenderState* render_state, ScopedProfilerNode& pro
+       DrawMode::AlphaBlend::SRC_0_DST_DST,
+   };
+ 
+-  for (int i = 0; i < ALPHA_MODE_COUNT; i++) {
+-    if (m_alpha_draw_enable[i]) {
+-      do_draws_for_alpha(render_state, prof, alpha_order[i], false);
++  if (!(g_ue_bridge_enabled && g_ue_bridge_overlay && !g_ue_bridge_preview)) {
++    for (int i = 0; i < ALPHA_MODE_COUNT; i++) {
++      if (m_alpha_draw_enable[i]) {
++        do_draws_for_alpha(render_state, prof, alpha_order[i], false);
++      }
+     }
+   }
+ 
 diff --git a/game/graphics/opengl_renderer/foreground/Merc2.cpp b/game/graphics/opengl_renderer/foreground/Merc2.cpp
-index 68bebd86..832156a6 100644
+index 68bebd86..54d6d292 100644
 --- a/game/graphics/opengl_renderer/foreground/Merc2.cpp
 +++ b/game/graphics/opengl_renderer/foreground/Merc2.cpp
 @@ -4,7 +4,9 @@
@@ -410,20 +437,217 @@ index 68bebd86..832156a6 100644
  #include "game/graphics/opengl_renderer/background/background_common.h"
  
  #include "third-party/imgui/imgui.h"
-@@ -417,6 +419,13 @@ void Merc2::handle_pc_model(const DmaTransfer& setup,
+@@ -417,6 +419,17 @@ void Merc2::handle_pc_model(const DmaTransfer& setup,
    // This will return a reference to this model's data, plus a reference to the level's data
    // for stuff shared between models of the same level
    auto model_ref = render_state->loader->get_merc_model(name);
++  bool is_hud_or_menu = false;
 +  if (g_ue_bridge_enabled && (g_ue_bridge_preview || g_ue_bridge_overlay)) {
 +    const char* lev_name =
 +        (model_ref && model_ref->level && model_ref->level->level)
 +            ? model_ref->level->level->level_name.c_str()
 +            : "common";
-+    ue_bridge_add_merc_actor(setup, lev_name);
++    is_hud_or_menu = ue_bridge_add_merc_actor(setup, lev_name);
++  }
++  if (g_ue_bridge_enabled && g_ue_bridge_overlay && !g_ue_bridge_preview && !is_hud_or_menu) {
++    return;
 +  }
    if (!model_ref) {
      // it can fail, if the game is faster than the loader. In this case, we just don't draw.
      stats->num_missing_models++;
+diff --git a/game/graphics/opengl_renderer/shaders/merc2.frag b/game/graphics/opengl_renderer/shaders/merc2.frag
+index 67a18f5a..d002af7e 100644
+--- a/game/graphics/opengl_renderer/shaders/merc2.frag
++++ b/game/graphics/opengl_renderer/shaders/merc2.frag
+@@ -46,6 +46,10 @@ void main() {
+   if (ignore_alpha == 0 && color.w < 0.128) {
+     discard;
+   }
++  if (ignore_alpha != 0) {
++    color.a = 1.0;
++  }
++  color.a = clamp(color.a, 0.0, 1.0);
+ 
+    color.xyz = mix(color.xyz, fog_color.rgb, clamp(fog_color.a * fog, 0, 1));
+ }
+diff --git a/game/graphics/opengl_renderer/sprite/Sprite3.cpp b/game/graphics/opengl_renderer/sprite/Sprite3.cpp
+index 9918d76d..e86138a7 100644
+--- a/game/graphics/opengl_renderer/sprite/Sprite3.cpp
++++ b/game/graphics/opengl_renderer/sprite/Sprite3.cpp
+@@ -4,6 +4,7 @@
+ 
+ #include "game/graphics/opengl_renderer/background/background_common.h"
+ #include "game/graphics/opengl_renderer/dma_helpers.h"
++#include "game/runtime.h"
+ 
+ #include "fmt/format.h"
+ #include "third-party/imgui/imgui.h"
+@@ -582,82 +583,88 @@ void Sprite3::draw_debug_window() {
+ void Sprite3::flush_sprites(SharedRenderState* render_state,
+                             ScopedProfilerNode& prof,
+                             bool double_draw) {
+-  glBindVertexArray(m_ogl.vao);
+-
+-  glEnable(GL_PRIMITIVE_RESTART);
+-  glPrimitiveRestartIndex(UINT32_MAX);
+-
+-  // upload vertex buffer
+-  glBindBuffer(GL_ARRAY_BUFFER, m_ogl.vertex_buffer);
+-  glBufferData(GL_ARRAY_BUFFER, m_sprite_idx * sizeof(SpriteVertex3D) * 4, m_vertices_3d.data(),
+-               GL_STREAM_DRAW);
+-
+-  // two passes through the buckets. first to build the index buffer
+-  u32 idx_offset = 0;
+-  for (const auto bucket : m_bucket_list) {
+-    memcpy(&m_index_buffer_data[idx_offset], bucket->ids.data(), bucket->ids.size() * sizeof(u32));
+-    bucket->offset_in_idx_buffer = idx_offset;
+-    idx_offset += bucket->ids.size();
+-  }
+-
+-  // now upload it
+-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ogl.index_buffer);
+-  glBufferData(GL_ELEMENT_ARRAY_BUFFER, idx_offset * sizeof(u32), m_index_buffer_data.data(),
+-               GL_STREAM_DRAW);
+-
+-  // now do draws!
+-  for (const auto bucket : m_bucket_list) {
+-    u32 tbp = bucket->key >> 32;
+-    DrawMode mode;
+-    mode.as_int() = bucket->key & 0xffffffff;
+-
+-    std::optional<u64> tex;
+-    tex = render_state->texture_pool->lookup(tbp);
+-
+-    if (!tex) {
+-      lg::warn("Failed to find texture at {}, using random (sprite)", tbp);
+-      tex = render_state->texture_pool->get_placeholder_texture();
++  const bool skip_world_sprites =
++      (g_ue_bridge_enabled && g_ue_bridge_overlay && !g_ue_bridge_preview && !double_draw);
++  if (!skip_world_sprites) {
++    glBindVertexArray(m_ogl.vao);
++
++    glEnable(GL_PRIMITIVE_RESTART);
++    glPrimitiveRestartIndex(UINT32_MAX);
++
++    // upload vertex buffer
++    glBindBuffer(GL_ARRAY_BUFFER, m_ogl.vertex_buffer);
++    glBufferData(GL_ARRAY_BUFFER, m_sprite_idx * sizeof(SpriteVertex3D) * 4, m_vertices_3d.data(),
++                 GL_STREAM_DRAW);
++
++    // two passes through the buckets. first to build the index buffer
++    u32 idx_offset = 0;
++    for (const auto bucket : m_bucket_list) {
++      memcpy(&m_index_buffer_data[idx_offset], bucket->ids.data(),
++             bucket->ids.size() * sizeof(u32));
++      bucket->offset_in_idx_buffer = idx_offset;
++      idx_offset += bucket->ids.size();
+     }
+-    ASSERT(tex);
+-
+-    glActiveTexture(GL_TEXTURE0);
+-    glBindTexture(GL_TEXTURE_2D, *tex);
+ 
+-    auto settings = setup_opengl_from_draw_mode(mode, GL_TEXTURE0, false);
++    // now upload it
++    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ogl.index_buffer);
++    glBufferData(GL_ELEMENT_ARRAY_BUFFER, idx_offset * sizeof(u32), m_index_buffer_data.data(),
++                 GL_STREAM_DRAW);
+ 
+-    glUniform1f(glGetUniformLocation(render_state->shaders[ShaderId::SPRITE3].id(), "alpha_min"),
+-                double_draw ? settings.aref_first : 0.016);
+-    glUniform1f(glGetUniformLocation(render_state->shaders[ShaderId::SPRITE3].id(), "alpha_max"),
+-                10.f);
+-    glUniform1i(glGetUniformLocation(render_state->shaders[ShaderId::SPRITE3].id(), "tex_T0"), 0);
++    // now do draws!
++    for (const auto bucket : m_bucket_list) {
++      u32 tbp = bucket->key >> 32;
++      DrawMode mode;
++      mode.as_int() = bucket->key & 0xffffffff;
+ 
+-    prof.add_draw_call();
+-    prof.add_tri(2 * (bucket->ids.size() / 5));
++      std::optional<u64> tex;
++      tex = render_state->texture_pool->lookup(tbp);
+ 
+-    glDrawElements(GL_TRIANGLE_STRIP, bucket->ids.size(), GL_UNSIGNED_INT,
+-                   (void*)(bucket->offset_in_idx_buffer * sizeof(u32)));
+-
+-    if (double_draw) {
+-      switch (settings.kind) {
+-        case DoubleDrawKind::NONE:
+-          break;
+-        case DoubleDrawKind::AFAIL_NO_DEPTH_WRITE:
+-          prof.add_draw_call();
+-          prof.add_tri(2 * (bucket->ids.size() / 5));
+-          glUniform1f(
+-              glGetUniformLocation(render_state->shaders[ShaderId::SPRITE3].id(), "alpha_min"),
+-              -10.f);
+-          glUniform1f(
+-              glGetUniformLocation(render_state->shaders[ShaderId::SPRITE3].id(), "alpha_max"),
+-              settings.aref_second);
+-          glDepthMask(GL_FALSE);
+-          glDrawElements(GL_TRIANGLE_STRIP, bucket->ids.size(), GL_UNSIGNED_INT,
+-                         (void*)(bucket->offset_in_idx_buffer * sizeof(u32)));
+-          break;
+-        default:
+-          ASSERT(false);
++      if (!tex) {
++        lg::warn("Failed to find texture at {}, using random (sprite)", tbp);
++        tex = render_state->texture_pool->get_placeholder_texture();
++      }
++      ASSERT(tex);
++
++      glActiveTexture(GL_TEXTURE0);
++      glBindTexture(GL_TEXTURE_2D, *tex);
++
++      auto settings = setup_opengl_from_draw_mode(mode, GL_TEXTURE0, false);
++
++      glUniform1f(glGetUniformLocation(render_state->shaders[ShaderId::SPRITE3].id(), "alpha_min"),
++                  double_draw ? settings.aref_first : 0.016);
++      glUniform1f(glGetUniformLocation(render_state->shaders[ShaderId::SPRITE3].id(), "alpha_max"),
++                  10.f);
++      glUniform1i(glGetUniformLocation(render_state->shaders[ShaderId::SPRITE3].id(), "tex_T0"), 0);
++
++      prof.add_draw_call();
++      prof.add_tri(2 * (bucket->ids.size() / 5));
++
++      glDrawElements(GL_TRIANGLE_STRIP, bucket->ids.size(), GL_UNSIGNED_INT,
++                     (void*)(bucket->offset_in_idx_buffer * sizeof(u32)));
++
++      if (double_draw) {
++        switch (settings.kind) {
++          case DoubleDrawKind::NONE:
++            break;
++          case DoubleDrawKind::AFAIL_NO_DEPTH_WRITE:
++            prof.add_draw_call();
++            prof.add_tri(2 * (bucket->ids.size() / 5));
++            glUniform1f(
++                glGetUniformLocation(render_state->shaders[ShaderId::SPRITE3].id(), "alpha_min"),
++                -10.f);
++            glUniform1f(
++                glGetUniformLocation(render_state->shaders[ShaderId::SPRITE3].id(), "alpha_max"),
++                settings.aref_second);
++            glDepthMask(GL_FALSE);
++            glDrawElements(GL_TRIANGLE_STRIP, bucket->ids.size(), GL_UNSIGNED_INT,
++                           (void*)(bucket->offset_in_idx_buffer * sizeof(u32)));
++            break;
++          default:
++            ASSERT(false);
++        }
+       }
+     }
++    glBindVertexArray(0);
+   }
+ 
+   m_sprite_buckets.clear();
+@@ -665,7 +672,6 @@ void Sprite3::flush_sprites(SharedRenderState* render_state,
+   m_last_bucket_key = UINT64_MAX;
+   m_last_bucket = nullptr;
+   m_sprite_idx = 0;
+-  glBindVertexArray(0);
+ }
+ 
+ void Sprite3::handle_tex0(u64 val,
 diff --git a/game/graphics/pipelines/opengl.cpp b/game/graphics/pipelines/opengl.cpp
 index 166b2e13..4cd978be 100644
 --- a/game/graphics/pipelines/opengl.cpp
@@ -621,7 +845,7 @@ index 166b2e13..4cd978be 100644
        MasterExit = RuntimeExitStatus::EXIT;
        g_gfx_data->sync_cv.notify_all();
 diff --git a/game/kernel/jak1/kmachine.cpp b/game/kernel/jak1/kmachine.cpp
-index a258c8ba..494c52a7 100644
+index a258c8ba..e21e50be 100644
 --- a/game/kernel/jak1/kmachine.cpp
 +++ b/game/kernel/jak1/kmachine.cpp
 @@ -15,6 +15,7 @@
@@ -650,31 +874,73 @@ index a258c8ba..494c52a7 100644
    if (gDiscordRpcEnabled) {
      DiscordRichPresence rpc;
      char state[128];
-@@ -525,6 +537,31 @@ void pc_set_levels(u32 l0, u32 l1) {
+@@ -509,6 +521,15 @@ void update_discord_rpc(u32 discord_info) {
+   }
+ }
+ 
++#ifdef _WIN32
++extern "C" uint64_t _call_goal8_asm_win32(void* fptr,
++                                          u64* arg_table,
++                                          u64 unused_r8,
++                                          u64 pp,
++                                          void* st_ptr,
++                                          void* offset);
++#endif
++
+ void pc_set_levels(u32 l0, u32 l1) {
+   if (!Gfx::GetCurrentRenderer()) {
+     return;
+@@ -525,6 +546,57 @@ void pc_set_levels(u32 l0, u32 l1) {
      levels.push_back(l1s);
    }
  
 +  if (g_ue_bridge_enabled) {
 +    ue_bridge_set_active_levels_hint(l0s.c_str(), l1s.c_str());
 +
-+    char warp_name[64] = {};
-+    if (ue_bridge_consume_continue_warp(warp_name, sizeof(warp_name))) {
-+      u32 gi_sym = intern_from_c("*game-info*").offset;
-+      u32 start_sym = intern_from_c("start").offset;
-+      u32 play_sym = intern_from_c("play").offset;
-+      u32 gi = (gi_sym >= 0x80000u) ? Ptr<Symbol>(gi_sym)->value : 0u;
-+      u32 start_fn = (start_sym >= 0x80000u) ? Ptr<Symbol>(start_sym)->value : 0u;
-+      if (gi >= 0x80000u && gi != s7.offset && start_fn >= 0x80000u && start_fn != s7.offset &&
-+          play_sym >= 0x80000u && play_sym != s7.offset) {
-+        u32 str_ptr = static_cast<u32>(make_string_from_c(warp_name));
-+        u32 gi_type = *Ptr<u32>(gi - 4);
-+        u32 cont_ptr = static_cast<u32>(
-+            call_method_of_type_arg2(gi, Ptr<Type>(gi_type), 18, str_ptr, 0));
-+        if (cont_ptr >= 0x80000u && cont_ptr != s7.offset) {
-+          lg::info("[UEBridge] Warping OpenGOAL to continue point '{}'", warp_name);
-+          call_goal(Ptr<Function>(start_fn), play_sym, cont_ptr, 0, s7.offset, g_ee_main_mem);
-+        } else {
-+          lg::warn("[UEBridge] Continue point '{}' not found by get-continue-by-name", warp_name);
++    u32 dproc_sym = intern_from_c("*dproc*").offset;
++    u32 dproc = (dproc_sym >= 0x80000u) ? Ptr<Symbol>(dproc_sym)->value : 0u;
++    if (dproc >= 0x80000u && dproc != s7.offset) {
++      char warp_name[64] = {};
++      if (ue_bridge_consume_continue_warp(warp_name, sizeof(warp_name))) {
++        const bool is_new_game = (strcmp(warp_name, "__new_game__") == 0);
++        const bool is_title = (strcmp(warp_name, "__title_screen__") == 0);
++        u32 gi_sym = intern_from_c("*game-info*").offset;
++        u32 start_sym = intern_from_c("start").offset;
++        u32 play_sym = intern_from_c("play").offset;
++        u32 game_sym = intern_from_c("game").offset;
++        u32 gi = (gi_sym >= 0x80000u) ? Ptr<Symbol>(gi_sym)->value : 0u;
++        u32 start_fn = (start_sym >= 0x80000u) ? Ptr<Symbol>(start_sym)->value : 0u;
++        if (is_new_game || is_title) {
++          if (gi >= 0x80000u && gi != s7.offset && play_sym >= 0x80000u &&
++              play_sym != s7.offset && game_sym >= 0x80000u && game_sym != s7.offset) {
++            const char* target_cont = is_new_game ? "intro-start" : "title-start";
++            u32 str_ptr = static_cast<u32>(make_string_from_c(target_cont));
++            u32 gi_type = *Ptr<u32>(gi - 4);
++            // Set (-> *game-info* mode) to 'play (offset 0 on game-info)
++            *Ptr<u32>(gi) = play_sym;
++            Ptr<Function> init_fn = Ptr<Type>(gi_type)->get_method(9);
++            lg::info("[UEBridge][Jak1] Starting {} via initialize!('{}')", warp_name, target_cont);
++#ifdef _WIN32
++            u64 args[8] = {gi, game_sym, s7.offset, str_ptr, 0, 0, 0, 0};
++            _call_goal8_asm_win32(init_fn.c(), args, 0, dproc,
++                                  reinterpret_cast<void*>(static_cast<uintptr_t>(s7.offset)),
++                                  g_ee_main_mem);
++#else
++            call_goal(init_fn, gi, game_sym, s7.offset, s7.offset, g_ee_main_mem);
++#endif
++          }
++        } else if (gi >= 0x80000u && gi != s7.offset && start_fn >= 0x80000u &&
++                   start_fn != s7.offset && play_sym >= 0x80000u && play_sym != s7.offset) {
++          u32 str_ptr = static_cast<u32>(make_string_from_c(warp_name));
++          u32 gi_type = *Ptr<u32>(gi - 4);
++          u32 cont_ptr = static_cast<u32>(
++              call_method_of_type_arg2(gi, Ptr<Type>(gi_type), 18, str_ptr, 0));
++          if (cont_ptr >= 0x80000u && cont_ptr != s7.offset) {
++            lg::info("[UEBridge] Warping OpenGOAL to continue point '{}'", warp_name);
++            call_goal(Ptr<Function>(start_fn), play_sym, cont_ptr, 0, s7.offset, g_ee_main_mem);
++          } else {
++            lg::warn("[UEBridge] Continue point '{}' not found by get-continue-by-name", warp_name);
++          }
 +        }
 +      }
 +    }
@@ -695,7 +961,7 @@ index ecab015f..e722336b 100644
  
  namespace jak2 {
 diff --git a/game/kernel/jak2/kmachine_extras.cpp b/game/kernel/jak2/kmachine_extras.cpp
-index a9660131..27dd4655 100644
+index a9660131..451d1bcb 100644
 --- a/game/kernel/jak2/kmachine_extras.cpp
 +++ b/game/kernel/jak2/kmachine_extras.cpp
 @@ -8,12 +8,14 @@
@@ -729,7 +995,7 @@ index a9660131..27dd4655 100644
    if (gDiscordRpcEnabled) {
      DiscordRichPresence rpc;
      char state[128];
-@@ -146,9 +157,76 @@ void pc_set_levels(u32 lev_list) {
+@@ -146,9 +157,101 @@ void pc_set_levels(u32 lev_list) {
      }
    }
  
@@ -766,11 +1032,36 @@ index a9660131..27dd4655 100644
 +  }
 +  char warp_name[64] = {};
 +  if (ue_bridge_consume_continue_warp(warp_name, sizeof(warp_name))) {
++    const bool is_new_game = (strcmp(warp_name, "__new_game__") == 0);
++    const bool is_title = (strcmp(warp_name, "__title_screen__") == 0);
 +    auto gi_sym = intern_from_c("*game-info*");
 +    auto start_sym = intern_from_c("start");
 +    auto play_sym = intern_from_c("play");
++    auto game_sym = intern_from_c("game");
 +    u32 gi = (gi_sym.offset >= 0x80000u) ? gi_sym->value() : 0u;
 +    u32 start_fn = (start_sym.offset >= 0x80000u) ? start_sym->value() : 0u;
++    if (is_new_game || is_title) {
++      if (gi >= 0x80000u && gi != s7.offset && play_sym.offset >= 0x80000u &&
++          play_sym.offset != s7.offset && game_sym.offset >= 0x80000u &&
++          game_sym.offset != s7.offset) {
++        const char* target_cont = is_new_game ? "intro-start" : "title-start";
++        u32 str_ptr = static_cast<u32>(make_string_from_c(target_cont));
++        u32 gi_type = *Ptr<u32>(gi - 4);
++        // Set (-> *game-info* mode) to 'play (offset 0 on game-info)
++        *Ptr<u32>(gi) = play_sym.offset;
++        Ptr<Function> init_fn = Ptr<Type>(gi_type)->get_method(9);
++        lg::info("[UEBridge][Jak2] Starting {} via initialize!('{}')", warp_name, target_cont);
++#ifdef _WIN32
++        u64 args[8] = {gi, game_sym.offset, s7.offset, str_ptr, 0, 0, 0, 0};
++        _call_goal8_asm_win32(init_fn.c(), args, 0, dproc,
++                              reinterpret_cast<void*>(static_cast<uintptr_t>(s7.offset)),
++                              g_ee_main_mem);
++#else
++        call_goal(init_fn, gi, game_sym.offset, s7.offset, s7.offset, g_ee_main_mem);
++#endif
++      }
++      return;
++    }
 +    if (gi >= 0x80000u && gi != s7.offset && start_fn >= 0x80000u && start_fn != s7.offset &&
 +        play_sym.offset >= 0x80000u && play_sym.offset != s7.offset) {
 +      u32 str_ptr = static_cast<u32>(make_string_from_c(warp_name));
@@ -831,7 +1122,7 @@ index dbc08958..1366cd41 100644
  
  // KernelDispatch__3ndiPFv_x
 diff --git a/game/kernel/jak3/kmachine_extras.cpp b/game/kernel/jak3/kmachine_extras.cpp
-index c354639b..acd015bb 100644
+index c354639b..d40c4220 100644
 --- a/game/kernel/jak3/kmachine_extras.cpp
 +++ b/game/kernel/jak3/kmachine_extras.cpp
 @@ -8,17 +8,28 @@
@@ -863,7 +1154,7 @@ index c354639b..acd015bb 100644
    if (gDiscordRpcEnabled) {
      DiscordRichPresence rpc;
      char state[128] = {};
-@@ -168,9 +179,43 @@ void pc_set_levels(u32 lev_list) {
+@@ -168,9 +179,81 @@ void pc_set_levels(u32 lev_list) {
      }
    }
  
@@ -876,17 +1167,55 @@ index c354639b..acd015bb 100644
    Gfx::GetCurrentRenderer()->set_levels(levels);
  }
  
++#ifdef _WIN32
++extern "C" uint64_t _call_goal8_asm_win32(void* fptr,
++                                          u64* arg_table,
++                                          u64 unused_r8,
++                                          u64 pp,
++                                          void* st_ptr,
++                                          void* offset);
++#endif
++
 +void check_ue_bridge_warp() {
 +  if (!g_ue_bridge_enabled) {
 +    return;
 +  }
++  auto dproc_sym = intern_from_c(-1, 0, "*dproc*");
++  u32 dproc = (dproc_sym.offset >= 0x80000u) ? dproc_sym->value() : 0u;
++  if (dproc < 0x80000u || dproc == s7.offset) {
++    return;
++  }
 +  char warp_name[64] = {};
 +  if (ue_bridge_consume_continue_warp(warp_name, sizeof(warp_name))) {
++    const bool is_new_game = (strcmp(warp_name, "__new_game__") == 0);
++    const bool is_title = (strcmp(warp_name, "__title_screen__") == 0);
 +    auto gi_sym = intern_from_c(-1, 0, "*game-info*");
 +    auto start_sym = intern_from_c(-1, 0, "start");
 +    auto play_sym = intern_from_c(-1, 0, "play");
++    auto game_sym = intern_from_c(-1, 0, "game");
 +    u32 gi = (gi_sym.offset >= 0x80000u) ? gi_sym->value() : 0u;
 +    u32 start_fn = (start_sym.offset >= 0x80000u) ? start_sym->value() : 0u;
++    if (is_new_game || is_title) {
++      if (gi >= 0x80000u && gi != s7.offset && play_sym.offset >= 0x80000u &&
++          play_sym.offset != s7.offset && game_sym.offset >= 0x80000u &&
++          game_sym.offset != s7.offset) {
++        const char* target_cont = is_new_game ? "intro-start" : "title-start";
++        u32 str_ptr = static_cast<u32>(make_string_from_c(target_cont));
++        u32 gi_type = *Ptr<u32>(gi - 4);
++        *Ptr<u32>(gi) = play_sym.offset;
++        Ptr<Function> init_fn = Ptr<Type>(gi_type)->get_method(9);
++        lg::info("[UEBridge][Jak3] Starting {} via initialize!('{}')", warp_name, target_cont);
++#ifdef _WIN32
++        u64 args[8] = {gi, game_sym.offset, s7.offset, str_ptr, s7.offset, 0, 0, 0};
++        _call_goal8_asm_win32(init_fn.c(), args, 0, dproc,
++                              reinterpret_cast<void*>(static_cast<uintptr_t>(s7.offset)),
++                              g_ee_main_mem);
++#else
++        call_goal(init_fn, gi, game_sym.offset, s7.offset, s7.offset, g_ee_main_mem);
++#endif
++      }
++      return;
++    }
 +    if (gi >= 0x80000u && gi != s7.offset && start_fn >= 0x80000u && start_fn != s7.offset &&
 +        play_sym.offset >= 0x80000u && play_sym.offset != s7.offset) {
 +      u32 str_ptr = static_cast<u32>(make_string_from_c(warp_name));
