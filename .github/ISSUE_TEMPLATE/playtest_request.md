@@ -16,3 +16,5 @@ labels: playtest-waitlist
 What would you like to help test (controller feel, performance, levels, cutscenes)?
 
 - [ ] I understand the playtest build is shared privately and I will capture bugs in-game via **`F8` / `F12` / `L3+R3`** (`BugReports\*.png` + `*.json`).
+
+> **Fastest Approval:** Join our Discord server (https://discord.gg/KAMjMDRhFu) and drop your GitHub issue # in `#playtest-requests` to receive the `Playtester` role and access private build downloads.
