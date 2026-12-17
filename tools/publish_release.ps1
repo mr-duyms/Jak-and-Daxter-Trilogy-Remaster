@@ -25,6 +25,8 @@ param(
 
   [string[]]$Screenshots = @(),
 
+  [switch]$NoHotfix,
+
   [switch]$DryRun
 )
 
@@ -122,6 +124,24 @@ $versionPayload = [ordered]@{
   release_url  = "https://github.com/$RepoSlug/releases/tag/$Tag"
   notes        = $summaryNotes
 }
+
+$versionJson = ($versionPayload | ConvertTo-Json -Depth 4) + "`n"
+if (-not $DryRun) {
+  Set-Content -LiteralPath (Join-Path $RepoRoot "version.json") -Value $versionJson -Encoding UTF8
+}
+
+$hotfixMeta = $null
+$hotfixZipPath = Join-Path $RepoRoot "logs\00_Hotfix_Code_Binaries.zip"
+$hotfixUrl = "https://github.com/$RepoSlug/releases/download/$Tag/00_Hotfix_Code_Binaries.zip"
+if (-not $NoHotfix) {
+  $builder = Join-Path $RepoRoot "tools\build_hotfix_zip.py"
+  if (Test-Path -LiteralPath $builder -PathType Leaf) {
+    $rawMeta = & python $builder --out $hotfixZipPath --json-meta
+    if ($LASTEXITCODE -ne 0) { throw "build_hotfix_zip.py failed" }
+    $hotfixMeta = $rawMeta | ConvertFrom-Json
+  }
+}
+
 $latestPayload = [ordered]@{
   version      = $CleanVer
   released     = (Get-Date -Format "yyyy-MM-dd")
@@ -131,8 +151,12 @@ $latestPayload = [ordered]@{
   screenshots  = $shotEntries
   recent_fixes = $recentFixes
 }
+if ($hotfixMeta) {
+  $latestPayload["hotfix_zip_url"] = $hotfixUrl
+  $latestPayload["hotfix_sha256"]  = $hotfixMeta.sha256
+  $latestPayload["hotfix_size_mb"] = $hotfixMeta.size_mb
+}
 
-$versionJson = ($versionPayload | ConvertTo-Json -Depth 4) + "`n"
 $latestJson  = ($latestPayload | ConvertTo-Json -Depth 5) + "`n"
 
 if ($DryRun) {
@@ -141,7 +165,6 @@ if ($DryRun) {
   exit 0
 }
 
-Set-Content -LiteralPath (Join-Path $RepoRoot "version.json") -Value $versionJson -Encoding UTF8
 Set-Content -LiteralPath (Join-Path $RepoRoot "docs\latest.json") -Value $latestJson -Encoding UTF8
 
 git -C $RepoRoot add -- @stagedPaths
@@ -168,11 +191,15 @@ $fixesBullets
 $zipList
 
 ### How to Update
-- **Playtesters (Invited Build):** Download only the updated zip(s) above from your invite folder and extract/overwrite into your game directory.
+- **Playtesters (One-Click Hotfix):** Double-click ``Update.cmd`` in your game folder (or download ``00_Hotfix_Code_Binaries.zip`` attached below and extract/overwrite — no full reinstall needed!). Only re-download Content zips (``02``–``05``) from ``#playtest-downloads`` if listed above.
 - **Developers:** Run ``git pull --recurse-submodules`` and ``Setup.cmd``.
 "@
 
-gh release create $Tag --repo $RepoSlug --prerelease --title "$Tag" --notes $relNotes
+$ghArgs = @("release", "create", $Tag, "--repo", $RepoSlug, "--prerelease", "--title", $Tag, "--notes", $relNotes)
+if ($hotfixMeta -and (Test-Path -LiteralPath $hotfixZipPath -PathType Leaf)) {
+  $ghArgs += $hotfixZipPath
+}
+gh @ghArgs
 if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
 
 Write-Host "Published $Tag! Website (#updates), live changelog, screenshots, and Play.cmd update checks will show it automatically." -ForegroundColor Green

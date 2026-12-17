@@ -1676,6 +1676,9 @@
             <a id="rel-link" class="btn-primary" style="padding:0.65rem 1.05rem;font-size:0.84rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases" target="_blank" rel="noopener noreferrer">
               View Releases / Watch for Emails ↗
             </a>
+            <a id="rel-hotfix" class="btn-secondary" style="display:none;padding:0.65rem 1.05rem;font-size:0.84rem;border-color:#22c55e;color:#86efac;" href="#" target="_blank" rel="noopener noreferrer">
+              Download Small Hotfix Zip ↗
+            </a>
             <a class="btn-secondary" style="padding:0.65rem 1.05rem;font-size:0.84rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases.atom" target="_blank" rel="noopener noreferrer">
               RSS / Atom Feed ↗
             </a>
@@ -1689,7 +1692,7 @@
           <span class="eco-badge badge-green">Zero-Hassle Updates</span>
           <h3>How to Update Your Copy</h3>
           <ul>
-            <li><strong>Playtesters (Invited Build):</strong> <code>Play.cmd</code> checks <code>latest.json</code> automatically when you launch (3s timeout, never blocks offline). When a new version drops, download <em>only</em> the changed zip(s) listed on the left (usually just Zip 01) from your invite folder and extract/overwrite into your game folder.</li>
+            <li><strong>Playtesters (One-Click Hotfix):</strong> <code>Play.cmd</code> checks <code>latest.json</code> automatically when you launch (3s timeout, never blocks offline). For code, script, or binary updates, just double-click <code>Update.cmd</code> (or grab <code>00_Hotfix_Code_Binaries.zip</code> from the GitHub Release) — no full reinstall! Only re-download specific Content zips (<code>02</code>–<code>05</code>) from <code>#playtest-downloads</code> if listed on the left.</li>
             <li><strong>Developers (GitHub Source):</strong> Pull the latest code + remastered meshes/textures and re-run <code>Setup.cmd</code> (already-finished steps are skipped):</li>
           </ul>
           <div class="code-box" style="margin-top:0.85rem;">
@@ -2443,6 +2446,14 @@
             document.getElementById('rel-zips').textContent = d.changed_zips.join(', ');
           }
           if (d.release_url) document.getElementById('rel-link').href = d.release_url;
+          const hfEl = document.getElementById('rel-hotfix');
+          if (hfEl && d.hotfix_zip_url) {
+            hfEl.href = d.hotfix_zip_url;
+            hfEl.textContent = d.hotfix_size_mb
+              ? `Download Small Hotfix Zip (~${d.hotfix_size_mb} MB) ↗`
+              : 'Download Small Hotfix Zip ↗';
+            hfEl.style.display = 'inline-flex';
+          }
           if (Array.isArray(d.screenshots) && d.screenshots.length) {
             renderRelShots(d.screenshots);
           }
