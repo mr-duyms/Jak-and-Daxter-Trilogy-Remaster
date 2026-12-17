@@ -2494,8 +2494,39 @@ void AJakBridgeHUD::DrawHUD()
 	const float UE_Fps = (RenderDelta > 1e-5f) ? (1.0f / RenderDelta) : 0.0f;
 	if (!Bridge->HasValidFrame())
 	{
-		DrawText(TEXT("JakBridge: Starting headless OpenGOAL 60Hz simulation & audio..."),
-			kColGold, 28.0f, 28.0f, GEngine->GetMediumFont(), 1.15f);
+		if (PC && (PC->WasInputKeyJustPressed(EKeys::Escape) || PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)))
+		{
+			Bridge->StopBridge();
+			UGameplayStatics::OpenLevel(GetWorld(), FName(TEXT("/Game/Maps/L_JakTrilogy_Launcher")));
+			return;
+		}
+		const FString& LaunchErr = Bridge->GetLastLaunchError();
+		if (!LaunchErr.IsEmpty())
+		{
+			TArray<FString> ErrLines;
+			LaunchErr.ParseIntoArrayLines(ErrLines, false);
+			const float BoxW = 980.0f;
+			const float BoxH = 88.0f + ErrLines.Num() * 22.0f;
+			DrawRect(kColObsidianDeep, 28.0f, 28.0f, BoxW, BoxH);
+			DrawRect(FLinearColor(0.90f, 0.25f, 0.25f, 1.0f), 28.0f, 28.0f, 5.0f, BoxH);
+			DrawText(TEXT("JakBridge: OpenGOAL Launch Error"),
+				FLinearColor(1.0f, 0.45f, 0.45f, 1.0f), 46.0f, 40.0f, GEngine->GetMediumFont(), 1.15f);
+			float LineY = 72.0f;
+			for (const FString& Line : ErrLines)
+			{
+				DrawText(Line, kColParchment, 46.0f, LineY, GEngine->GetSmallFont(), 1.0f);
+				LineY += 22.0f;
+			}
+			DrawText(TEXT("[ESC / Select] Return to Trilogy Launcher (open Setup [O])"),
+				kColTeal, 46.0f, LineY + 8.0f, GEngine->GetSmallFont(), 1.0f);
+		}
+		else
+		{
+			DrawText(TEXT("JakBridge: Starting headless OpenGOAL 60Hz simulation & audio..."),
+				kColGold, 28.0f, 28.0f, GEngine->GetMediumFont(), 1.15f);
+			DrawText(TEXT("(Press ESC / Select to return to Trilogy Launcher)"),
+				kColMuted, 28.0f, 56.0f, GEngine->GetSmallFont(), 0.95f);
+		}
 		return;
 	}
 

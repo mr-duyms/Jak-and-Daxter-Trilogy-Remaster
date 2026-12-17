@@ -123,6 +123,7 @@ public:
 
 	void SetAmbientLauncherMode(bool bEnable) { bAmbientLauncherMode = bEnable; }
 	bool IsAmbientLauncherMode() const { return bAmbientLauncherMode; }
+	const FString& GetLastLaunchError() const { return LastLaunchError; }
 
 private:
 	bool OpenOrCreateSharedMemory();
@@ -186,6 +187,7 @@ private:
 	bool bOverlayAlways = false;
 	EJakLaunchMode NextLaunchMode = EJakLaunchMode::FastSandbox;
 	FString PendingContinueWarp;
+	FString LastLaunchError;
 	double LastCampaignSaveTime = 0.0;
 	FString LastSavedCampaignKey;
 	double MenuCloseCooldownUntil = 0.0;

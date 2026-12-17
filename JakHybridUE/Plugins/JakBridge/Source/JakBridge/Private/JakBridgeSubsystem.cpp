@@ -207,21 +207,65 @@ FString UJakBridgeSubsystem::GetGameCliName(EJakGameId Game)
 	}
 }
 
+static bool HasExtractedGameData(const FString& DataDir, const FString& CliName)
+{
+	if (DataDir.IsEmpty())
+	{
+		return false;
+	}
+	return FPaths::DirectoryExists(FPaths::Combine(DataDir, TEXT("out"), CliName, TEXT("iso")))
+		|| FPaths::DirectoryExists(FPaths::Combine(DataDir, TEXT("iso_data"), CliName))
+		|| FPaths::DirectoryExists(FPaths::Combine(DataDir, TEXT("iso_data")));
+}
+
+static FString ReadOpenGoalLauncherInstallDir()
+{
+	const FString AppData = FPlatformMisc::GetEnvironmentVariable(TEXT("APPDATA"));
+	if (AppData.IsEmpty())
+	{
+		return FString();
+	}
+	const FString SettingsPath = FPaths::Combine(AppData, TEXT("OpenGOAL-Launcher"), TEXT("settings.json"));
+	FString JsonText;
+	if (!FPaths::FileExists(SettingsPath) || !FFileHelper::LoadFileToString(JsonText, *SettingsPath))
+	{
+		return FString();
+	}
+	TSharedPtr<FJsonObject> RootObj;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonText);
+	if (FJsonSerializer::Deserialize(Reader, RootObj) && RootObj.IsValid())
+	{
+		FString InstallDir;
+		if (RootObj->TryGetStringField(TEXT("installationDir"), InstallDir) && !InstallDir.IsEmpty())
+		{
+			InstallDir.TrimEndInline();
+			while (InstallDir.EndsWith(TEXT("\\")) || InstallDir.EndsWith(TEXT("/")))
+			{
+				InstallDir.LeftChopInline(1);
+			}
+			return InstallDir;
+		}
+	}
+	return FString();
+}
+
 static FString ResolveGameDataDir(const FString& RootDir, const FString& CliName)
 {
+	TArray<FString> Candidates;
+	auto AddCandidate = [&Candidates](const FString& Dir)
+	{
+		if (!Dir.IsEmpty())
+		{
+			Candidates.AddUnique(Dir);
+		}
+	};
+
 	// 1. Explicit environment variable override
 	const FString EnvRoot = FPlatformMisc::GetEnvironmentVariable(TEXT("JAK_DATA_ROOT"));
 	if (!EnvRoot.IsEmpty())
 	{
-		const FString EnvPerGame = FPaths::Combine(EnvRoot, CliName, TEXT("data"));
-		if (FPaths::DirectoryExists(EnvPerGame))
-		{
-			return EnvPerGame;
-		}
-		if (FPaths::DirectoryExists(EnvRoot))
-		{
-			return EnvRoot;
-		}
+		AddCandidate(FPaths::Combine(EnvRoot, CliName, TEXT("data")));
+		AddCandidate(EnvRoot);
 	}
 
 	// 2. Local setup_settings.json written by Setup.ps1
@@ -235,22 +279,50 @@ static FString ResolveGameDataDir(const FString& RootDir, const FString& CliName
 		{
 			FString ConfiguredDir;
 			const FString KeyPerGame = CliName + TEXT("_data_root");
-			if (RootObj->TryGetStringField(KeyPerGame, ConfiguredDir) && !ConfiguredDir.IsEmpty() && FPaths::DirectoryExists(ConfiguredDir))
+			if (RootObj->TryGetStringField(KeyPerGame, ConfiguredDir))
 			{
-				return ConfiguredDir;
+				AddCandidate(ConfiguredDir);
 			}
 		}
 	}
 
 	// 3. Repo-local gamedata/<game>/data created by Setup.ps1
-	const FString RepoGameData = FPaths::Combine(RootDir, TEXT("gamedata"), CliName, TEXT("data"));
-	if (FPaths::DirectoryExists(RepoGameData))
+	AddCandidate(FPaths::Combine(RootDir, TEXT("gamedata"), CliName, TEXT("data")));
+
+	// 4. Custom installationDir configured in the official OpenGOAL Launcher (%APPDATA%\OpenGOAL-Launcher\settings.json)
+	const FString LauncherInstallDir = ReadOpenGoalLauncherInstallDir();
+	if (!LauncherInstallDir.IsEmpty())
 	{
-		return RepoGameData;
+		AddCandidate(FPaths::Combine(LauncherInstallDir, TEXT("active"), CliName, TEXT("data")));
 	}
 
-	// 4. Fallback to the standard OpenGOAL launcher active/<game>/data under the user's Documents folder
-	return FPaths::Combine(FPlatformProcess::UserDir(), TEXT("active"), CliName, TEXT("data"));
+	// 5. Standard OpenGOAL Launcher AppData / LocalAppData folders
+	const FString AppData = FPlatformMisc::GetEnvironmentVariable(TEXT("APPDATA"));
+	if (!AppData.IsEmpty())
+	{
+		AddCandidate(FPaths::Combine(AppData, TEXT("OpenGOAL-Launcher"), TEXT("active"), CliName, TEXT("data")));
+	}
+	const FString LocalAppData = FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA"));
+	if (!LocalAppData.IsEmpty())
+	{
+		AddCandidate(FPaths::Combine(LocalAppData, TEXT("OpenGOAL-Launcher"), TEXT("active"), CliName, TEXT("data")));
+	}
+
+	// 6. Documents/active/<game>/data fallback
+	AddCandidate(FPaths::Combine(FPlatformProcess::UserDir(), TEXT("active"), CliName, TEXT("data")));
+
+	// 7. Repo-local opengoal fallback if ISO data was extracted directly there
+	AddCandidate(FPaths::Combine(RootDir, TEXT("opengoal")));
+
+	for (const FString& Cand : Candidates)
+	{
+		if (HasExtractedGameData(Cand, CliName))
+		{
+			return Cand;
+		}
+	}
+
+	return FPaths::Combine(RootDir, TEXT("gamedata"), CliName, TEXT("data"));
 }
 
 bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
@@ -290,7 +362,21 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 
 	if (!FPaths::FileExists(GkExe))
 	{
+		LastLaunchError = FString::Printf(
+			TEXT("Missing OpenGOAL runtime (gk.exe) at:\n%s\nRun Setup.cmd or re-extract the Core zip."),
+			*GkExe);
 		UE_LOG(LogJakBridge, Error, TEXT("Missing gk.exe at %s"), *GkExe);
+		return false;
+	}
+
+	if (!HasExtractedGameData(ProjDir, CliName))
+	{
+		LastLaunchError = FString::Printf(
+			TEXT("No extracted %s game data found.\nChecked: %s (and OpenGOAL Launcher / gamedata folders).\nInstall %s once in the official OpenGOAL Launcher or run Setup [O] / Setup.cmd with your legal PS2 ISO."),
+			*CliName.ToUpper(),
+			*ProjDir,
+			*CliName.ToUpper());
+		UE_LOG(LogJakBridge, Error, TEXT("Missing extracted %s game data in %s"), *CliName, *ProjDir);
 		return false;
 	}
 
@@ -335,6 +421,7 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 
 	if (!GkProcHandle.IsValid())
 	{
+		LastLaunchError = FString::Printf(TEXT("Failed to launch gk.exe at:\n%s"), *GkExe);
 		UE_LOG(LogJakBridge, Error, TEXT("Failed to launch gk.exe"));
 		return false;
 	}
@@ -406,6 +493,7 @@ bool UJakBridgeSubsystem::StartBridgeForGame(EJakGameId InGame, const FString& S
 	LastStartLevel = StartLevel;
 	GkRestartCount = 0;
 	LastRestartAttemptTime = 0.0;
+	LastLaunchError.Empty();
 
 	if (!OpenOrCreateSharedMemory())
 	{
@@ -817,6 +905,8 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 	const double Now = FPlatformTime::Seconds();
 	if (bWeSpawnedGk && GkProcHandle.IsValid() && !FPlatformProcess::IsProcRunning(GkProcHandle))
 	{
+		int32 ExitCode = -1;
+		FPlatformProcess::GetProcReturnCode(GkProcHandle, &ExitCode);
 		FPlatformProcess::CloseProc(GkProcHandle);
 		if (ShmPtr)
 		{
@@ -827,8 +917,20 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 		{
 			GkRestartCount++;
 			LastRestartAttemptTime = Now;
-			UE_LOG(LogJakBridge, Warning, TEXT("gk.exe exited unexpectedly; auto-restarting (%d/3)..."), GkRestartCount);
+			UE_LOG(LogJakBridge, Warning, TEXT("gk.exe exited unexpectedly (code=%d); auto-restarting (%d/3)..."), ExitCode, GkRestartCount);
 			LaunchOpenGoalProcess(LastStartLevel);
+		}
+		else if (GkRestartCount >= 3 && !bHasCurrFrame)
+		{
+			const FString CliName = GetGameCliName(ActiveGameId);
+			const FString DataDir = ResolveGameDataDir(GetProjectRootDir(), CliName);
+			LastLaunchError = FString::Printf(
+				TEXT("OpenGOAL (gk.exe) exited immediately (code %d) after 3 attempts.\nData dir: %s\nVerify %s is installed in OpenGOAL Launcher or re-run Setup [O] with your ISO."),
+				ExitCode,
+				*DataDir,
+				*CliName.ToUpper());
+			UE_LOG(LogJakBridge, Error, TEXT("%s"), *LastLaunchError);
+			bWeSpawnedGk = false;
 		}
 	}
 
@@ -917,11 +1019,7 @@ bool UJakBridgeSubsystem::IsGameReady(EJakGameId Game) const
 	const FString RootDir = GetProjectRootDir();
 	const FString CliName = GetGameCliName(Game);
 	const FString DataDir = ResolveGameDataDir(RootDir, CliName);
-	return FPaths::DirectoryExists(FPaths::Combine(DataDir, TEXT("out"), CliName, TEXT("iso")))
-		|| FPaths::DirectoryExists(FPaths::Combine(DataDir, TEXT("iso_data"), CliName))
-		|| FPaths::DirectoryExists(FPaths::Combine(DataDir, TEXT("iso_data")))
-		|| FPaths::DirectoryExists(FPaths::Combine(RootDir, TEXT("opengoal"), TEXT("iso_data"), CliName))
-		|| FPaths::DirectoryExists(FPaths::Combine(RootDir, TEXT("opengoal"), TEXT("out"), CliName, TEXT("iso")));
+	return HasExtractedGameData(DataDir, CliName);
 }
 
 FJakTrilogyCampaignState UJakBridgeSubsystem::LoadTrilogyCampaign() const
