@@ -141,6 +141,11 @@ For backing up your full ~20 GB local playable `Content/` + `opengoal/` snapshot
 - Jak II and Jak 3 are in the project but are not part of this release.
 - Title and demo sequences are incomplete.
 
+### Windows SmartScreen & Smart App Control
+
+- **SmartScreen ("Windows protected your PC"):** Before extracting a downloaded release `.zip`, right-click the `.zip` -> **Properties -> Unblock -> Apply** (or click **More info -> Run anyway** on `Play.cmd` / `Update.cmd`).
+- **Windows 11 Smart App Control (SAC):** Kernel-level SAC blocks unsigned alpha `.dll`/`.exe` binaries (`UnrealEditor-JakBridge.dll`, `gk.exe`) until binaries carry a trusted Authenticode signature. Trying `JakHybridUE\JakHybridUE.uproject` directly checks whether only the `.cmd` wrapper was blocked. Please do **not** feel pressured to disable Smart App Control on your main PC (Windows 11 may require a reset to re-enable it).
+
 ## Credits
 
 - **OpenGOAL team and contributors** — the open-source engine and tools this project is built on (ISC licence): https://github.com/open-goal/jak-project
