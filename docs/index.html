@@ -1377,21 +1377,6 @@
           </div>
         </div>
       </div>
-
-      <div class="eco-card eco-blue reveal" style="margin-top:1.25rem;">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.85rem;">
-          <div>
-            <span class="eco-badge badge-blue" style="margin-bottom:0.35rem;">Live Changelog • Auto-Updated From GitHub</span>
-            <h3 style="margin:0;">Recent Fixes &amp; Updates on <code>main</code></h3>
-          </div>
-          <a class="btn-secondary" style="padding:0.5rem 0.9rem;font-size:0.82rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commits/main" target="_blank" rel="noopener noreferrer">
-            Full Commit History ↗
-          </a>
-        </div>
-        <div id="live-fixes-list" style="display:flex;flex-direction:column;gap:0.55rem;">
-          <div style="font-size:0.86rem;color:var(--muted);">Loading recent fixes from GitHub...</div>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -1652,21 +1637,6 @@
           </div>
         </div>
       </div>
-
-      <div class="eco-card eco-blue reveal" style="margin-top:1.25rem;">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.85rem;">
-          <div>
-            <span class="eco-badge badge-blue" style="margin-bottom:0.35rem;">Live Changelog • Auto-Updated From GitHub</span>
-            <h3 style="margin:0;">Recent Fixes &amp; Updates on <code>main</code></h3>
-          </div>
-          <a class="btn-secondary" style="padding:0.5rem 0.9rem;font-size:0.82rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commits/main" target="_blank" rel="noopener noreferrer">
-            Full Commit History ↗
-          </a>
-        </div>
-        <div id="live-fixes-list" style="display:flex;flex-direction:column;gap:0.55rem;">
-          <div style="font-size:0.86rem;color:var(--muted);">Loading recent fixes from GitHub...</div>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -1824,6 +1794,11 @@
               <strong>Privacy Note:</strong> GitHub waitlist requests are public issues—<strong>do not enter your personal email address</strong>. After submitting, join our <a href="https://discord.gg/KAMjMDRhFu" target="_blank" rel="noopener noreferrer" style="color:#fcd34d;text-decoration:underline;">Playtest Discord Server</a> and post your issue # in <code>#playtest-requests</code> for fastest <code>Playtester</code> role approval.
             </div>
 
+            <label style="display:flex;align-items:flex-start;gap:0.55rem;margin-top:0.85rem;font-size:0.82rem;color:#e2e8f0;cursor:pointer;">
+              <input id="wl-agree" type="checkbox" style="margin-top:0.2rem;flex-shrink:0;" />
+              <span><strong>Playtester Agreement:</strong> I agree to keep private build links &amp; zips inside the Discord server, never share/request PS2 ISOs or redistribute game files, avoid showing private links in any clips/screenshots, report bugs via <code>F8</code>/<code>F12</code>/<code>L3+R3</code>, and use this volunteer alpha build as-is.</span>
+            </label>
+
             <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:0.85rem;align-items:center;">
               <button id="btn-submit-gh" type="button" class="btn-primary" style="padding:0.7rem 1.15rem;font-size:0.86rem;">
                 Submit Waitlist Request on GitHub ↗
@@ -1868,21 +1843,6 @@
               <a href="#contribute" class="btn-secondary" style="padding:0.6rem 1rem;font-size:0.84rem;">See Developer Build Guide ↓</a>
             </div>
           </div>
-        </div>
-      </div>
-
-      <div class="eco-card eco-blue reveal" style="margin-top:1.25rem;">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.85rem;">
-          <div>
-            <span class="eco-badge badge-blue" style="margin-bottom:0.35rem;">Live Changelog • Auto-Updated From GitHub</span>
-            <h3 style="margin:0;">Recent Fixes &amp; Updates on <code>main</code></h3>
-          </div>
-          <a class="btn-secondary" style="padding:0.5rem 0.9rem;font-size:0.82rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commits/main" target="_blank" rel="noopener noreferrer">
-            Full Commit History ↗
-          </a>
-        </div>
-        <div id="live-fixes-list" style="display:flex;flex-direction:column;gap:0.55rem;">
-          <div style="font-size:0.86rem;color:var(--muted);">Loading recent fixes from GitHub...</div>
         </div>
       </div>
     </div>
@@ -2005,21 +1965,6 @@
               Submit Custom Mesh / Texture ↗
             </a>
           </div>
-        </div>
-      </div>
-
-      <div class="eco-card eco-blue reveal" style="margin-top:1.25rem;">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.85rem;">
-          <div>
-            <span class="eco-badge badge-blue" style="margin-bottom:0.35rem;">Live Changelog • Auto-Updated From GitHub</span>
-            <h3 style="margin:0;">Recent Fixes &amp; Updates on <code>main</code></h3>
-          </div>
-          <a class="btn-secondary" style="padding:0.5rem 0.9rem;font-size:0.82rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commits/main" target="_blank" rel="noopener noreferrer">
-            Full Commit History ↗
-          </a>
-        </div>
-        <div id="live-fixes-list" style="display:flex;flex-direction:column;gap:0.55rem;">
-          <div style="font-size:0.86rem;color:var(--muted);">Loading recent fixes from GitHub...</div>
         </div>
       </div>
     </div>
@@ -2345,6 +2290,7 @@
       const ctrl = document.getElementById('wl-ctrl').value;
       const games = Array.from(document.querySelectorAll('.wl-game:checked')).map((c) => c.value).join(', ') || 'Jak 1';
       const notes = (document.getElementById('wl-notes').value || '').trim() || 'Happy to playtest and report bugs via F8/F12!';
+      const agreed = document.getElementById('wl-agree').checked;
 
       const title = `[Playtest Waitlist]: ${handle || 'New Playtester'}`;
       const body = [
@@ -2358,18 +2304,23 @@
         '## Notes',
         notes,
         '',
-        '- [x] I understand the playtest build is shared privately and I will capture bugs with `F8`/`F12`/`L3+R3` (`BugReports\\*.png` + `.json`).'
+        `- [${agreed ? 'x' : ' '}] **Playtester Agreement:** I agree to keep the private build & Drive link strictly inside Discord, never share or request PS2 ISOs or redistribute files, never show private links in clips/screenshots, capture bugs via \`F8\`/\`F12\`/\`L3+R3\` (\`BugReports\\*.png\` + \`.json\`), and use this volunteer alpha build as-is.`
       ].join('\n');
-      return { handle, gpu, title, body };
+      return { handle, gpu, agreed, title, body };
     }
 
     const wlFeedback = document.getElementById('wl-feedback');
 
     document.getElementById('btn-submit-gh').addEventListener('click', () => {
-      const { handle, gpu, title, body } = buildWaitlistData();
+      const { handle, gpu, agreed, title, body } = buildWaitlistData();
       if (!handle || !gpu) {
         wlFeedback.style.color = '#fcd34d';
         wlFeedback.textContent = 'Please enter your GitHub or Discord handle and your GPU / Windows version first.';
+        return;
+      }
+      if (!agreed) {
+        wlFeedback.style.color = '#fcd34d';
+        wlFeedback.textContent = 'Please check the Playtester Agreement box before submitting.';
         return;
       }
       playUiClick();
@@ -2386,7 +2337,12 @@
     document.getElementById('btn-copy-wl').addEventListener('click', async () => {
       playUiClick();
       const btn = document.getElementById('btn-copy-wl');
-      const { body } = buildWaitlistData();
+      const { agreed, body } = buildWaitlistData();
+      if (!agreed) {
+        wlFeedback.style.color = '#fcd34d';
+        wlFeedback.textContent = 'Please check the Playtester Agreement box before copying your application.';
+        return;
+      }
       try { await navigator.clipboard.writeText(body); } catch {}
       const prev = btn.textContent;
       btn.textContent = '✓ Copied Application!';
