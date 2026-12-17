@@ -125,9 +125,10 @@ $versionPayload = [ordered]@{
   notes        = $summaryNotes
 }
 
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $versionJson = ($versionPayload | ConvertTo-Json -Depth 4) + "`n"
 if (-not $DryRun) {
-  Set-Content -LiteralPath (Join-Path $RepoRoot "version.json") -Value $versionJson -Encoding UTF8
+  [System.IO.File]::WriteAllText((Join-Path $RepoRoot "version.json"), $versionJson, $Utf8NoBom)
 }
 
 $hotfixMeta = $null
@@ -165,7 +166,7 @@ if ($DryRun) {
   exit 0
 }
 
-Set-Content -LiteralPath (Join-Path $RepoRoot "docs\latest.json") -Value $latestJson -Encoding UTF8
+[System.IO.File]::WriteAllText((Join-Path $RepoRoot "docs\latest.json"), $latestJson, $Utf8NoBom)
 
 git -C $RepoRoot add -- @stagedPaths
 git -C $RepoRoot commit -m "Release $Tag"

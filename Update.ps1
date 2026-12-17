@@ -33,7 +33,9 @@ if (Test-Path -LiteralPath $VerPath -PathType Leaf) {
 
 Write-Host "Checking for updates..." -ForegroundColor Cyan
 try {
-  $remote = Invoke-RestMethod -Uri $LatestUrl -TimeoutSec 10
+  $resp = Invoke-WebRequest -Uri $LatestUrl -UseBasicParsing -TimeoutSec 10
+  $rawJson = ($resp.Content).TrimStart([char]0xFEFF).Trim()
+  $remote = $rawJson | ConvertFrom-Json
 } catch {
   Write-Host "ERROR: Could not reach $LatestUrl ($($_.Exception.Message))" -ForegroundColor Red
   exit 1

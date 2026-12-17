@@ -1,67 +1,64 @@
-﻿{
-    "version":  "0.1.3-alpha",
-    "released":  "2026-12-18",
-    "changed_zips":  [
-                         "00_Hotfix_Code_Binaries.zip (small code/binary patch - run Update.cmd)",
-                         "01_Core_Project_Code_Binaries_Jak1World.zip (fresh installs only)"
-                     ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.3-alpha",
-    "notes":  "Setup.ps1 Prebuilt Playtester Mode \u0026 PowerShell 5.1 fixes, UTF-8 OpenGOAL bridge patch, automatic OpenGOAL Launcher data discovery, actionable launch error HUD, prebuilt extractor.exe, and one-click Update.cmd hotfix updater.",
-    "screenshots":  [
-
-                    ],
-    "recent_fixes":  [
-                         {
-                             "sha":  "73e7198",
-                             "date":  "2026-12-18",
-                             "summary":  "Add lightweight 00_Hotfix_Code_Binaries.zip builder and Update.cmd self-updater",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/73e7198"
-                         },
-                         {
-                             "sha":  "c27b03e",
-                             "date":  "2026-12-18",
-                             "summary":  "Sync PLAYTEST_FEEDBACK_LOG.md after resolving #16 and #17",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/c27b03e"
-                         },
-                         {
-                             "sha":  "269fe3f",
-                             "date":  "2026-12-18",
-                             "summary":  "Fix Setup.ps1 PS5.1/Prebuilt mode, UTF-8 bridge patch, and OpenGOAL Launcher discovery",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/269fe3f"
-                         },
-                         {
-                             "sha":  "107a927",
-                             "date":  "2026-12-17",
-                             "summary":  "Release v0.1.2-alpha",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/107a927"
-                         },
-                         {
-                             "sha":  "17d3306",
-                             "date":  "2026-12-17",
-                             "summary":  "Add Playtest Feedback template, bug/feedback triage log sync tool, and website link",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/17d3306"
-                         },
-                         {
-                             "sha":  "db9449c",
-                             "date":  "2026-12-17",
-                             "summary":  "Fix duplicate changelog cards on website and require Playtester Agreement checkbox",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/db9449c"
-                         },
-                         {
-                             "sha":  "7a9348c",
-                             "date":  "2026-12-17",
-                             "summary":  "Add official playtest Discord server invite to README, website, and issue templates",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/7a9348c"
-                         },
-                         {
-                             "sha":  "39e9753",
-                             "date":  "2026-12-17",
-                             "summary":  "Seat Fisherman\u0027s Boat deeper in ocean waterline during Zoomer Boat driving",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/39e9753"
-                         }
-                     ],
-    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.3-alpha/00_Hotfix_Code_Binaries.zip",
-    "hotfix_sha256":  "fea937bebc48295cdea999b2d7e060f533a114c7a3f9ea78b586aa3c7bef83ad",
-    "hotfix_size_mb":  14.8
+{
+    "version": "0.1.3-alpha",
+    "released": "2026-12-18",
+    "changed_zips": [
+        "00_Hotfix_Code_Binaries.zip (small code/binary patch - run Update.cmd)",
+        "01_Core_Project_Code_Binaries_Jak1World.zip (fresh installs only)"
+    ],
+    "release_url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.3-alpha",
+    "notes": "Setup.ps1 Prebuilt Playtester Mode & PowerShell 5.1 fixes, UTF-8 OpenGOAL bridge patch, automatic OpenGOAL Launcher data discovery, actionable launch error HUD, prebuilt extractor.exe, and one-click Update.cmd hotfix updater.",
+    "screenshots": [],
+    "recent_fixes": [
+        {
+            "sha": "73e7198",
+            "date": "2026-12-18",
+            "summary": "Add lightweight 00_Hotfix_Code_Binaries.zip builder and Update.cmd self-updater",
+            "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/73e7198"
+        },
+        {
+            "sha": "c27b03e",
+            "date": "2026-12-18",
+            "summary": "Sync PLAYTEST_FEEDBACK_LOG.md after resolving #16 and #17",
+            "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/c27b03e"
+        },
+        {
+            "sha": "269fe3f",
+            "date": "2026-12-18",
+            "summary": "Fix Setup.ps1 PS5.1/Prebuilt mode, UTF-8 bridge patch, and OpenGOAL Launcher discovery",
+            "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/269fe3f"
+        },
+        {
+            "sha": "107a927",
+            "date": "2026-12-17",
+            "summary": "Release v0.1.2-alpha",
+            "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/107a927"
+        },
+        {
+            "sha": "17d3306",
+            "date": "2026-12-17",
+            "summary": "Add Playtest Feedback template, bug/feedback triage log sync tool, and website link",
+            "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/17d3306"
+        },
+        {
+            "sha": "db9449c",
+            "date": "2026-12-17",
+            "summary": "Fix duplicate changelog cards on website and require Playtester Agreement checkbox",
+            "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/db9449c"
+        },
+        {
+            "sha": "7a9348c",
+            "date": "2026-12-17",
+            "summary": "Add official playtest Discord server invite to README, website, and issue templates",
+            "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/7a9348c"
+        },
+        {
+            "sha": "39e9753",
+            "date": "2026-12-17",
+            "summary": "Seat Fisherman's Boat deeper in ocean waterline during Zoomer Boat driving",
+            "url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/39e9753"
+        }
+    ],
+    "hotfix_zip_url": "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.3-alpha/00_Hotfix_Code_Binaries.zip",
+    "hotfix_sha256": "19ea8bba0df84240298aecdb34b86154b1a8305c05c6a2b72e638e2853ba497e",
+    "hotfix_size_mb": 14.8
 }
-
