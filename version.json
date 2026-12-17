@@ -1,10 +1,14 @@
 ﻿{
-    "version":  "0.1.1-alpha",
+    "version":  "0.1.2-alpha",
     "released":  "2026-12-17",
     "changed_zips":  [
-                         "01_Core_Project_Code_Binaries_Jak1World.zip"
+                         "01_Core_Project_Code_Binaries_Jak1World.zip",
+                         "02_Content_MercActors_Jak1.zip",
+                         "03_Content_Jak3.zip",
+                         "04_Content_Jak2_Maps_UI_Merc_AuthA_M.zip",
+                         "05_Content_Jak2_AuthN_Z.zip"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.1-alpha",
-    "notes":  "Major trilogy bug-bash and feature update: restored Jak 1 Progress/Options menu text; fixed Jak 2/3 Progress Ring premultiplied alpha layering; fixed Fisherman\u0027s Boat Zoomer driving, water hover and dock dismount; removed fake warp gates and wired real in-game Warp Gates to unlocked destinations; fixed Original Title Menu boot and Jak 3 pre-intro-start opening cutscene; exported Jak 3 Wasteland HFRAG terrain so the opening desert ground renders cleanly; added story-complete Next-Game Progression at Samos\u0027s Hut (Jak 1 -\u003e Jak II) and Haven City Port (Jak II -\u003e Jak 3); and fixed Jak 2/3 ocean visibility and coastal heights."
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.2-alpha",
+    "notes":  "Full Trilogy playtest sync (v0.1.2-alpha): Fisherman\u0027s Boat waterline seating fix, updated Jak 1 MercActors, Jak 2 village1/Maps/MercActors updates, Jak 3 Wasteland HFRAG desert terrain \u0026 ocean updates, official Playtest Discord server + Playtester Agreement, and structured bug/feedback logging pipeline."
 }
 
