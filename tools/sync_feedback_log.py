@@ -184,7 +184,7 @@ def build_markdown(issues: list[dict]) -> str:
         "## How Reports Flow In",
         "1. **In-game bug snapshots:** Press `F8`, `F12`, or `L3+R3` in Unreal Engine to capture `BugReports\\bug_*.png` + `.json` (coords, sublevels, continue point, controller state).",
         "2. **GitHub templates:** Testers can submit directly via **Bug Report** (`bug_report.md`) or **Playtest Feedback** (`playtest_feedback.md`).",
-        "3. **Discord auto-logging:** Reports posted in `#bug-reports` or `#playtest-feedback` are automatically logged as GitHub Issues by the hourly `Jak Playtest Onboarding` automation.",
+        "3. **Discord auto-logging:** Reports posted in `#bug-reports` or `#playtest-feedback` are automatically logged as GitHub Issues by the event-driven Discord playtest bot (`tools/playtest_automation_bot.py`).",
         "4. **Refresh this file locally:** Run `python tools/sync_feedback_log.py`.",
         "",
     ])
