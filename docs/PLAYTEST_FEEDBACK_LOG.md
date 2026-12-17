@@ -1,12 +1,12 @@
 # Playtest Bugs & Feedback Log
 
-> **Last Synced:** 2026-12-17 03:20 UTC • **Source:** `mr-duyms/Jak-and-Daxter-Trilogy-Remaster`
+> **Last Synced:** 2026-12-17 19:20 UTC • **Source:** `mr-duyms/Jak-and-Daxter-Trilogy-Remaster`
 
 ## Summary
 - **Open Bugs:** 0
 - **Open Playtest Feedback:** 0
-- **Resolved:** 0
-- **By Game:** Jak 1 (0) • Jak II (0) • Jak 3 (0) • General (0)
+- **Resolved:** 2
+- **By Game:** Jak 1 (0) • Jak II (0) • Jak 3 (0) • General (2)
 
 ## Open Bugs
 
@@ -18,7 +18,10 @@ _No open feedback items yet._
 
 ## Recently Resolved
 
-_No resolved bug or feedback issues yet._
+| # | Game | Tags | Summary | Reporter | Updated | Link |
+|---|---|---|---|---|---|---|
+| #17 | General | `setup`, `triage-needed` | [Setup] Setup.ps1 fails on PowerShell 5.1 stderr, UTF-16 patch file, and forces Git/VS/NA… | @mr-duyms | 2026-12-17 | [View](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/17) |
+| #16 | General | `setup`, `triage-needed` | [Setup/Launch] Stuck on "JakBridge: Starting headless OpenGOAL 60Hz simulation & audio...… | @mr-duyms | 2026-12-17 | [View](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/16) |
 
 ## How Reports Flow In
 1. **In-game bug snapshots:** Press `F8`, `F12`, or `L3+R3` in Unreal Engine to capture `BugReports\bug_*.png` + `.json` (coords, sublevels, continue point, controller state).
