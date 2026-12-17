@@ -102,6 +102,17 @@ function Invoke-Logged([string]$exe, [string[]]$argv, [string]$cwd = $Repo) {
   }
 }
 
+function Test-Native([string]$exe, [string[]]$argv) {
+  $prevPref = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = "Continue"
+    & $exe @argv *> $null
+    return ($LASTEXITCODE -eq 0)
+  } finally {
+    $ErrorActionPreference = $prevPref
+  }
+}
+
 # ---------- tool & data discovery ----------
 function Find-VS {
   $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
@@ -307,12 +318,10 @@ if ($PrebuiltMode) {
 } else {
   Invoke-Step "opengoal" "Fetch pinned OpenGOAL and apply the UE bridge patch" {
     Invoke-Logged "git" @("submodule", "update", "--init", "--recursive")
-    & git -C $OG apply --reverse --check $Patch *> $null
-    if ($LASTEXITCODE -eq 0) {
+    if (Test-Native "git" @("-C", $OG, "apply", "--reverse", "--check", $Patch)) {
       Write-Log "   patch already applied"
     } else {
-      & git -C $OG apply --check $Patch *> $null
-      if ($LASTEXITCODE -ne 0) { Fail "patches\opengoal-ue-bridge.patch does not apply to external\opengoal. Is the submodule at the pinned commit? (git submodule status)" }
+      if (-not (Test-Native "git" @("-C", $OG, "apply", "--check", $Patch))) { Fail "patches\opengoal-ue-bridge.patch does not apply to external\opengoal. Is the submodule at the pinned commit? (git submodule status)" }
       Invoke-Logged "git" @("-C", $OG, "apply", $Patch)
     }
     Get-ChildItem -LiteralPath $PatchFiles -Recurse -File | ForEach-Object {
@@ -438,8 +447,7 @@ if ($SkipPrebuiltExtract) {
       $sanScript = Join-Path $Repo "tools\sanitize_gltf_joints.py"
       $levelsDir = Join-Path $DataRoot "decompiler_out\jak1\levels"
       if ((Test-Path $sanScript) -and (Test-Path $levelsDir)) {
-        & python -c "import numpy" *> $null
-        if ($LASTEXITCODE -eq 0) {
+        if (Test-Native "python" @("-c", "import numpy")) {
           Invoke-Logged "python" @($sanScript, "--dir", $levelsDir)
         } else {
           Write-Log "   [warn] Python 'numpy' not installed; skipping glTF joint sanitize (optional: pip install numpy)" "Yellow"
