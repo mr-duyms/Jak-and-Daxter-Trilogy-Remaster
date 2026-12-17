@@ -69,9 +69,19 @@ Double-click `Setup.cmd` (or run `Setup.ps1`). It will:
 
 Setup can be run again; finished steps are skipped (`-Force` redoes everything, `-Skip <step>` skips one, `-CheckOnly` only checks prerequisites). Logs go to `logs\setup.log`.
 
+### Prebuilt Playtester Mode & OpenGOAL Auto-Detection
+
+If you downloaded a prebuilt playtester release instead of cloning the full source repo, `Setup.cmd` runs in **Prebuilt Playtester Mode** automatically — you only need **Unreal Engine 5.9** (no Git, Visual Studio, NASM, Python, or full build required unless you pass `-ForceFullBuild`).
+
+- **Already playing Jak 1 via the official OpenGOAL Launcher?** Both `Setup.cmd` and `Play.cmd` auto-detect your existing extracted `gamedata` from `%APPDATA%\OpenGOAL-Launcher\settings.json` (and standard OpenGOAL Launcher folders) so you don't need to re-extract your ISO.
+
 ## Play
 
 Double-click **`Play.cmd`** (the single game launcher at repo root). It auto-detects Unreal Engine 5.9 (`%USERPROFILE%\Epic Games\UE_5.9`, `%ProgramFiles%\Epic Games\UE_5.9`, registry, or `setup_settings.json`), falls back cleanly to UE 5.8, and launches the **Trilogy Hub (`L_JakTrilogy_Launcher`)**.
+
+### One-Click Hotfixes (`Update.cmd`)
+
+Double-click **`Update.cmd`** to pull lightweight code, script, and binary updates (`00_Hotfix_Code_Binaries.zip`, ~15 MB) directly from GitHub Releases without re-downloading multi-gigabyte Content archives.
 
 ### Optional Menu Logo Font (Ottselesque)
 To display the authentic fan-made *Jak and Daxter* **Ottselesque** logo typography in the Trilogy Hub and Remaster Menu:
@@ -144,7 +154,7 @@ For backing up your full ~20 GB local playable `Content/` + `opengoal/` snapshot
 ### Windows SmartScreen & Smart App Control
 
 - **SmartScreen ("Windows protected your PC"):** Before extracting a downloaded release `.zip`, right-click the `.zip` -> **Properties -> Unblock -> Apply** (or click **More info -> Run anyway** on `Play.cmd` / `Update.cmd`).
-- **Windows 11 Smart App Control (SAC):** Kernel-level SAC blocks unsigned alpha `.dll`/`.exe` binaries (`UnrealEditor-JakBridge.dll`, `gk.exe`) until binaries carry a trusted Authenticode signature. Trying `JakHybridUE\JakHybridUE.uproject` directly checks whether only the `.cmd` wrapper was blocked. Please do **not** feel pressured to disable Smart App Control on your main PC (Windows 11 may require a reset to re-enable it).
+- **Windows 11 Smart App Control (SAC):** Kernel-level SAC blocks unsigned alpha `.dll`/`.exe` binaries (`UnrealEditor-JakBridge.dll`, `gk.exe`) until binaries carry a trusted Authenticode signature ([#18](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/18)). Trying `JakHybridUE\JakHybridUE.uproject` directly checks whether only the `.cmd` wrapper was blocked. Please do **not** feel pressured to disable Smart App Control on your main PC. If you do choose to toggle it (`Settings -> Privacy & security -> Windows Security -> App & browser control -> Smart App Control settings`), run **Windows Update** first: up-to-date Windows 11 (24H2/25H2+) lets you toggle SAC Off and back On later without resetting Windows, while Windows Defender Antivirus and SmartScreen remain active.
 
 ## Credits
 
