@@ -1,14 +1,11 @@
 ﻿{
-    "version":  "0.1.2-alpha",
-    "released":  "2026-12-17",
+    "version":  "0.1.3-alpha",
+    "released":  "2026-12-18",
     "changed_zips":  [
-                         "01_Core_Project_Code_Binaries_Jak1World.zip",
-                         "02_Content_MercActors_Jak1.zip",
-                         "03_Content_Jak3.zip",
-                         "04_Content_Jak2_Maps_UI_Merc_AuthA_M.zip",
-                         "05_Content_Jak2_AuthN_Z.zip"
+                         "00_Hotfix_Code_Binaries.zip (small code/binary patch - run Update.cmd)",
+                         "01_Core_Project_Code_Binaries_Jak1World.zip (fresh installs only)"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.2-alpha",
-    "notes":  "Full Trilogy playtest sync (v0.1.2-alpha): Fisherman\u0027s Boat waterline seating fix, updated Jak 1 MercActors, Jak 2 village1/Maps/MercActors updates, Jak 3 Wasteland HFRAG desert terrain \u0026 ocean updates, official Playtest Discord server + Playtester Agreement, and structured bug/feedback logging pipeline."
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.3-alpha",
+    "notes":  "Setup.ps1 Prebuilt Playtester Mode \u0026 PowerShell 5.1 fixes, UTF-8 OpenGOAL bridge patch, automatic OpenGOAL Launcher data discovery, actionable launch error HUD, prebuilt extractor.exe, and one-click Update.cmd hotfix updater."
 }
 
