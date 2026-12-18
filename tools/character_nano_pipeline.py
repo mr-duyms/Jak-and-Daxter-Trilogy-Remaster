@@ -421,8 +421,8 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
         ue_dest="/Game/NPCs/yakow",
         tex_stem="T_Yakow_Hybrid",
         prompt_materials_desc=(
-            "thick shaggy brown-and-cream yak fur, curved bone horns, sturdy hooves, soft muzzle and "
-            "nose, and expressive animal eyes"
+            "thick shaggy brown-and-cream coat fur, curved ivory horns, sturdy hooves, soft muzzle and "
+            "nose, and expressive stylized eyes"
         ),
     ),
     "sharkey": CharacterSpec(
@@ -435,69 +435,69 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
         ue_dest="/Game/NPCs/sharkey",
         tex_stem="T_Sharkey_Hybrid",
         prompt_materials_desc=(
-            "sleek predatory deep-blue and pale-belly shark skin with battle scars, dorsal fin ridges, "
-            "sharp white teeth, and glowing eyes"
+            "sleek deep-blue and pale-belly stylized cartoon fish silhouette with dorsal fin ridges, "
+            "clean white mouth details, and bright stylized eyes"
         ),
     ),
 
     # ---------------- Village 2 / Village 3 / Citadel NPCs, Sages & Villains ----------------
-    **_npc_merc("warrior", "Warrior", "heavy bronze-and-iron chestplate armor, horned helmet, rugged cape, leather gauntlets, and battle-scarred skin", eye_tex="warrior_eye.png", expected_morphs=24),
+    **_npc_merc("warrior", "Warrior", "heavy bronze-and-iron chestplate armor, horned helmet, rugged cape, leather gauntlets, and weathered stylized skin", eye_tex="warrior_eye.png", expected_morphs=24),
     **_npc_merc("geologist", "Geologist", "tan field vest with pockets, magnifying spectacles, leather satchel and straps, boots, and stylized skin", eye_tex="geologist_eye.png", expected_morphs=18),
     **_npc_merc("gambler", "Gambler", "dapper striped waistcoat, brass buttons and pocket watch chain, rolled sleeves, boots, and slick stylized skin/hair", eye_tex="gambler_eye.png", expected_morphs=26),
     **_npc_merc("billy", "Boggy Billy", "tattered swamp overalls, wide-brimmed hillbilly hat, rope belt, blue ceramic jug, boots, and quirky stylized skin", eye_tex="billy_eye.png", expected_morphs=18, capture_pose={"jug": {"loc": (0.45, -1.25, 0.0)}}),
-    **_npc_merc("billy-sidekick", "Farthy (Billy's Hippo-Pig)", "leathery mottled swamp-hippo hide, floppy ears, snout and tusks, worn harness, and expressive eyes"),
+    **_npc_merc("billy-sidekick", "Farthy (Billy's Hippo-Pig)", "leathery mottled swamp-hippo hide, floppy ears, snout, worn harness, and expressive eyes"),
     **_npc_merc("minershort", "Short Miner", "miner helmet with brass headlamp, dusty canvas vest, heavy work gloves and boots, and soot-smudged skin/beard", eye_tex="minershort_eye.png", expected_morphs=23),
     **_npc_merc("minertall", "Tall Miner", "miner helmet with birdcage headlamp, dusty work overalls, leather tool belt, metal shovel, boots, and stylized skin", eye_tex="minertall_eye.png", expected_morphs=25, capture_pose={"shovel1": {"loc": (0.45, -1.20, 0.0)}}),
-    **_npc_merc("bluesage", "Blue Sage", "cobalt-blue ornate sage robes with glowing blue eco trim, wooden staff with glowing crystal, sculpted beard/hair, and stylized skin", eye_tex="bluesage_eye.png", expected_morphs=23, capture_pose={"staff1": {"loc": (-0.45, -1.55, 0.0)}}),
-    **_npc_merc("redsage", "Red Sage", "crimson-red ornate sage robes with brass/eco trim, fierce sculpted hair/beard, and stylized skin", eye_tex="redsage_eye.png", expected_morphs=22),
-    **_npc_merc("yellowsage", "Yellow Sage", "ochre-yellow ornate sage robes with woven trim, brass vacuum-cane and eco tank, sculpted beard/hair, and stylized weathered skin", eye_tex="yelsage_eye.png", expected_morphs=25, capture_pose={"cane": {"loc": (-0.25, -0.95, 0.0)}}),
-    **_npc_merc("evilbro", "Gol Acheron", "dark-eco corrupted pale skin, flowing blonde/silver hair, ornate dark purple-and-gold Precursor sorcerer robes, and metallic clasps", eye_tex="evilbro_eye.png", expected_morphs=25),
-    **_npc_merc("evilsis", "Maia Acheron", "dark-eco corrupted pale skin, sleek dark hair, ornate emerald-and-obsidian Precursor armor robes with metallic trim", eye_tex="04_keira_eye.png", expected_morphs=26),
+    **_npc_merc("bluesage", "Blue Sage", "cobalt-blue ornate sage robes with glowing blue luminous trim, wooden staff with glowing crystal, sculpted beard/hair, and stylized skin", eye_tex="bluesage_eye.png", expected_morphs=23, capture_pose={"staff1": {"loc": (-0.45, -1.55, 0.0)}}),
+    **_npc_merc("redsage", "Red Sage", "crimson-red ornate sage robes with brass and luminous trim, sculpted hair/beard, and stylized skin", eye_tex="redsage_eye.png", expected_morphs=22),
+    **_npc_merc("yellowsage", "Yellow Sage", "ochre-yellow ornate sage robes with woven trim, brass vacuum-cane and canister tank, sculpted beard/hair, and stylized weathered skin", eye_tex="yelsage_eye.png", expected_morphs=25, capture_pose={"cane": {"loc": (-0.25, -0.95, 0.0)}}),
+    **_npc_merc("evilbro", "Gol Acheron", "pale fantasy skin shading, flowing blonde/silver hair, ornate dark purple-and-gold sorcerer robes, and metallic clasps", eye_tex="evilbro_eye.png", expected_morphs=25),
+    **_npc_merc("evilsis", "Maia Acheron", "pale fantasy skin shading, sleek dark hair, ornate emerald-and-obsidian fantasy armor robes with metallic trim", eye_tex="04_keira_eye.png", expected_morphs=26),
     **_npc_merc("flutflut", "Flut Flut", "soft feathered teal-and-cream ostrich-like bird plumage, saddle harness, expressive beak, and bright stylized eyes", eye_tex="flut_eye.png"),
 
     # ---------------- Jak 1 Bosses ----------------
-    **_mob("plant-boss-main", "Dark Eco Plant Boss", "bioluminescent pale cream-and-olive zebra-striped vine stalk, glowing icy-mint/cyan leaf collar, pale lilac-pink outer jaw, deep purple spotted inner maw, and bright yellow stalk eyes", category="boss"),
-    **_mob("ogreboss", "Klaww", "massive rocky volcanic ogre skin with glowing magma cracks, spiked bone/metal shoulder guards, tattered loincloth, and fierce face", category="boss", capture_pose={"Lshoulder": {"rot_deg": (0.0, -82.0, 0.0)}, "Rshoulder": {"rot_deg": (0.0, 82.0, 0.0)}}),
-    **_mob("robotboss-basic", "Precursor Robot Boss", "ancient weathered Precursor bronze and dark-steel plating with glowing cyan/yellow/red eco conduits, rivets, and battle wear", category="boss", capture_pose={"Lshoulder": {"rot_deg": (0.0, -82.0, 0.0)}, "Rshoulder": {"rot_deg": (0.0, 82.0, 0.0)}}),
+    **_mob("plant-boss-main", "Dark Eco Plant Boss", "bioluminescent pale cream-and-olive striped tropical vine stalk, glowing icy-mint/cyan leaf collar, pale lilac-pink outer petals, deep violet spotted inner blossom, and bright yellow stalk accents", category="boss"),
+    **_mob("ogreboss", "Klaww", "massive rocky volcanic stone skin with glowing warm magma cracks, carved ivory and weathered bronze shoulder armor, tattered woven cloth, and expressive brow", category="boss", capture_pose={"Lshoulder": {"rot_deg": (0.0, -82.0, 0.0)}, "Rshoulder": {"rot_deg": (0.0, 82.0, 0.0)}}),
+    **_mob("robotboss-basic", "Precursor Robot Boss", "ancient weathered bronze and dark-steel plating with glowing cyan, yellow, and ruby conduit tubes, rivets, and metallic panel seams", category="boss", capture_pose={"Lshoulder": {"rot_deg": (0.0, -82.0, 0.0)}, "Rshoulder": {"rot_deg": (0.0, 82.0, 0.0)}}),
 
     # ---------------- Jak 1 Mobs / Lurkers / Wildlife ----------------
-    **_mob("babak", "Babak Lurker", "coarse charcoal-and-slate lurker fur, pale underbelly, braided leather shoulder strap and bone pendant, fierce snout, and glowing eyes"),
-    **_mob("bonelurker", "Bone Lurker", "armored bone plates, dark lurker hide, skull/bone mask details, leather straps, and fierce claws"),
-    **_mob("aphid-lurker", "Aphid Lurker", "segmented chitinous insectoid carapace, dark lurker skin, pendant collar, and menacing mandibles"),
-    **_mob("balloonlurker", "Balloon Lurker", "stitched patched hot-air balloon canopy, wooden gondola ropes, brass burners, and lurker hull trim"),
-    **_mob("balloonlurker-pilot", "Balloon Lurker Pilot", "aviator goggles/cap, dark lurker fur, leather harness, and bone pendant"),
-    **_mob("bully", "Bully Lurker", "bulky spiked bronze/iron chest ring/cage, rough purple-brown lurker hide, bone pendant, and scowling face", capture_pose={"cage": {"loc": (5.05, -3.25, 0.0)}}),
-    **_mob("double-lurker", "Double Lurker (Base)", "heavy-set lurker fur and armored hide, leather straps, and bone pendant"),
-    **_mob("double-lurker-top", "Double Lurker (Rider)", "agile upper lurker fur, bone pendant, expressive brow, and bright eyes"),
-    **_mob("driller-lurker", "Driller Lurker", "heavy steel mining drill head, riveted mechanical chassis, glowing visor lens, and dark lurker arms"),
-    **_mob("flying-lurker", "Flying Lurker", "leathery bat-like wing membranes, purple lurker fur, wooden rotor propeller and pedal cage, glowing flight goggles/lenses, and bone pendant", capture_pose={"bodprop": {"loc": (8.40, 1.00, 0.0)}, "pedalarm": {"loc": (-6.00, -1.10, 0.0)}}),
-    **_mob("green-eco-lurker", "Green Eco Lurker", "translucent-look emerald-green eco slime/blob skin with subtle internal glow and lurker eyes"),
-    **_mob("lurkercrab", "Lurker Crab", "hardened mottled crustacean shell, articulated crab claws, leather belt, and lurker eyes"),
-    **_mob("lurkerpuppy", "Lurker Puppy", "shaggy mottled lurker fur, oversized teeth and snout, spotted hide, and fierce eyes"),
-    **_mob("lurkerworm", "Lurker Worm", "segmented ringed worm scales, armored head crest, jagged teeth, and glowing eyes"),
-    **_mob("plunger-lurker", "Plunger Lurker", "wooden barrel body with iron hoops, dark lurker fur arms/head, and expressive eyes"),
-    **_mob("quicksandlurker", "Quicksand Lurker", "sandy-ochre armored carapace, rocky spikes, jagged claws, and glowing eyes"),
-    **_mob("baby-spider", "Baby Cave Spider", "fuzzy dark arachnid thorax and legs, toxic markings, fangs, and glowing cluster eyes"),
-    **_mob("mother-spider", "Mother Cave Spider", "chitinous dark-purple arachnid carapace, bristled legs, glowing dark-eco abdomen markings, and menacing fangs"),
-    **_mob("gnawer", "Gnawer Centipede", "segmented armored centipede plates, sharp mandibles, bone pendant collar, and glowing eyes"),
-    **_mob("hopper", "Hopper Frog Lurker", "spotted amphibious lurker skin, muscular hind legs, leather harness/pendant, and wide mouth"),
-    **_mob("ice-cube", "Ice Cube Lurker", "crystalline frosted-ice body with facets, bone pendant, and glowing icy eyes"),
-    **_mob("jaws", "Lurker Shark (Jaws)", "dark metallic-blue predatory shark hide, sharp teeth, and dorsal fin"),
-    **_mob("junglesnake", "Jungle Snake Lurker", "patterned emerald-and-gold scaly serpent hide, hood markings, pendant collar, and fangs"),
-    **_mob("kermit", "Swamp Frog Lurker", "slick mottled swamp-green amphibian skin, bulging eyes, and webbed toes"),
-    **_mob("lightning-mole", "Lightning Mole", "glossy dark-furred mole coat, oversized digging claws, twitchy snout/nose, and pale belly"),
+    **_mob("babak", "Babak Lurker", "coarse charcoal-and-slate stylized creature fur, pale underbelly, braided leather shoulder strap and carved ivory charm, expressive snout, and glowing eyes"),
+    **_mob("bonelurker", "Bone Lurker", "armored ivory-and-slate plates, dark stylized creature hide, carved mask details, leather straps, and rugged gauntlets"),
+    **_mob("aphid-lurker", "Aphid Lurker", "segmented chitinous beetle carapace, dark stylized hide, ornamental collar charm, and stylized antennae"),
+    **_mob("balloonlurker", "Balloon Lurker", "stitched patched hot-air balloon canopy, wooden gondola ropes, brass burners, and stylized hull trim"),
+    **_mob("balloonlurker-pilot", "Balloon Lurker Pilot", "aviator goggles and cap, dark stylized fur, leather harness, and carved ivory charm"),
+    **_mob("bully", "Bully Lurker", "weathered bronze-and-iron ring frame with rivets, rough purple-brown creature hide, leather trim, and expressive brow", capture_pose={"cage": {"loc": (5.05, -3.25, 0.0)}}),
+    **_mob("double-lurker", "Double Lurker (Base)", "heavy-set stylized fur and armored hide, leather straps, and carved ivory charm"),
+    **_mob("double-lurker-top", "Double Lurker (Rider)", "agile upper stylized fur, carved ivory charm, expressive brow, and bright eyes"),
+    **_mob("driller-lurker", "Driller Lurker", "heavy steel mining auger head, riveted mechanical chassis, glowing visor lens, and stylized dark arms"),
+    **_mob("flying-lurker", "Flying Lurker", "leathery bat-like wing membranes, purple stylized fur, wooden rotor propeller and pedal frame, glowing flight goggles/lenses, and carved ivory charm", capture_pose={"bodprop": {"loc": (8.40, 1.00, 0.0)}, "pedalarm": {"loc": (-6.00, -1.10, 0.0)}}),
+    **_mob("green-eco-lurker", "Green Eco Lurker", "translucent-look emerald-green jelly slime coat with subtle internal glow and bright stylized eyes"),
+    **_mob("lurkercrab", "Lurker Crab", "hardened mottled crustacean shell, articulated crab pincers, leather belt, and bright stylized eyes"),
+    **_mob("lurkerpuppy", "Lurker Puppy", "shaggy mottled fantasy fur, playful snout, spotted hide, white mouth details, and bright eyes"),
+    **_mob("lurkerworm", "Lurker Worm", "segmented ringed worm scales, armored head crest, white mouth details, and glowing eyes"),
+    **_mob("plunger-lurker", "Plunger Lurker", "wooden barrel body with iron hoops, dark stylized fur arms/head, and expressive eyes"),
+    **_mob("quicksandlurker", "Quicksand Lurker", "sandy-ochre armored carapace, rocky shell ridges, rugged gauntlets, and glowing eyes"),
+    **_mob("baby-spider", "Baby Cave Spider", "fuzzy dark stylized beetle thorax and legs, glowing violet shell markings, and bright cluster eyes"),
+    **_mob("mother-spider", "Mother Cave Spider", "chitinous dark-purple fantasy beetle carapace, bristled legs, glowing violet shell markings, and bright cluster eyes"),
+    **_mob("gnawer", "Gnawer Centipede", "segmented armored centipede plates, curved feelers, carved charm collar, and glowing eyes"),
+    **_mob("hopper", "Hopper Frog Lurker", "spotted amphibious frog hide, muscular hind legs, leather harness charm, and wide smiling mouth"),
+    **_mob("ice-cube", "Ice Cube Lurker", "crystalline frosted-ice body with facets, carved ivory charm, and glowing icy eyes"),
+    **_mob("jaws", "Lurker Shark (Jaws)", "dark metallic-blue stylized cartoon shark hide, white mouth details, and dorsal fin"),
+    **_mob("junglesnake", "Jungle Snake Lurker", "patterned emerald-and-gold scaly serpent hide, hood markings, charm collar, and bright eyes"),
+    **_mob("kermit", "Swamp Frog Lurker", "slick mottled swamp-green amphibian hide, bulging eyes, and webbed toes"),
+    **_mob("lightning-mole", "Lightning Mole", "glossy dark-furred mole coat, oversized digging paws, twitchy snout/nose, and pale belly"),
     **_mob("pelican", "Pelican", "crisp white-and-slate coastal bird feathers, oversized golden-orange pouch beak, webbed feet, and eyes"),
-    **_mob("puffer-main", "Spiky Puffer Lurker", "spined toxic pufferfish hide, inflated belly scales, and fierce eyes"),
+    **_mob("puffer-main", "Spiky Puffer Lurker", "textured pufferfish hide with radial fins, inflated belly scales, and bright eyes"),
     **_mob("ram", "Mountain Ram", "thick woolly mountain fleece, curled ridged horns, hooves, and expressive snout"),
-    **_mob("ram-boss", "Armored Ram Lurker", "heavy iron-banded war armor, curled horns, dark lurker hide, and bone pendant"),
-    **_mob("robber", "Flying Egg Thief", "tattered stealth cloak, bandit mask/goggles, lurker fur, and leather pouches"),
+    **_mob("ram-boss", "Armored Ram Lurker", "heavy iron-banded fantasy armor, curled horns, dark stylized hide, and carved ivory charm"),
+    **_mob("robber", "Flying Egg Thief", "tattered stealth cloak, aviator mask/goggles, stylized fur, and leather pouches"),
     **_mob("seagull", "Seagull", "clean white-and-grey seabird plumage, yellow beak, and webbed feet"),
     **_mob("snow-bunny", "Snow Bunny", "fluffy snow-white arctic rabbit fur, rosy inner ears, soft nose, and dark eyes"),
     **_mob("citb-bunny", "Citadel Bunny", "fluffy fur coat, rosy inner ears, soft nose, and dark eyes"),
     **_mob("swamp-bat", "Swamp Bat", "velvety dark bat fur, veined leathery wings, pointed ears, and glowing eyes"),
-    **_mob("swamp-rat", "Swamp Rat", "scruffy dark-brown rodent fur, pinkish tail/ears, sharp nose/teeth, and glowing eyes"),
-    **_mob("yeti", "Snow Yeti Lurker", "thick shaggy snow-white and slate yeti fur, rugged leather straps, bone pendant, and fierce brow"),
-    **_mob("evilplant", "Evil Dark-Eco Plant", "thorny purple-and-charcoal dark-eco stalks, jagged teeth, and glowing leaves"),
+    **_mob("swamp-rat", "Swamp Rat", "scruffy dark-brown rodent fur, pinkish tail/ears, button nose, and bright eyes"),
+    **_mob("yeti", "Snow Yeti Lurker", "thick shaggy snow-white and slate yeti fur, rugged leather straps, carved ivory charm, and expressive brow"),
+    **_mob("evilplant", "Evil Dark-Eco Plant", "stylized purple-and-charcoal jungle flower stalks, white petal trim, and glowing foliage leaves"),
     **_mob("happy-plant", "Happy Eco Plant", "vibrant emerald-green leafy petals, sunny golden stamen, and lush organic stems"),
     **_mob("junglefish", "Jungle River Fish", "iridescent scaly river-fish body, translucent-look fins, and bright eyes"),
     **_mob("sunkenfisha-red-yellow", "Sunken City Fish", "vibrant red-and-yellow reef fish scales and delicate fins"),
@@ -546,18 +546,18 @@ def _resolve_nano_sheet(spec: CharacterSpec, explicit: str | None = None) -> Pat
 
 def build_turnaround_prompt(spec: CharacterSpec) -> str:
     return (
-        f"Upgrade the textures and surface detail of {spec.display_name} in this 2x2 orthographic character "
-        f"turnaround sheet in the style of a stylized AAA PS5 platformer (Ratchet & Clank Rift Apart / "
-        f"Spyro Reignited) at 4K resolution.\n\n"
+        f"Upgrade the textures and surface detail of this stylized 3D animated character/creature "
+        f"in a 2x2 orthographic turnaround sheet in the style of a modern high-budget stylized animated "
+        f"3D adventure game at 4K resolution.\n\n"
         f"STRICT ALIGNMENT RULES:\n"
         f"- Keep the EXACT 2x2 grid layout (Top-Left: Front, Top-Right: Back, Bottom-Left: Left profile, "
-        f"Bottom-Right: Right profile) and the EXACT pose, proportions, silhouette, facial expression, and "
+        f"Bottom-Right: Right profile) and the EXACT pose, proportions, silhouette, expression, and "
         f"camera framing of every view. Do NOT move, crop, zoom, rotate, change pose, or add text/labels.\n"
         f"- Keep the EXACT flat neutral #808080 grey background with ZERO drop shadows or ground shadows.\n"
         f"- Use flat, even, shadowless ambient lighting (albedo/base-color look — do NOT bake directional "
-        f"spotlights or strong cast shadows onto the skin, fur, or clothes).\n"
-        f"- Keep the eyes, nose, teeth, and facial features faithfully aligned matching the reference (do NOT "
-        f"erase small noses, nostrils, or mouth details; live eye textures are driven separately in-engine).\n"
+        f"spotlights or strong cast shadows onto the surfaces).\n"
+        f"- Keep all eyes, facial shapes, small details, and surface markings faithfully aligned matching "
+        f"the reference (do NOT erase small details; separate eye materials are driven in-engine).\n"
         f"- Sharpen and enrich the {spec.prompt_materials_desc} while staying 100% faithful to the exact "
         f"original colors and design."
     )
@@ -1393,7 +1393,7 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
     for ei in excluded_indices:
         valid_uv &= (matid != ei)
 
-    nano_full = jp._read_blender_image_top_down(nano_turn_path, as_float=True)[..., :3]
+    nano_full = jp._read_blender_image_top_down(nano_turn_path, as_float=True)
     nh, nw = nano_full.shape[:2]
     half_h, half_w = nh // 2, nw // 2
     quad_slices = {

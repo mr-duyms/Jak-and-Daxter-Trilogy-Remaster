@@ -773,28 +773,46 @@ def _bilinear_sample(img: np.ndarray, px: np.ndarray, py: np.ndarray) -> np.ndar
 
 
 def _align_nano_quadrant(
-    quad_rgb: np.ndarray, target_mask: np.ndarray, target_bbox: list[int], view_name: str, out_scale: int = 2
+    quad_img: np.ndarray, target_mask: np.ndarray, target_bbox: list[int], view_name: str, out_scale: int = 2
 ) -> tuple[np.ndarray, float]:
     """Detect Nano foreground silhouette bbox at native quadrant res and affine-align to target_bbox * out_scale."""
     h, w = target_mask.shape
     oh, ow = h * out_scale, w * out_scale
-    qh, qw = quad_rgb.shape[:2]
+    qh, qw = quad_img.shape[:2]
+    quad_rgb = quad_img[..., :3].copy()
 
-    # Estimate background from outer 16px border directly at full Nano resolution
+    # Estimate background from outer border directly at full Nano resolution (supports transparent RGBA PNG cutouts)
     bpx = max(10, min(20, min(qh, qw) // 40))
-    border_pts = np.concatenate(
-        [
-            quad_rgb[:bpx, :, :].reshape(-1, 3),
-            quad_rgb[-bpx:, :, :].reshape(-1, 3),
-            quad_rgb[:, :bpx, :].reshape(-1, 3),
-            quad_rgb[:, -bpx:, :].reshape(-1, 3),
-        ],
-        axis=0,
-    )
-    bg_rgb = np.median(border_pts, axis=0)
-    dist = np.sqrt(np.sum((quad_rgb - bg_rgb[None, None, :]) ** 2, axis=-1))
-    fg = dist > (15.0 / 255.0)
-    fg_clean = _erode_mask(fg, 1)
+    use_alpha = False
+    if quad_img.ndim == 3 and quad_img.shape[2] >= 4:
+        border_a = np.concatenate(
+            [
+                quad_img[:bpx, :, 3].reshape(-1),
+                quad_img[-bpx:, :, 3].reshape(-1),
+                quad_img[:, :bpx, 3].reshape(-1),
+                quad_img[:, -bpx:, 3].reshape(-1),
+            ]
+        )
+        use_alpha = float(np.median(border_a)) < 0.5
+
+    if use_alpha:
+        fg = quad_img[..., 3] > 0.5
+        fg_clean = _erode_mask(fg, 1)
+        quad_rgb = _dilate_rgba(quad_rgb, fg, iters=6)
+    else:
+        border_pts = np.concatenate(
+            [
+                quad_rgb[:bpx, :, :].reshape(-1, 3),
+                quad_rgb[-bpx:, :, :].reshape(-1, 3),
+                quad_rgb[:, :bpx, :].reshape(-1, 3),
+                quad_rgb[:, -bpx:, :].reshape(-1, 3),
+            ],
+            axis=0,
+        )
+        bg_rgb = np.median(border_pts, axis=0)
+        dist = np.sqrt(np.sum((quad_rgb - bg_rgb[None, None, :]) ** 2, axis=-1))
+        fg = dist > (15.0 / 255.0)
+        fg_clean = _erode_mask(fg, 1)
     ys, xs = np.where(fg_clean)
     if len(xs) < 200:
         raise RuntimeError(f"Nano quadrant '{view_name}' foreground detection failed (<200 px)!")
