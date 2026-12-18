@@ -18,6 +18,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -544,6 +545,90 @@ void UJakBridgeSubsystem::StopBridge()
 
 	bWeSpawnedGk = false;
 	CloseSharedMemory();
+
+	FMemory::Memzero(CurrFrame);
+	FMemory::Memzero(PrevFrame);
+	bHasCurrFrame = false;
+	bHasPrevFrame = false;
+	PendingContinueWarp.Empty();
+	RepeatedFrameCount = 0;
+	MeasuredOpenGoalHz = 60.0;
+	LastHzSampleSeq = 0;
+	LastSavedCampaignKey.Empty();
+}
+
+FString UJakBridgeSubsystem::GetLobbyBackdropLabel(EJakGameId Game)
+{
+	switch (Game)
+	{
+		case EJakGameId::Jak2: return TEXT("Haven City Port");
+		case EJakGameId::Jak3: return TEXT("Spargus City");
+		default:               return TEXT("Sandover Village");
+	}
+}
+
+FString UJakBridgeSubsystem::GetLobbyCheckPackagePath(EJakGameId Game)
+{
+	switch (Game)
+	{
+		case EJakGameId::Jak2: return TEXT("/Game/Jak2/Maps/Levels/L_ctyport");
+		case EJakGameId::Jak3: return TEXT("/Game/Jak3/Maps/Levels/L_wascitya");
+		default:               return TEXT("/Game/Maps/Levels/L_village1");
+	}
+}
+
+bool UJakBridgeSubsystem::SwitchAmbientLobbyGame(EJakGameId TargetGame)
+{
+	if (TargetGame == EJakGameId::None)
+	{
+		TargetGame = EJakGameId::Jak1;
+	}
+
+	if (!IsGameReady(TargetGame))
+	{
+		UE_LOG(LogJakBridge, Warning, TEXT("[LobbyBackdrop] Cannot switch to %s: ISO game data is not extracted."), *GetGameCliName(TargetGame));
+		return false;
+	}
+
+	const FString CheckPkg = GetLobbyCheckPackagePath(TargetGame);
+	if (!FPackageName::DoesPackageExist(CheckPkg))
+	{
+		UE_LOG(LogJakBridge, Warning, TEXT("[LobbyBackdrop] Cannot switch to %s: UE sublevel package %s is missing."), *GetGameCliName(TargetGame), *CheckPkg);
+		return false;
+	}
+
+	if (bBridgeActive && bAmbientLauncherMode && ActiveGameId == TargetGame)
+	{
+		return true;
+	}
+
+	FString StartLevel;
+	FString LobbyWarp;
+	if (TargetGame == EJakGameId::Jak1)
+	{
+		StartLevel = TEXT("village1");
+	}
+	else if (TargetGame == EJakGameId::Jak2)
+	{
+		LobbyWarp = TEXT("ctyport-hiphog");
+	}
+	else if (TargetGame == EJakGameId::Jak3)
+	{
+		LobbyWarp = TEXT("wascitya-start");
+	}
+
+	SetAmbientLauncherMode(true);
+	NextLaunchMode = EJakLaunchMode::FastSandbox;
+	StopBridge();
+
+	const bool bOk = StartBridgeForGame(TargetGame, StartLevel);
+	if (bOk && !LobbyWarp.IsEmpty())
+	{
+		SetPendingContinueWarp(LobbyWarp);
+	}
+	UE_LOG(LogJakBridge, Log, TEXT("[LobbyBackdrop] Switched live lobby world to %s (%s, warp='%s', ok=%d)"),
+		*GetLobbyBackdropLabel(TargetGame), *GetGameCliName(TargetGame), *LobbyWarp, bOk ? 1 : 0);
+	return bOk;
 }
 
 void UJakBridgeSubsystem::SendBridgeCommand(uint32 CmdType, const FString& Arg)
@@ -975,7 +1060,7 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 		InterpAlpha = 1.0f;
 	}
 
-	if (!bAmbientLauncherMode && bHasCurrFrame)
+	if (bHasCurrFrame)
 	{
 		if (!PendingContinueWarp.IsEmpty() && CurrFrame.frame_seq >= 45)
 		{
@@ -983,7 +1068,7 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 			PendingContinueWarp.Empty();
 			SendContinueWarp(WarpToSend);
 		}
-		if (CurrFrame.world.current_continue[0] != '\0' && (Now - LastCampaignSaveTime) >= 3.0)
+		if (!bAmbientLauncherMode && CurrFrame.world.current_continue[0] != '\0' && (Now - LastCampaignSaveTime) >= 3.0)
 		{
 			const FString CurrCont = UTF8_TO_TCHAR(CurrFrame.world.current_continue);
 			const FString LowerCont = CurrCont.ToLower().TrimStartAndEnd();

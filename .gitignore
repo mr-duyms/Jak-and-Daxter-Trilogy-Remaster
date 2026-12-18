@@ -205,6 +205,7 @@ JakHybridUE/RawAssets/MercActors/*
 !JakHybridUE/RawAssets/MercActors/flying-lurker.glb
 !JakHybridUE/RawAssets/MercActors/geologist.glb
 !JakHybridUE/RawAssets/MercActors/gnawer.glb
+!JakHybridUE/RawAssets/MercActors/green-eco-lurker.glb
 !JakHybridUE/RawAssets/MercActors/happy-plant.glb
 !JakHybridUE/RawAssets/MercActors/hopper.glb
 !JakHybridUE/RawAssets/MercActors/ice-cube.glb
@@ -229,11 +230,14 @@ JakHybridUE/RawAssets/MercActors/*
 !JakHybridUE/RawAssets/MercActors/redsage.glb
 !JakHybridUE/RawAssets/MercActors/robber.glb
 !JakHybridUE/RawAssets/MercActors/robotboss-basic.glb
+!JakHybridUE/RawAssets/MercActors/seagull.glb
 !JakHybridUE/RawAssets/MercActors/sidekick-human.glb
 !JakHybridUE/RawAssets/MercActors/snow-bunny.glb
 !JakHybridUE/RawAssets/MercActors/swamp-bat.glb
+!JakHybridUE/RawAssets/MercActors/swamp-rat.glb
 !JakHybridUE/RawAssets/MercActors/warrior.glb
 !JakHybridUE/RawAssets/MercActors/yellowsage.glb
+!JakHybridUE/RawAssets/MercActors/yeti.glb
 !JakHybridUE/RawAssets/Textures/
 JakHybridUE/RawAssets/Textures/*
 !JakHybridUE/RawAssets/Textures/*.png

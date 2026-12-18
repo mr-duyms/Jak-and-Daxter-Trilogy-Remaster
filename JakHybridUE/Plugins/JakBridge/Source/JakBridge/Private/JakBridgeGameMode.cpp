@@ -34,12 +34,43 @@ void AJakBridgeGameMode::BeginPlay()
 
 	if (MapName.Contains(TEXT("L_JakTrilogy_Launcher")))
 	{
+		auto ParseLobbyGameArg = [](const FString& Arg) -> EJakGameId
+		{
+			const FString Lower = Arg.ToLower().TrimStartAndEnd();
+			if (Lower == TEXT("jak2") || Lower == TEXT("2")) return EJakGameId::Jak2;
+			if (Lower == TEXT("jak3") || Lower == TEXT("3")) return EJakGameId::Jak3;
+			return EJakGameId::Jak1;
+		};
+
+		EJakGameId InitialLobbyGame = EJakGameId::Jak1;
+		FString LobbyGameArg;
+		bool bHasExplicitLobbyGame = false;
+		if (FParse::Value(FCommandLine::Get(), TEXT("JakLobbyGame="), LobbyGameArg) && !LobbyGameArg.IsEmpty())
+		{
+			InitialLobbyGame = ParseLobbyGameArg(LobbyGameArg);
+			bHasExplicitLobbyGame = true;
+		}
+		else if (UGameInstance* GI = GetGameInstance())
+		{
+			if (UJakBridgeSubsystem* Bridge = GI->GetSubsystem<UJakBridgeSubsystem>())
+			{
+				const FJakTrilogyCampaignState Campaign = Bridge->LoadTrilogyCampaign();
+				if (Campaign.bHasSavedProgress && Bridge->IsGameReady(Campaign.LastGame))
+				{
+					InitialLobbyGame = Campaign.LastGame;
+				}
+			}
+		}
+
 		if (UGameInstance* GI = GetGameInstance())
 		{
 			if (UJakBridgeSubsystem* Bridge = GI->GetSubsystem<UJakBridgeSubsystem>())
 			{
 				Bridge->SetAmbientLauncherMode(true);
-				Bridge->StartBridgeForGame(EJakGameId::Jak1, TEXT("village1"));
+				if (!Bridge->SwitchAmbientLobbyGame(InitialLobbyGame))
+				{
+					Bridge->SwitchAmbientLobbyGame(EJakGameId::Jak1);
+				}
 			}
 		}
 
@@ -53,9 +84,30 @@ void AJakBridgeGameMode::BeginPlay()
 
 		MountTrilogyLauncher();
 
+		FString SwitchToArg;
+		const bool bHasSwitchTo = World && FParse::Value(FCommandLine::Get(), TEXT("JakLobbySwitchTo="), SwitchToArg) && !SwitchToArg.IsEmpty();
+		if (bHasSwitchTo)
+		{
+			const EJakGameId SwitchTarget = ParseLobbyGameArg(SwitchToArg);
+			World->GetTimerManager().SetTimer(
+				LobbySwitchTimerHandle,
+				[this, SwitchTarget]()
+				{
+					if (SwitchLobbyBackdropGame(SwitchTarget) && LauncherWidget.IsValid())
+					{
+						LauncherWidget->SyncExternalBackdropGame(SwitchTarget);
+					}
+				},
+				6.0f,
+				false);
+		}
+
 		FString ShotPath;
 		if (World && FParse::Value(FCommandLine::Get(), TEXT("JakAutoShot="), ShotPath) && !ShotPath.IsEmpty())
 		{
+			float ShotDelaySec = bHasSwitchTo ? 20.0f : ((InitialLobbyGame != EJakGameId::Jak1 || bHasExplicitLobbyGame) ? 12.0f : 8.0f);
+			FParse::Value(FCommandLine::Get(), TEXT("JakAutoShotSec="), ShotDelaySec);
+			ShotDelaySec = FMath::Max(2.0f, ShotDelaySec);
 			World->GetTimerManager().SetTimer(
 				AutoShotTimerHandle,
 				[ShotPath]()
@@ -63,7 +115,7 @@ void AJakBridgeGameMode::BeginPlay()
 					UE_LOG(LogJakBridge, Log, TEXT("[AutoShot] Capturing Live Ambient Trilogy Hub (%s)"), *ShotPath);
 					FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
 				},
-				8.0f,
+				ShotDelaySec,
 				false);
 			World->GetTimerManager().SetTimer(
 				AutoExitTimerHandle,
@@ -79,7 +131,7 @@ void AJakBridgeGameMode::BeginPlay()
 					}
 					FGenericPlatformMisc::RequestExit(false);
 				},
-				9.5f,
+				ShotDelaySec + 1.5f,
 				false);
 		}
 		return;
@@ -166,8 +218,26 @@ void AJakBridgeGameMode::BeginPlay()
 
 void AJakBridgeGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(LobbySwitchTimerHandle);
+		World->GetTimerManager().ClearTimer(AutoShotTimerHandle);
+		World->GetTimerManager().ClearTimer(AutoExitTimerHandle);
+	}
 	UnmountTrilogyLauncher();
 	Super::EndPlay(EndPlayReason);
+}
+
+bool AJakBridgeGameMode::SwitchLobbyBackdropGame(EJakGameId TargetGame)
+{
+	if (UGameInstance* GameInst = GetGameInstance())
+	{
+		if (UJakBridgeSubsystem* Bridge = GameInst->GetSubsystem<UJakBridgeSubsystem>())
+		{
+			return Bridge->SwitchAmbientLobbyGame(TargetGame);
+		}
+	}
+	return false;
 }
 
 void AJakBridgeGameMode::MountTrilogyLauncher()
@@ -182,10 +252,16 @@ void AJakBridgeGameMode::MountTrilogyLauncher()
 	UGameInstance* GI = GetGameInstance();
 	UJakBridgeSubsystem* InitBridge = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
 	const bool bInitialDevMode = InitBridge ? InitBridge->IsDevModeEnabled() : FParse::Param(FCommandLine::Get(), TEXT("JakDevMode"));
+	const EJakGameId InitialBackdrop = InitBridge ? InitBridge->GetActiveGameId() : EJakGameId::Jak1;
 
 	SAssignNew(LauncherWidget, SJakTrilogyLauncher)
 		.bInitialDevMode(bInitialDevMode)
 		.BridgeSubsystem(InitBridge)
+		.InitialBackdropGame(InitialBackdrop)
+		.OnSwitchBackdrop_Lambda([this](EJakGameId TargetGame)
+		{
+			return SwitchLobbyBackdropGame(TargetGame);
+		})
 		.OnToggleDevMode_Lambda([this](bool bNewDevMode)
 		{
 			if (UGameInstance* GameInst = GetGameInstance())

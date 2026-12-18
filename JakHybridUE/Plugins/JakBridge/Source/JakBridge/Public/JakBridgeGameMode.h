@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Engine/EngineTypes.h"
+#include "JakBridgeSubsystem.h"
 #include "JakBridgeGameMode.generated.h"
 
 class SJakTrilogyLauncher;
@@ -23,9 +24,11 @@ protected:
 private:
 	void MountTrilogyLauncher();
 	void UnmountTrilogyLauncher();
+	bool SwitchLobbyBackdropGame(EJakGameId TargetGame);
 
 	TSharedPtr<SJakTrilogyLauncher> LauncherWidget;
 	TSharedPtr<SWidget> LauncherViewportHost;
+	FTimerHandle LobbySwitchTimerHandle;
 	FTimerHandle AutoShotTimerHandle;
 	FTimerHandle AutoExitTimerHandle;
 };

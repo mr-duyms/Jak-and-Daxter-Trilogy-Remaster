@@ -79,7 +79,17 @@ void AJakBridgeCameraActor::Tick(float DeltaTime)
 		const FVector JakLoc = FJakCoordMath::GoalPosToUE(Curr.world.jak_pos);
 		const double Now = FPlatformTime::Seconds();
 		const double CamJakDist2D = FVector::Dist2D(CurrLoc, JakLoc);
-		if (Curr.frame_seq >= 45 && !JakLoc.IsNearlyZero(1.0) && CamJakDist2D > 50.0 && CamJakDist2D < 3000.0)
+		if (Bridge->GetActiveGameId() != LastAmbientGameId ||
+			Curr.frame_seq < LastAmbientFrameSeq ||
+			(bHasAmbientLock && FVector::Dist(JakLoc, LastAmbientJakLoc) > 2000.0))
+		{
+			bHasAmbientLock = false;
+		}
+		LastAmbientGameId = Bridge->GetActiveGameId();
+		LastAmbientFrameSeq = Curr.frame_seq;
+		LastAmbientJakLoc = JakLoc;
+
+		if (!Bridge->HasPendingContinueWarp() && Curr.frame_seq >= 45 && !JakLoc.IsNearlyZero(1.0) && CamJakDist2D > 50.0 && CamJakDist2D < 3000.0)
 		{
 			const bool bFirstLock = !bHasAmbientLock;
 			if (bFirstLock)

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "JakBridgeSubsystem.h"
 #include "JakBridgeCameraActor.generated.h"
 
 class UCameraComponent;
@@ -29,4 +30,7 @@ private:
 	bool bHasAmbientLock = false;
 	FVector AmbientBaseFront = FVector::ForwardVector;
 	double AmbientStartTime = 0.0;
+	EJakGameId LastAmbientGameId = EJakGameId::None;
+	uint64 LastAmbientFrameSeq = 0;
+	FVector LastAmbientJakLoc = FVector::ZeroVector;
 };

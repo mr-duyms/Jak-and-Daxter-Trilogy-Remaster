@@ -1725,6 +1725,72 @@ void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
 	}
 }
 
+void AJakBridgeWorldManager::ResetForGameSwitch(EJakGameId NewGameId)
+{
+	UE_LOG(LogJakBridge, Log, TEXT("[WorldManager] Resetting world state for live game switch: %d -> %d"),
+		static_cast<int32>(ActiveGameId), static_cast<int32>(NewGameId));
+
+	for (const auto& Pair : ActiveActors)
+	{
+		if (AJakBridgeActorVisual* Visual = Pair.Value.Get())
+		{
+			Visual->Destroy();
+		}
+	}
+	ActiveActors.Empty();
+
+	if (SpriteAdditiveISM)
+	{
+		SpriteAdditiveISM->ClearInstances();
+		SpriteAdditiveISM->MarkRenderStateDirty();
+	}
+	if (SpriteAlphaISM)
+	{
+		SpriteAlphaISM->ClearInstances();
+		SpriteAlphaISM->MarkRenderStateDirty();
+	}
+	if (ZoomerBoatActor.IsValid())
+	{
+		ZoomerBoatActor->SetActorHiddenInGame(true);
+	}
+
+	UWorld* World = GetWorld();
+	for (const auto& Pair : StreamedLevels)
+	{
+		if (ULevelStreamingDynamic* Stream = Pair.Value.Get())
+		{
+			Stream->SetIsRequestingUnloadAndRemoval(true);
+		}
+	}
+	StreamedLevels.Empty();
+	LevelLastSeenFrame.Empty();
+	LevelFoliageApplied.Empty();
+	ActivePrimaryLevels.Empty();
+	LastPrimaryStreamLevel.Empty();
+	CurrentPrimaryBiome.Empty();
+	if (World)
+	{
+		World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+	}
+
+	SkelMeshCache.Empty();
+	AuthenticSkelMeshCache.Empty();
+	StaticMeshCache.Empty();
+	SkelMeshPaths.Empty();
+	AuthenticSkelMeshPaths.Empty();
+	StaticMeshPaths.Empty();
+	CuratedStaticOverridePaths.Empty();
+
+	LastAppliedTodHour = -100.0f;
+	LastSkyRecaptureHour = -100.0f;
+	bOpeningAuthenticActive = false;
+	bHasLeftOpeningScene = false;
+	OpeningEndCooldownFrames = 0;
+
+	ActiveGameId = NewGameId;
+	ResolveDefaultAssets();
+}
+
 void AJakBridgeWorldManager::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -1732,7 +1798,17 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 	UGameInstance* GI = GetGameInstance();
 	UJakBridgeSubsystem* Bridge = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
 	UWorld* World = GetWorld();
-	if (!Bridge || !World || !Bridge->HasValidFrame())
+	if (!Bridge || !World)
+	{
+		return;
+	}
+
+	if (Bridge->GetActiveGameId() != ActiveGameId && Bridge->GetActiveGameId() != EJakGameId::None)
+	{
+		ResetForGameSwitch(Bridge->GetActiveGameId());
+	}
+
+	if (!Bridge->HasValidFrame())
 	{
 		return;
 	}

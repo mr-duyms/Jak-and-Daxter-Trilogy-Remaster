@@ -42,6 +42,7 @@ public:
 	void LoadCustomOverridesManifest();
 	bool IsNearRiftGate(FString& OutLabel, EJakGameId& OutTargetGame) const;
 	bool IsAtStoryProgressionSpot(FString& OutLabel, EJakGameId& OutNextGame, bool& OutUnlockedByDevOnly) const;
+	void ResetForGameSwitch(EJakGameId NewGameId);
 
 protected:
 	virtual void BeginPlay() override;

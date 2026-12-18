@@ -12,6 +12,7 @@ class SScrollBox;
 class STextBlock;
 
 DECLARE_DELEGATE_ThreeParams(FOnJakTrilogyGameSelected, EJakGameId, EJakLaunchMode /*LaunchMode*/, FString /*OptionalCheckpoint*/);
+DECLARE_DELEGATE_RetVal_OneParam(bool, FOnJakTrilogyBackdropSwitch, EJakGameId);
 DECLARE_DELEGATE_OneParam(FOnJakTrilogyDevModeToggled, bool);
 DECLARE_DELEGATE(FOnJakTrilogyQuit);
 
@@ -34,10 +35,13 @@ public:
 	SLATE_BEGIN_ARGS(SJakTrilogyLauncher)
 		: _bInitialDevMode(false)
 		, _BridgeSubsystem(nullptr)
+		, _InitialBackdropGame(EJakGameId::Jak1)
 	{}
 		SLATE_ARGUMENT(bool, bInitialDevMode)
 		SLATE_ARGUMENT(UJakBridgeSubsystem*, BridgeSubsystem)
+		SLATE_ARGUMENT(EJakGameId, InitialBackdropGame)
 		SLATE_EVENT(FOnJakTrilogyGameSelected, OnSelectGame)
+		SLATE_EVENT(FOnJakTrilogyBackdropSwitch, OnSwitchBackdrop)
 		SLATE_EVENT(FOnJakTrilogyDevModeToggled, OnToggleDevMode)
 		SLATE_EVENT(FOnJakTrilogyQuit, OnQuit)
 	SLATE_END_ARGS()
@@ -45,6 +49,7 @@ public:
 	virtual ~SJakTrilogyLauncher() override;
 
 	void Construct(const FArguments& InArgs);
+	void SyncExternalBackdropGame(EJakGameId NewGame);
 
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 	virtual bool SupportsKeyboardFocus() const override { return true; }
@@ -66,6 +71,9 @@ private:
 	void SetFocusedRow(int32 NewIdx);
 	void StepFocusedRow(int32 StepDir);
 	void CycleSelectedChapter(int32 StepDir);
+	void RequestBackdropSwitch(EJakGameId TargetGame, bool bImmediate);
+	void CycleBackdropWorld();
+	void ExecuteBackdropSwitch(EJakGameId TargetGame);
 	void SetActiveDrawer(EJakLobbyDrawer Drawer);
 	void RefreshSelectionVisuals();
 	void RefreshGameBadgesAndOverrides();
@@ -88,11 +96,17 @@ private:
 
 	UJakBridgeSubsystem* BridgeSubsystem = nullptr;
 	FOnJakTrilogyGameSelected OnSelectGameDelegate;
+	FOnJakTrilogyBackdropSwitch OnSwitchBackdropDelegate;
 	FOnJakTrilogyDevModeToggled OnToggleDevModeDelegate;
 	FOnJakTrilogyQuit OnQuitDelegate;
 
 	int32 FocusedRowIdx = 0;
 	int32 SelectedGameIdx = 0; // 0=Jak1, 1=Jak2, 2=Jak3
+	EJakGameId ActiveBackdropGame = EJakGameId::Jak1;
+	bool bPendingBackdropSwitch = false;
+	EJakGameId PendingBackdropTarget = EJakGameId::Jak1;
+	double PendingBackdropExecuteTime = 0.0;
+	FString BackdropStatusOverride;
 	EJakLobbyDrawer ActiveDrawer = EJakLobbyDrawer::None;
 
 	// Persisted settings shared with JakRemasterSettings.json
@@ -141,6 +155,9 @@ private:
 	TSharedPtr<SBorder> ChapterStripBorder;
 	TSharedPtr<STextBlock> ChapterSelectorTitleText;
 	TSharedPtr<STextBlock> ChapterReadyBadgeText;
+	TSharedPtr<SBorder> BackdropPillBorders[3];
+	TSharedPtr<STextBlock> BackdropPillTexts[3];
+	TSharedPtr<STextBlock> BackdropStatusText;
 	TSharedPtr<STextBlock> ChapterSubtitleText;
 	TSharedPtr<STextBlock> ChapterZoneCountText;
 	TSharedPtr<STextBlock> ControllerBadgeText;

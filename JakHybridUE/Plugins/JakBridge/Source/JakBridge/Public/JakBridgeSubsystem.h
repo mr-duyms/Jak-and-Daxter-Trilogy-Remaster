@@ -59,6 +59,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "JakBridge")
 	bool StartBridgeForGame(EJakGameId InGame, const FString& StartLevel = TEXT(""));
 
+	/** Switches the live ambient lobby world (Sandover Village / Haven City Port / Spargus City). */
+	UFUNCTION(BlueprintCallable, Category = "JakBridge")
+	bool SwitchAmbientLobbyGame(EJakGameId TargetGame);
+
+	static FString GetLobbyBackdropLabel(EJakGameId Game);
+	static FString GetLobbyCheckPackagePath(EJakGameId Game);
+
 	/** Starts/attaches gk.exe --ue-bridge and opens shared memory. Safe to call multiple times. */
 	UFUNCTION(BlueprintCallable, Category = "JakBridge")
 	bool StartBridge(const FString& StartLevel = TEXT("village1"));
@@ -98,6 +105,7 @@ public:
 	void SetNextLaunchStoryIntro(bool bEnable) { NextLaunchMode = bEnable ? EJakLaunchMode::NewGameCutscenes : EJakLaunchMode::FastSandbox; }
 	bool GetNextLaunchStoryIntro() const { return NextLaunchMode == EJakLaunchMode::NewGameCutscenes; }
 	void SetPendingContinueWarp(const FString& ContinueName) { PendingContinueWarp = ContinueName; }
+	bool HasPendingContinueWarp() const { return !PendingContinueWarp.IsEmpty(); }
 	void SendBoatZoomerMode(int32 Mode);
 	void SendTrilogyPower(const FString& PowerCmd);
 	bool CopyLatestOverlay(TArray<uint8>& OutRGBA, uint32& OutWidth, uint32& OutHeight, bool& bOutActive, uint64& InOutLastSeq);
