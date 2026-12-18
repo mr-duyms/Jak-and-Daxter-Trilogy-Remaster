@@ -101,7 +101,7 @@ private:
 	FOnJakTrilogyQuit OnQuitDelegate;
 
 	int32 FocusedRowIdx = 0;
-	int32 SelectedGameIdx = 0; // 0=Jak1, 1=Jak2, 2=Jak3
+	int32 SelectedGameIdx = 0; // 0=Jak1, 1=Jak2, 2=Jak3, 3=JakX
 	EJakGameId ActiveBackdropGame = EJakGameId::Jak1;
 	bool bPendingBackdropSwitch = false;
 	EJakGameId PendingBackdropTarget = EJakGameId::Jak1;
@@ -117,11 +117,11 @@ private:
 	int32 HudModeIdx = 0;         // Auto-Hide (OG)
 	int32 OgOverlayModeIdx = 0;   // Auto (OG Menus & Cutscenes)
 	bool bDevModeEnabled = false;
-	bool bGameReady[3] = { false, false, false };
+	bool bGameReady[4] = { false, false, false, false };
 
 	FJakTrilogyCampaignState CampaignState;
-	FChapterMeta Chapters[3];
-	FLinearColor ChapterAccents[3];
+	FChapterMeta Chapters[4];
+	FLinearColor ChapterAccents[4];
 
 	uint16 PrevSdlButtons = 0;
 	int32 PrevStickYDir = 0;
@@ -155,8 +155,8 @@ private:
 	TSharedPtr<SBorder> ChapterStripBorder;
 	TSharedPtr<STextBlock> ChapterSelectorTitleText;
 	TSharedPtr<STextBlock> ChapterReadyBadgeText;
-	TSharedPtr<SBorder> BackdropPillBorders[3];
-	TSharedPtr<STextBlock> BackdropPillTexts[3];
+	TSharedPtr<SBorder> BackdropPillBorders[4];
+	TSharedPtr<STextBlock> BackdropPillTexts[4];
 	TSharedPtr<STextBlock> BackdropStatusText;
 	TSharedPtr<STextBlock> ChapterSubtitleText;
 	TSharedPtr<STextBlock> ChapterZoneCountText;

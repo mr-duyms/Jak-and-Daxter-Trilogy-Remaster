@@ -16,6 +16,7 @@ enum class EJakGameId : uint8
 	Jak1 = 1,
 	Jak2 = 2,
 	Jak3 = 3,
+	JakX = 4,
 };
 
 UENUM(BlueprintType)
@@ -30,7 +31,7 @@ enum class EJakLaunchMode : uint8
 struct FJakTrilogyCampaignState
 {
 	EJakGameId LastGame = EJakGameId::Jak1;
-	FString LastCheckpoints[3] = { TEXT("village1-hut"), TEXT("vinroom-start"), TEXT("wascitya-start") };
+	FString LastCheckpoints[4] = { TEXT("village1-hut"), TEXT("vinroom-start"), TEXT("wascitya-start"), TEXT("menu2-start") };
 	TArray<FString> UnlockedDestinations;
 	bool bHasSavedProgress = false;
 	FString LastUpdatedIso;
@@ -111,6 +112,9 @@ public:
 	bool CopyLatestOverlay(TArray<uint8>& OutRGBA, uint32& OutWidth, uint32& OutHeight, bool& bOutActive, uint64& InOutLastSeq);
 	UTexture2D* GetLiveEyeAtlasTexture() const { return LiveEyeAtlasTexture; }
 	uint64 GetValidEyesMask() const { return ValidEyesMask; }
+	UTexture2D* FindLiveCarTexture(const FString& TexName, const FString& LevelName) const;
+	uint64 GetLiveCarTexSeq() const { return LastCarTexGlobalSeq; }
+	bool HasLiveCarPaintTex() const { return bHasLiveCarPaintTex; }
 	bool TransitionToTrilogyChapter(UWorld* World, EJakGameId TargetGame, bool bStoryIntro = false, const FString& OptionalCheckpoint = TEXT(""));
 	bool TransitionToTrilogyChapterWithMode(UWorld* World, EJakGameId TargetGame, EJakLaunchMode LaunchMode, const FString& OptionalCheckpoint = TEXT(""));
 	bool IsGameReady(EJakGameId Game) const;
@@ -142,6 +146,7 @@ private:
 	void PollAndWriteInput(float DeltaTime);
 	bool ReadLatestSlotLockFree();
 	void UpdateLiveEyeAtlas();
+	void UpdateLiveCarTextures();
 
 	void* ShmHandle = nullptr;
 	void* FrameEventHandle = nullptr;
@@ -150,13 +155,21 @@ private:
 	JakBridgeOverlayShared* OverlayShmPtr = nullptr;
 	void* EyesShmHandle = nullptr;
 	JakBridgeEyesShared* EyesShmPtr = nullptr;
+	void* CarTexShmHandle = nullptr;
+	JakBridgeCarTexShared* CarTexShmPtr = nullptr;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> LiveEyeAtlasTexture;
 
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UTexture2D>> LiveCarTextures;
+
 	TArray<uint8> EyeAtlasStagingRGBA;
 	uint64 LastEyesSeq = 0;
 	uint64 ValidEyesMask = 0;
+	uint64 LastCarTexGlobalSeq = 0;
+	bool bHasLiveCarPaintTex = false;
+	uint64 CarTexSlotLastSeq[JAK_CARTEX_MAX_SLOTS]{};
 
 	FProcHandle GkProcHandle;
 	bool bWeSpawnedGk = false;

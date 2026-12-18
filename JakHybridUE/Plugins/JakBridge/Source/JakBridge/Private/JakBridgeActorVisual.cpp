@@ -116,6 +116,8 @@ void AJakBridgeActorVisual::ConfigureModel(const FString& InModelName, USkeletal
 	LeftEyeMID = nullptr;
 	RightEyeMID = nullptr;
 	EcoMorphMIDs.Reset();
+	DestTexBindings.Reset();
+	LastAppliedCarTexSeq = 0;
 	LastDarkMorphAlpha = -1.0f;
 	LastLightMorphAlpha = -1.0f;
 	LastEcoMorphFlags = 0xFFFFFFFFu;
@@ -166,6 +168,25 @@ void AJakBridgeActorVisual::ConfigureModel(const FString& InModelName, USkeletal
 					else if (bIsRight && !RightEyeMID)
 					{
 						RightEyeMID = MID;
+					}
+				}
+			}
+			else if ((SlotStr.Contains(TEXT("-dest")) || MatStr.Contains(TEXT("-dest"))) &&
+				SkelMats[SlotIdx].MaterialInterface)
+			{
+				FString Src = SlotStr.Contains(TEXT("-dest")) ? SlotStr : MatStr;
+				if (Src.StartsWith(TEXT("mi_")))
+				{
+					Src.RightChopInline(3);
+				}
+				const int32 DestPos = Src.Find(TEXT("-dest"));
+				if (DestPos != INDEX_NONE)
+				{
+					const FString DestKey = Src.Left(DestPos + 5);
+					UMaterialInstanceDynamic* DestMID = PoseableMesh->CreateDynamicMaterialInstance(SlotIdx, SkelMats[SlotIdx].MaterialInterface);
+					if (DestMID)
+					{
+						DestTexBindings.Add({ DestMID, DestKey });
 					}
 				}
 			}
@@ -367,6 +388,10 @@ void AJakBridgeActorVisual::BuildBoneMap(USkeletalMesh* SkelMesh)
 			else if (GameId == EJakGameId::Jak3)
 			{
 				for (const FString& S : StemCands) Candidates.Add(FString::Printf(TEXT("jak3/%s"), *S));
+			}
+			else if (GameId == EJakGameId::JakX)
+			{
+				for (const FString& S : StemCands) Candidates.Add(FString::Printf(TEXT("jakx/%s"), *S));
 			}
 			for (const FString& S : StemCands) Candidates.Add(S);
 
@@ -897,4 +922,29 @@ void AJakBridgeActorVisual::ApplyFrameActor(
 			}
 		}
 	}
+}
+
+void AJakBridgeActorVisual::ApplyLiveCarTextures(const UJakBridgeSubsystem* Bridge, const FString& ActorLevelName)
+{
+	if (DestTexBindings.IsEmpty() || !Bridge)
+	{
+		return;
+	}
+	const uint64 Seq = Bridge->GetLiveCarTexSeq();
+	if (Seq == 0 || Seq == LastAppliedCarTexSeq)
+	{
+		return;
+	}
+	for (const FJakDestTexBinding& Binding : DestTexBindings)
+	{
+		if (UMaterialInstanceDynamic* MID = Binding.MID.Get())
+		{
+			if (UTexture2D* LiveTex = Bridge->FindLiveCarTexture(Binding.DestTexName, ActorLevelName))
+			{
+				MID->SetTextureParameterValue(TEXT("BaseColorTex"), LiveTex);
+				MID->SetTextureParameterValue(TEXT("BaseColorTexture"), LiveTex);
+			}
+		}
+	}
+	LastAppliedCarTexSeq = Seq;
 }

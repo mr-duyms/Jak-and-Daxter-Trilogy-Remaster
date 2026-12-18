@@ -39,6 +39,7 @@ void AJakBridgeGameMode::BeginPlay()
 			const FString Lower = Arg.ToLower().TrimStartAndEnd();
 			if (Lower == TEXT("jak2") || Lower == TEXT("2")) return EJakGameId::Jak2;
 			if (Lower == TEXT("jak3") || Lower == TEXT("3")) return EJakGameId::Jak3;
+			if (Lower == TEXT("jakx") || Lower == TEXT("4")) return EJakGameId::JakX;
 			return EJakGameId::Jak1;
 		};
 
@@ -144,6 +145,7 @@ void AJakBridgeGameMode::BeginPlay()
 		GameArg = GameArg.ToLower().TrimStartAndEnd();
 		if (GameArg == TEXT("jak2") || GameArg == TEXT("2")) TargetGame = EJakGameId::Jak2;
 		else if (GameArg == TEXT("jak3") || GameArg == TEXT("3")) TargetGame = EJakGameId::Jak3;
+		else if (GameArg == TEXT("jakx") || GameArg == TEXT("4")) TargetGame = EJakGameId::JakX;
 		else TargetGame = EJakGameId::Jak1;
 	}
 	else if (MapName.Contains(TEXT("Jak2")))
@@ -153,6 +155,10 @@ void AJakBridgeGameMode::BeginPlay()
 	else if (MapName.Contains(TEXT("Jak3")))
 	{
 		TargetGame = EJakGameId::Jak3;
+	}
+	else if (MapName.Contains(TEXT("JakX")))
+	{
+		TargetGame = EJakGameId::JakX;
 	}
 
 	FString StartLevel = (TargetGame == EJakGameId::Jak1) ? TEXT("village1") : TEXT("");
@@ -295,6 +301,7 @@ void AJakBridgeGameMode::MountTrilogyLauncher()
 				const TCHAR* TargetMap = TEXT("/Game/Maps/L_JakWorld_Hybrid");
 				if (ChosenGame == EJakGameId::Jak2) TargetMap = TEXT("/Game/Jak2/Maps/L_Jak2World_Hybrid");
 				else if (ChosenGame == EJakGameId::Jak3) TargetMap = TEXT("/Game/Jak3/Maps/L_Jak3World_Hybrid");
+				else if (ChosenGame == EJakGameId::JakX) TargetMap = TEXT("/Game/JakX/Maps/L_JakXWorld_Hybrid");
 				UGameplayStatics::OpenLevel(W, FName(TargetMap));
 			}
 		})

@@ -939,6 +939,9 @@ void UEBridgeDisplay::render() {
   }
 }
 
+static void ueb_send_movie_frame(std::shared_ptr<const VideoFrame>, u32) {}
+static void ueb_discard_next_chain() {}
+
 const GfxRendererModule gRendererUEBridge = {
     ueb_init,                // init
     ueb_make_display,        // make_display
@@ -954,6 +957,8 @@ const GfxRendererModule gRendererUEBridge = {
     ueb_noop_str,            // force_reload_level
     ueb_noop,                // force_reload_common
     ueb_set_pmode_alp,       // set_pmode_alp
+    ueb_send_movie_frame,    // send_movie_frame
+    ueb_discard_next_chain,  // discard_next_chain
     GfxPipeline::UEBridge,   // pipeline
     "UE5 SharedMemory"       // name
 };

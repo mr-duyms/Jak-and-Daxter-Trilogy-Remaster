@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -38,6 +39,7 @@
 #include "game/kernel/jak1/kscheme.h"
 #include "game/kernel/jak2/kscheme.h"
 #include "game/kernel/jak3/kscheme.h"
+#include "game/kernel/jakx/kscheme.h"
 #include "game/runtime.h"
 
 namespace {
@@ -55,6 +57,13 @@ HANDLE g_eyes_shm_handle = nullptr;
 JakBridgeEyesShared* g_eyes_shm = nullptr;
 uint64_t g_eyes_seq = 0;
 uint64_t g_eyes_pending_mask = 0;
+
+HANDLE g_cartex_shm_handle = nullptr;
+JakBridgeCarTexShared* g_cartex_shm = nullptr;
+std::mutex g_cartex_mtx;
+std::unordered_map<std::string, uint32_t> g_cartex_slot_map;
+std::unordered_set<std::string> g_cartex_logged;
+uint32_t g_cartex_next_wrap = 0;
 
 SDL_Gamepad* g_sdl_gamepad = nullptr;
 bool g_sdl_init_ok = false;
@@ -108,6 +117,7 @@ bool g_trilogy_dark_surge = false;
 bool g_trilogy_light_glide = false;
 bool g_trilogy_light_freeze = false;
 bool g_overlay_capture_needed = false;
+std::atomic<bool> g_movie_playing{false};
 
 uint32_t fnv1a_32(const char* s) {
   uint32_t h = 2166136261u;
@@ -175,6 +185,7 @@ inline uint8_t current_jak_game_id() {
     case GameVersion::Jak1: return JAK_GAME_JAK1;
     case GameVersion::Jak2: return JAK_GAME_JAK2;
     case GameVersion::Jak3: return JAK_GAME_JAK3;
+    case GameVersion::JakX: return JAK_GAME_JAKX;
     default: return JAK_GAME_UNKNOWN;
   }
 }
@@ -218,6 +229,20 @@ inline bool ee_read_symbol_name(u32 sym_ptr, char* out_buf, size_t out_cap) {
     }
     const s64 str_slot_s =
         static_cast<s64>(jak3::SymbolString.offset) + (static_cast<s64>(sym_ptr) - static_cast<s64>(s7.offset));
+    if (str_slot_s < 0x80000 || str_slot_s > static_cast<s64>(EE_MAIN_MEM_SIZE) - 4) {
+      return false;
+    }
+    u32 str_ptr = 0;
+    if (!ee_read(static_cast<u32>(str_slot_s), str_ptr)) {
+      return false;
+    }
+    return ee_read_goal_string(str_ptr, out_buf, out_cap);
+  } else if (g_game_version == GameVersion::JakX) {
+    if (jakx::SymbolString.offset < 0x80000u) {
+      return false;
+    }
+    const s64 str_slot_s =
+        static_cast<s64>(jakx::SymbolString.offset) + (static_cast<s64>(sym_ptr) - static_cast<s64>(s7.offset));
     if (str_slot_s < 0x80000 || str_slot_s > static_cast<s64>(EE_MAIN_MEM_SIZE) - 4) {
       return false;
     }
@@ -333,12 +358,15 @@ u32 ee_find_symbol_readonly(const char* name) {
     return scan_jak2(SymbolTable2.offset, lower_end, false);
   }
 
-  if (g_game_version == GameVersion::Jak3) {
+  if (g_game_version == GameVersion::Jak3 || g_game_version == GameVersion::JakX) {
     if (strcmp(name, "_empty_") == 0) {
-      return static_cast<u32>(static_cast<s64>(s7.offset) + jak3_symbols::S7_OFF_FIX_SYM_EMPTY_PAIR);
+      const s64 empty_off = (g_game_version == GameVersion::JakX)
+                                ? jakx_symbols::S7_OFF_FIX_SYM_EMPTY_PAIR
+                                : jak3_symbols::S7_OFF_FIX_SYM_EMPTY_PAIR;
+      return static_cast<u32>(static_cast<s64>(s7.offset) + empty_off);
     }
     char buf[260] = {};
-    auto scan_jak3 = [&](u32 start, u32 end) -> u32 {
+    auto scan_jak3x = [&](u32 start, u32 end) -> u32 {
       if (start < 0x80000u || end > EE_MAIN_MEM_SIZE || start >= end) {
         return 0;
       }
@@ -349,11 +377,11 @@ u32 ee_find_symbol_readonly(const char* name) {
       }
       return 0;
     };
-    if (u32 f = scan_jak3(s7.offset, LastSymbol.offset)) {
+    if (u32 f = scan_jak3x(s7.offset, LastSymbol.offset)) {
       return f;
     }
     const u32 lower_end = (s7.offset > 0x10u) ? (s7.offset - 0x10u) : s7.offset;
-    return scan_jak3(SymbolTable2.offset, lower_end);
+    return scan_jak3x(SymbolTable2.offset, lower_end);
   }
 
   if (hash == EMPTY_HASH && strcmp(name, "_empty_") == 0) {
@@ -418,6 +446,8 @@ struct CachedGoalSyms {
   u32 bone_calc_list = 0;
   u32 entity_pool = 0;
   u32 draw_control_type = 0;
+  u32 views = 0;
+  u32 viewport_array = 0;
 };
 CachedGoalSyms g_sym_cache;
 
@@ -474,7 +504,8 @@ void write_tod_hour(float clamped_hour, bool write_clock) {
       }
     }
   }
-  const u32 tod_time_off = is_j1 ? 2076u : (is_j2 ? 2044u : 2636u);
+  const bool is_jx = (g_game_version == GameVersion::JakX);
+  const u32 tod_time_off = is_j1 ? 2076u : (is_j2 ? 2044u : (is_jx ? 2524u : 2636u));
   const u32 tod_sym = resolve_cached_sym(g_sym_cache.tod, "*time-of-day-context*");
   u32 tod = 0;
   if (ee_read_sym_val(tod_sym, tod) && tod != s7.offset &&
@@ -947,7 +978,8 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
     slot.world.scout_flies = g_hint_flies;
     slot.world.rumble_low = g_rumble_low;
     slot.world.rumble_high = g_rumble_high;
-    slot.camera.is_cutscene = g_hint_cutscene ? 1u : 0u;
+    slot.camera.is_cutscene =
+        (g_hint_cutscene || g_movie_playing.load(std::memory_order_relaxed)) ? 1u : 0u;
     slot.world.sdl_connected = g_sdl_connected ? 1u : 0u;
     slot.world.sdl_buttons = g_sdl_buttons;
     slot.world.sdl_left_x = g_sdl_lx;
@@ -962,8 +994,9 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   const bool is_j1 = (g_game_version == GameVersion::Jak1);
   const bool is_j2 = (g_game_version == GameVersion::Jak2);
   const bool is_j3 = (g_game_version == GameVersion::Jak3);
+  const bool is_jx = (g_game_version == GameVersion::JakX);
   slot.world.active_game_id = current_jak_game_id();
-  slot.world.health_max = is_j1 ? 3.0f : 8.0f;
+  slot.world.health_max = is_j1 ? 3.0f : (is_jx ? 100.0f : 8.0f);
   slot.world.progress_screen = -1;
 
   // Only inspect GOAL symbol table after kernel initialized symbols
@@ -977,29 +1010,56 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   }
 
   // *math-camera* (basic: ptr points 4 bytes past type tag)
-  if (const u32 sym_off = resolve_cached_sym(g_sym_cache.math_camera, "*math-camera*");
-      sym_off != 0) {
-    u32 mc = 0;
-    if (ee_read_sym_val(sym_off, mc) && mc != s7.offset && ee_ptr_valid(mc, 0x420)) {
-      float d = 1024.f, f = 40960000.f, fov_goal = 11650.845f, xr = 0.5f, yr = 0.375f;
-      float fog_s = 40960.f, fog_e = 819200.f;
-      ee_read(mc + 0, d);
-      ee_read(mc + 4, f);
-      ee_read(mc + 8, fov_goal);
-      ee_read(mc + 12, xr);
-      ee_read(mc + 16, yr);
-      ee_read(mc + 116, fog_s);
-      ee_read(mc + 120, fog_e);
-      ee_read(mc + 428, slot.camera.inv_camera_rot);
-      ee_read(mc + (is_j1 ? 844u : 924u), slot.camera.pos);
-      slot.camera.near_clip = d;
-      slot.camera.far_clip = f;
-      slot.camera.fov_deg = fov_goal * (360.0f / 65536.0f);
-      slot.camera.x_ratio = xr;
-      slot.camera.y_ratio = yr;
-      slot.camera.fog_start = fog_s;
-      slot.camera.fog_end = fog_e;
+  // Jak X replaced *math-camera* and *target* globals with *views* (boxed array of view)
+  // and *viewport-array* (structure holding viewport[0..2]).
+  u32 jakx_view0 = 0;
+  u32 mc = 0;
+  if (is_jx) {
+    if (const u32 vs_sym = resolve_cached_sym(g_sym_cache.views, "*views*"); vs_sym != 0) {
+      u32 views_arr = 0;
+      if (ee_read_sym_val(vs_sym, views_arr) && views_arr != s7.offset && ee_ptr_valid(views_arr, 20u)) {
+        u32 v0 = 0;
+        if (ee_read(views_arr + 12u, v0) && v0 != s7.offset && ee_ptr_valid(v0, 24u)) {
+          jakx_view0 = v0;
+          ee_read(v0 + 16u, mc);
+        }
+      }
     }
+    if (mc == 0 || mc == s7.offset || !ee_ptr_valid(mc, 0x420)) {
+      mc = 0;
+      if (const u32 vp_sym = resolve_cached_sym(g_sym_cache.viewport_array, "*viewport-array*"); vp_sym != 0) {
+        u32 vp_arr = 0;
+        if (ee_read_sym_val(vp_sym, vp_arr) && vp_arr != s7.offset && ee_ptr_valid(vp_arr, 200u)) {
+          // viewport-array is a structure: data[0] at +16, viewport::math-camera at +176 => +192
+          ee_read(vp_arr + 192u, mc);
+        }
+      }
+    }
+  } else {
+    if (const u32 sym_off = resolve_cached_sym(g_sym_cache.math_camera, "*math-camera*");
+        sym_off != 0) {
+      ee_read_sym_val(sym_off, mc);
+    }
+  }
+  if (mc != 0 && mc != s7.offset && ee_ptr_valid(mc, 0x420)) {
+    float d = 1024.f, f = 40960000.f, fov_goal = 11650.845f, xr = 0.5f, yr = 0.375f;
+    float fog_s = 40960.f, fog_e = 819200.f;
+    ee_read(mc + 0, d);
+    ee_read(mc + 4, f);
+    ee_read(mc + 8, fov_goal);
+    ee_read(mc + 12, xr);
+    ee_read(mc + 16, yr);
+    ee_read(mc + 116, fog_s);
+    ee_read(mc + 120, fog_e);
+    ee_read(mc + 428, slot.camera.inv_camera_rot);
+    ee_read(mc + (is_j1 ? 844u : 924u), slot.camera.pos);
+    slot.camera.near_clip = d;
+    slot.camera.far_clip = f;
+    slot.camera.fov_deg = fov_goal * (360.0f / 65536.0f);
+    slot.camera.x_ratio = xr;
+    slot.camera.y_ratio = yr;
+    slot.camera.fog_start = fog_s;
+    slot.camera.fog_end = fog_e;
   }
 
   // Consume any queued UE5 remaster command once per command sequence
@@ -1050,7 +1110,7 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   } else if (g_locked_tod_hour >= 0.0f) {
     reassert_locked_tod(&slot.world);
   }
-  const u32 tod_time_off = is_j1 ? 2076u : (is_j2 ? 2044u : 2636u);
+  const u32 tod_time_off = is_j1 ? 2076u : (is_j2 ? 2044u : (is_jx ? 2524u : 2636u));
   if (const u32 sym_off = resolve_cached_sym(g_sym_cache.tod, "*time-of-day-context*");
       sym_off != 0) {
     u32 tod = 0;
@@ -1064,18 +1124,26 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   }
 
   // *target* (basic: ptr points 4 bytes past type tag)
-  const u32 tgt_state_off = is_j1 ? 52u : 60u;
-  const u32 tgt_root_off = is_j1 ? 108u : 124u;
-  const u32 tgt_fact_off = is_j1 ? 140u : 156u;
+  const u32 tgt_state_off = is_j1 ? 52u : (is_jx ? 68u : 60u);
+  const u32 tgt_root_off = is_j1 ? 108u : (is_jx ? 184u : 124u);
+  const u32 tgt_fact_off = is_j1 ? 140u : (is_jx ? 212u : 156u);
   const u32 fact_hp_off = is_j1 ? 60u : 76u;
   bool did_teleport = false;
   float tp_x = 0.0f, tp_y = 0.0f, tp_z = 0.0f;
   bool boat_nearby_moving = false;
   g_boat_near_player = false;
-  if (const u32 sym_off = resolve_cached_sym(g_sym_cache.target, "*target*");
-      sym_off != 0) {
+  u32 jakx_target0 = 0;
+  if (is_jx && jakx_view0 != 0) {
+    ee_read(jakx_view0 + 12u, jakx_target0);
+  }
+  {
     u32 target = 0;
-    if (ee_read_sym_val(sym_off, target) && target != s7.offset && ee_ptr_valid(target, 0x244)) {
+    if (is_jx) {
+      target = jakx_target0;
+    } else if (const u32 sym_off = resolve_cached_sym(g_sym_cache.target, "*target*"); sym_off != 0) {
+      ee_read_sym_val(sym_off, target);
+    }
+    if (target != 0 && target != s7.offset && ee_ptr_valid(target, 0x244)) {
       char target_state_name[48] = {};
       u32 st_ptr = 0;
       if (ee_read(target + tgt_state_off, st_ptr) && st_ptr != s7.offset && ee_ptr_valid(st_ptr, 8)) {
@@ -1306,27 +1374,29 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
         }
         ee_read(root + 12, slot.world.jak_pos);
       }
-      u32 fact = 0;
-      if (ee_read(target + tgt_fact_off, fact) && fact != s7.offset && ee_ptr_valid(fact, 0x8c)) {
-        if (pending_cmd_type == 4) {
-          float full_hp = is_j1 ? 3.0f : 8.0f;
-          memcpy(g_ee_main_mem + fact + fact_hp_off, &full_hp, sizeof(float));
-        }
-        s32 eco_type = 0;
-        float eco_level = 0.f;
-        float health = 0.f;
-        ee_read(fact + 36, eco_type);
-        ee_read(fact + 40, eco_level);
-        ee_read(fact + fact_hp_off, health);
-        if (!is_j1) {
-          float fmax = 8.0f;
-          if (ee_read(fact + 80u, fmax) && std::isfinite(fmax) && fmax >= 1.0f && fmax <= 32.0f) {
-            slot.world.health_max = fmax;
+      if (!is_jx) {
+        u32 fact = 0;
+        if (ee_read(target + tgt_fact_off, fact) && fact != s7.offset && ee_ptr_valid(fact, 0x8c)) {
+          if (pending_cmd_type == 4) {
+            float full_hp = is_j1 ? 3.0f : 8.0f;
+            memcpy(g_ee_main_mem + fact + fact_hp_off, &full_hp, sizeof(float));
           }
+          s32 eco_type = 0;
+          float eco_level = 0.f;
+          float health = 0.f;
+          ee_read(fact + 36, eco_type);
+          ee_read(fact + 40, eco_level);
+          ee_read(fact + fact_hp_off, health);
+          if (!is_j1) {
+            float fmax = 8.0f;
+            if (ee_read(fact + 80u, fmax) && std::isfinite(fmax) && fmax >= 1.0f && fmax <= 32.0f) {
+              slot.world.health_max = fmax;
+            }
+          }
+          slot.world.eco_type = (eco_type >= 0 && eco_type <= 5) ? static_cast<uint8_t>(eco_type) : 0;
+          slot.world.eco_level = eco_level;
+          slot.world.health = health;
         }
-        slot.world.eco_type = (eco_type >= 0 && eco_type <= 5) ? static_cast<uint8_t>(eco_type) : 0;
-        slot.world.eco_level = eco_level;
-        slot.world.health = health;
       }
     }
   }
@@ -1421,9 +1491,9 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   }
 
   // *level* (level-group is basic: ptr points 4 bytes past type tag)
-  const s32 max_lvl_slots = is_j1 ? 3 : (is_j2 ? 7 : 11);
-  const u32 lvl_base_off = is_j1 ? 92u : (is_j2 ? 252u : 316u);
-  const u32 lvl_stride = is_j1 ? 0xa30u : (is_j2 ? 0x1470u : 0x1530u);
+  const s32 max_lvl_slots = is_j1 ? 3 : (is_j2 ? 7 : (is_jx ? 19 : 11));
+  const u32 lvl_base_off = is_j1 ? 92u : (is_j2 ? 252u : (is_jx ? 540u : 316u));
+  const u32 lvl_stride = is_j1 ? 0xa30u : (is_j2 ? 0x1470u : (is_jx ? 0x594u : 0x1530u));
   u8 active_cnt = 0;
   u32 cached_lvl_grp = 0;
   if (const u32 sym_off = resolve_cached_sym(g_sym_cache.level, "*level*");
@@ -1472,16 +1542,16 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
 
   // Ensure index 0 is always Jak's actual current level (*target* -> current-level -> name)
   // Also read Dark Jak / Light Jak runtime state from *target* (focus-status + darkjak-interp).
-  bool dark_jak_active = (!is_j1 && g_trilogy_dark_surge);
+  bool dark_jak_active = (!is_j1 && !is_jx && g_trilogy_dark_surge);
   bool light_jak_active = (is_j3 && (g_trilogy_light_glide || g_trilogy_light_freeze));
   float dark_jak_interp = dark_jak_active ? 1.0f : 0.0f;
   float light_jak_interp = light_jak_active ? 1.0f : 0.0f;
-  const u32 tgt_curlvl_off = is_j1 ? 472u : (is_j2 ? 1948u : 2108u);
+  const u32 tgt_curlvl_off = is_j1 ? 472u : (is_j2 ? 1948u : (is_jx ? 332u : 2108u));
   if (const u32 tgt_sym = resolve_cached_sym(g_sym_cache.target, "*target*");
       tgt_sym != 0) {
     u32 tgt = 0;
     if (ee_read_sym_val(tgt_sym, tgt) && tgt != s7.offset && ee_ptr_valid(tgt, tgt_curlvl_off + 8u)) {
-      if (!is_j1) {
+      if (!is_j1 && !is_jx) {
         u32 focus_status = 0;
         if (ee_read(tgt + 196u, focus_status)) {
           if ((focus_status & (1u << 22)) != 0) {
@@ -1557,9 +1627,26 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   if (const u32 sym_off = resolve_cached_sym(g_sym_cache.game_info, "*game-info*");
       sym_off != 0) {
     u32 gi = 0;
-    const u32 gi_req = is_j1 ? 0x80u : (is_j2 ? 0x100u : 0x340u);
+    const u32 gi_req = is_j1 ? 0x80u : (is_j2 ? 0x100u : (is_jx ? 0x5b0u : 0x340u));
     if (ee_read_sym_val(sym_off, gi) && gi != s7.offset && ee_ptr_valid(gi, gi_req)) {
-      if (is_j1) {
+      if (is_jx) {
+        u32 cont_ptr = 0;
+        float hp = 100.0f;
+        float hp_veh = 100.0f;
+        ee_read(gi + 12u, cont_ptr);
+        ee_read(gi + 1124u, hp);
+        ee_read(gi + 1436u, hp_veh);
+        if (std::isfinite(hp_veh) && hp_veh > 0.0f && hp_veh <= 1000.0f) {
+          slot.world.health = hp_veh;
+        } else if (std::isfinite(hp) && hp >= 0.0f && hp <= 1000.0f) {
+          slot.world.health = hp;
+        }
+        if (cont_ptr != s7.offset && ee_ptr_valid(cont_ptr, 16)) {
+          u32 cont_name_ptr = 0;
+          ee_read(cont_ptr + 0, cont_name_ptr);
+          ee_read_goal_string(cont_name_ptr, slot.world.current_continue, sizeof(slot.world.current_continue));
+        }
+      } else if (is_j1) {
         float life = 3.0f, life_max = 3.0f, money = 0.0f, buzzer = 0.0f, fuel = 0.0f;
         u32 task_perm_ptr = 0;
         u32 cont_ptr = 0;
@@ -1759,13 +1846,15 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
     if (is_j1) {
     export_jak1_generic_ripple_actors(slot, cached_lvl_grp);
   }
-  const bool has_title =
+    const bool has_title =
         (slot.world.active_level_count > 0 && strcmp(slot.world.active_levels[0], "title") == 0) ||
         (slot.world.active_level_count > 1 && strcmp(slot.world.active_levels[1], "title") == 0) ||
         (strstr(slot.world.current_continue, "title") != nullptr);
+    const bool movie_active = g_movie_playing.load(std::memory_order_relaxed);
     const bool ov_always = (g_shm && (g_shm->input.flags & JAK_INPUT_OVERLAY_ALWAYS) != 0);
-    g_overlay_capture_needed = ov_always || (slot.world.progress_active != 0) ||
-        (slot.world.master_mode != JAK_MODE_GAME) || (slot.camera.is_cutscene != 0) || has_title;
+    g_overlay_capture_needed = is_jx || ov_always || movie_active ||
+        (slot.world.progress_active != 0) || (slot.world.master_mode != JAK_MODE_GAME) ||
+        (slot.camera.is_cutscene != 0) || has_title;
     g_last_master_mode = slot.world.master_mode;
     g_last_progress_active = (slot.world.progress_active != 0);
     return;
@@ -1940,6 +2029,26 @@ bool ue_bridge_init() {
       }
     }
   }
+  // Map Live Car Texture SHM (Jak X dynamic *-dest paint / wheels / damage)
+  if (!g_cartex_shm) {
+    g_cartex_shm_handle = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+                                             static_cast<DWORD>(sizeof(JakBridgeCarTexShared)),
+                                             JAK_BRIDGE_CARTEX_SHM_NAME);
+    if (g_cartex_shm_handle) {
+      bool ct_exists = (GetLastError() == ERROR_ALREADY_EXISTS);
+      g_cartex_shm = static_cast<JakBridgeCarTexShared*>(
+          MapViewOfFile(g_cartex_shm_handle, FILE_MAP_ALL_ACCESS, 0, 0,
+                        sizeof(JakBridgeCarTexShared)));
+      if (g_cartex_shm && (!ct_exists || g_cartex_shm->magic != JAK_BRIDGE_MAGIC ||
+                           g_cartex_shm->version != JAK_BRIDGE_VERSION)) {
+        memset(g_cartex_shm, 0, sizeof(JakBridgeCarTexShared));
+        g_cartex_shm->magic = JAK_BRIDGE_MAGIC;
+        g_cartex_shm->version = JAK_BRIDGE_VERSION;
+        g_cartex_shm->global_seq.store(0, std::memory_order_relaxed);
+        g_cartex_shm->slot_count.store(0, std::memory_order_relaxed);
+      }
+    }
+  }
   g_overlay_capture_needed = true;
 
   lg::info("[UEBridge] Shared memory ready ({} KB, overlay {} MB, pid={})",
@@ -1950,6 +2059,20 @@ bool ue_bridge_init() {
 
 void ue_bridge_shutdown() {
   ue_bridge_shutdown_sdl_gamepad();
+  if (g_cartex_shm) {
+    UnmapViewOfFile(g_cartex_shm);
+    g_cartex_shm = nullptr;
+  }
+  if (g_cartex_shm_handle) {
+    CloseHandle(g_cartex_shm_handle);
+    g_cartex_shm_handle = nullptr;
+  }
+  {
+    std::lock_guard<std::mutex> lk(g_cartex_mtx);
+    g_cartex_slot_map.clear();
+    g_cartex_logged.clear();
+    g_cartex_next_wrap = 0;
+  }
   if (g_eyes_shm) {
     UnmapViewOfFile(g_eyes_shm);
     g_eyes_shm = nullptr;
@@ -2286,7 +2409,8 @@ bool ue_bridge_add_merc_actor(const DmaTransfer& setup, const char* level_name) 
 
   const bool is_hud_or_menu =
       ((actor.flags & JAK_ACTOR_HUD_SPACE) != 0) ||
-      (strstr(actor.model_name, "logo") != nullptr) ||
+      (strstr(actor.model_name, "logo") != nullptr &&
+       !(g_game_version == GameVersion::JakX && strcmp(actor.model_name, "jakxlogo") == 0)) ||
       (strncmp(actor.model_name, "ndi", 3) == 0) ||
       (strncmp(actor.model_name, "progress", 8) == 0) ||
       (strncmp(actor.model_name, "hud-", 4) == 0) ||
@@ -2332,6 +2456,90 @@ void ue_bridge_commit_eyes() {
   g_eyes_pending_mask = 0;
 }
 
+void ue_bridge_publish_car_tex(const char* level_name,
+                               const char* tex_name,
+                               u32 width,
+                               u32 height,
+                               const u8* rgba) {
+  if (!g_cartex_shm || !tex_name || !tex_name[0] || !rgba || width == 0 || height == 0 ||
+      g_cartex_shm->magic != JAK_BRIDGE_MAGIC || g_cartex_shm->version != JAK_BRIDGE_VERSION) {
+    return;
+  }
+
+  auto to_lower_str = [](const char* s, size_t max_len) {
+    std::string out;
+    if (!s) return out;
+    out.reserve(max_len);
+    for (size_t i = 0; i < max_len && s[i] != '\0'; ++i) {
+      out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(s[i]))));
+    }
+    return out;
+  };
+
+  std::string lvl = to_lower_str(level_name, 31);
+  std::string tex = to_lower_str(tex_name, 63);
+  if (tex.empty()) {
+    return;
+  }
+  std::string key = lvl + ":" + tex;
+
+  uint32_t slot_idx = 0;
+  bool should_log = false;
+  {
+    std::lock_guard<std::mutex> lk(g_cartex_mtx);
+    auto it = g_cartex_slot_map.find(key);
+    if (it != g_cartex_slot_map.end()) {
+      slot_idx = it->second;
+    } else {
+      uint32_t cur_cnt = g_cartex_shm->slot_count.load(std::memory_order_relaxed);
+      if (cur_cnt < JAK_CARTEX_MAX_SLOTS) {
+        slot_idx = cur_cnt;
+        g_cartex_shm->slot_count.store(cur_cnt + 1, std::memory_order_release);
+      } else {
+        slot_idx = g_cartex_next_wrap % JAK_CARTEX_MAX_SLOTS;
+        g_cartex_next_wrap++;
+      }
+      g_cartex_slot_map[key] = slot_idx;
+    }
+    if (g_cartex_logged.size() < 20 && g_cartex_logged.insert(key).second) {
+      should_log = true;
+    }
+  }
+
+  u32 out_w = std::min<u32>(width, JAK_CARTEX_MAX_DIM);
+  u32 out_h = std::min<u32>(height, JAK_CARTEX_MAX_DIM);
+  JakBridgeCarTexSlot& slot = g_cartex_shm->slots[slot_idx];
+  slot.width = out_w;
+  slot.height = out_h;
+  memset(slot.tex_name, 0, sizeof(slot.tex_name));
+  memset(slot.level_name, 0, sizeof(slot.level_name));
+  strncpy(slot.tex_name, tex.c_str(), sizeof(slot.tex_name) - 1);
+  strncpy(slot.level_name, lvl.c_str(), sizeof(slot.level_name) - 1);
+
+  if (out_w == width && out_h == height) {
+    memcpy(slot.rgba, rgba, static_cast<size_t>(out_w) * static_cast<size_t>(out_h) * 4u);
+  } else {
+    for (u32 y = 0; y < out_h; ++y) {
+      const u32 sy = (y * height) / out_h;
+      for (u32 x = 0; x < out_w; ++x) {
+        const u32 sx = (x * width) / out_w;
+        const size_t src_off = (static_cast<size_t>(sy) * width + sx) * 4u;
+        const size_t dst_off = (static_cast<size_t>(y) * out_w + x) * 4u;
+        memcpy(&slot.rgba[dst_off], &rgba[src_off], 4u);
+      }
+    }
+  }
+
+  std::atomic_thread_fence(std::memory_order_release);
+  slot.seq.fetch_add(1, std::memory_order_release);
+  g_cartex_shm->global_seq.fetch_add(1, std::memory_order_release);
+
+  if (should_log) {
+    lg::info("[UEBridge] Published car texture '{}:{}' ({}x{}, slot={})", lvl, tex, out_w, out_h,
+             slot_idx);
+  }
+}
+
 void ue_bridge_publish_frame(u64 frame_seq, float pmode_alp, const u8 fog_rgba[4]) {
   if (!g_shm || !g_in_frame) {
     return;
@@ -2361,6 +2569,10 @@ void ue_bridge_set_discord_state(u32 cells, u32 orbs, u32 scout_flies, bool in_c
   g_hint_orbs = orbs;
   g_hint_flies = scout_flies;
   g_hint_cutscene = in_cutscene;
+}
+
+void ue_bridge_set_movie_playing(bool playing) {
+  g_movie_playing.store(playing, std::memory_order_relaxed);
 }
 
 void ue_bridge_set_active_levels_hint(const char* l0, const char* l1) {

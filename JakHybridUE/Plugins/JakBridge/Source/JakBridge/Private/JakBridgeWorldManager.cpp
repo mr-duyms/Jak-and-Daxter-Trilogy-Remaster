@@ -77,7 +77,9 @@ void AJakBridgeWorldManager::ResolveDefaultAssets()
 
 	if (ActiveGameId != EJakGameId::Jak1)
 	{
-		const FString GameNs = (ActiveGameId == EJakGameId::Jak2) ? TEXT("Jak2") : TEXT("Jak3");
+		const FString GameNs = (ActiveGameId == EJakGameId::Jak2)
+			? TEXT("Jak2")
+			: ((ActiveGameId == EJakGameId::JakX) ? TEXT("JakX") : TEXT("Jak3"));
 		const FString MercRoot = FString::Printf(TEXT("/Game/%s/MercActors"), *GameNs);
 		const FString SearchPrefix = FString::Printf(TEXT("/game/%s/mercactors/"), *GameNs.ToLower());
 
@@ -960,6 +962,10 @@ static void GatherHubHorizonNeighbors(EJakGameId GameId, const FString& PrimaryL
 		}
 		return;
 	}
+	if (GameId == EJakGameId::JakX)
+	{
+		return;
+	}
 	if (PrimaryLvl == TEXT("village1"))
 	{
 		OutNeighbors = { TEXT("beach"), TEXT("jungle"), TEXT("misty"), TEXT("firecanyon"), TEXT("training") };
@@ -1071,7 +1077,9 @@ void AJakBridgeWorldManager::SyncStreamingLevels(const JakBridgeFrameSlot& Frame
 				? FString::Printf(TEXT("/Game/Jak2/Maps/Levels/L_%s"), *Lvl)
 				: ((ActiveGameId == EJakGameId::Jak3)
 					? FString::Printf(TEXT("/Game/Jak3/Maps/Levels/L_%s"), *Lvl)
-					: FString::Printf(TEXT("/Game/Maps/Levels/L_%s"), *Lvl));
+					: ((ActiveGameId == EJakGameId::JakX)
+						? FString::Printf(TEXT("/Game/JakX/Maps/Levels/L_%s"), *Lvl)
+						: FString::Printf(TEXT("/Game/Maps/Levels/L_%s"), *Lvl)));
 			if (FPackageName::DoesPackageExist(PkgName))
 			{
 				bool bOutSuccess = false;
@@ -1217,7 +1225,11 @@ bool AJakBridgeWorldManager::IsLevelStreamedAndVisible(const FString& LevelName)
 
 void AJakBridgeWorldManager::UpdateBiomeAtmosphere(const JakBridgeFrameSlot& Frame)
 {
-	FString Primary = (ActiveGameId == EJakGameId::Jak2) ? TEXT("prison") : ((ActiveGameId == EJakGameId::Jak3) ? TEXT("wascitya") : TEXT("village1"));
+	FString Primary = (ActiveGameId == EJakGameId::Jak2)
+		? TEXT("prison")
+		: ((ActiveGameId == EJakGameId::Jak3)
+			? TEXT("wascitya")
+			: ((ActiveGameId == EJakGameId::JakX) ? TEXT("menu2") : TEXT("village1")));
 	TArray<FString> ActiveLvls = ActivePrimaryLevels;
 	const uint8 Cnt = FMath::Min(Frame.world.active_level_count, static_cast<uint8>(JAK_BRIDGE_MAX_LEVELS));
 	for (uint8 i = 0; i < Cnt; ++i)
@@ -1470,6 +1482,31 @@ void AJakBridgeWorldManager::UpdateBiomeAtmosphere(const JakBridgeFrameSlot& Fra
 			FogDen = 0.00058f; FogFalloff = 0.14f; FogStartDist = 4800.0f;
 			FogCol = FLinearColor(0.72f, 0.68f, 0.56f); DirInscatterCol = FLinearColor(1.00f, 0.88f, 0.66f);
 			ExpBias = 0.22f;
+		}
+	}
+	else if (ActiveGameId == EJakGameId::JakX)
+	{
+		if (Primary.StartsWith(TEXT("snow")) || Primary.StartsWith(TEXT("snobowl")) || Primary.StartsWith(TEXT("ice")))
+		{
+			SunInt = 6.2f; SunCol = FLinearColor(0.92f, 0.96f, 1.0f); SkyInt = 1.75f;
+			FogDen = 0.00060f; FogFalloff = 0.14f; FogStartDist = 4200.0f;
+			FogCol = FLinearColor(0.68f, 0.78f, 0.92f); DirInscatterCol = FLinearColor(0.84f, 0.92f, 1.00f);
+			ExpBias = 0.20f;
+		}
+		else if (Primary.StartsWith(TEXT("des")) || Primary.StartsWith(TEXT("spargus")) || Primary.StartsWith(TEXT("canyon")))
+		{
+			SunInt = 7.5f; SunCol = FLinearColor(1.0f, 0.90f, 0.74f); SkyInt = 1.65f;
+			FogDen = 0.00052f; FogFalloff = 0.13f; FogStartDist = 4600.0f;
+			FogCol = FLinearColor(0.80f, 0.60f, 0.38f); DirInscatterCol = FLinearColor(1.00f, 0.82f, 0.52f);
+			ExpBias = 0.20f;
+		}
+		else
+		{
+			// Kras City / Garage / Neon combat circuits
+			SunInt = 4.8f; SunCol = FLinearColor(1.0f, 0.86f, 0.76f); SkyInt = 1.45f;
+			FogDen = 0.00065f; FogFalloff = 0.15f; FogStartDist = 3600.0f;
+			FogCol = FLinearColor(0.32f, 0.36f, 0.48f); DirInscatterCol = FLinearColor(0.96f, 0.48f, 0.36f);
+			ExpBias = 0.32f;
 		}
 	}
 
@@ -1906,6 +1943,7 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			bDebugBones,
 			LiveEyeAtlas,
 			ValidEyesMask);
+		Visual->ApplyLiveCarTextures(Bridge, UTF8_TO_TCHAR(ActorData.level_name));
 
 		if (NormKey == TEXT("eichar") || NormKey == TEXT("jakb") || NormKey == TEXT("jakb-c") ||
 			NormKey == TEXT("jakb-normal") || NormKey == TEXT("jak-highres") ||
@@ -2208,7 +2246,9 @@ void AJakBridgeWorldManager::UpdateRiftGate(const JakBridgeFrameSlot& Frame, flo
 		RiftGateLocationUE = BestGateUE;
 		RiftGateTargetGame = (ActiveGameId == EJakGameId::Jak1)
 			? EJakGameId::Jak2
-			: ((ActiveGameId == EJakGameId::Jak2) ? EJakGameId::Jak3 : EJakGameId::Jak1);
+			: ((ActiveGameId == EJakGameId::Jak2)
+				? EJakGameId::Jak3
+				: ((ActiveGameId == EJakGameId::Jak3) ? EJakGameId::JakX : EJakGameId::Jak1));
 		RiftGateLabel = TEXT("Warp Gate  —  Travel to Unlocked Destinations");
 	}
 

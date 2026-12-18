@@ -159,7 +159,8 @@ const TCHAR* kOgOverlayLabels[] = {
 const TCHAR* kTrilogyJumpLabels[] = {
 	TEXT("Jak 1: Sandover Village"),
 	TEXT("Jak 2: Haven City"),
-	TEXT("Jak 3: Spargus City")
+	TEXT("Jak 3: Spargus City"),
+	TEXT("Jak X: Kras City Garage")
 };
 
 constexpr float kFovOffsets[] = { 0.0f, 10.0f, 20.0f, -5.0f };
@@ -251,6 +252,21 @@ constexpr FContinueWarpPreset kContinueWarpsJak3[] = {
 	{ TEXT("Metal Head City (mhcitya)"),      TEXT("mhcitya-near-ctyport") },
 	{ TEXT("Haven Sewers (sewc)"),            TEXT("sewc-start") },
 	{ TEXT("Precursor Core (precura)"),       TEXT("precura-start") }
+};
+
+constexpr FContinueWarpPreset kContinueWarpsJakX[] = {
+	{ TEXT("Main Garage (menu2)"),            TEXT("menu2-start") },
+	{ TEXT("Kras City Garage (garageb)"),     TEXT("garageb-start") },
+	{ TEXT("Kras City Circuit (kras)"),       TEXT("kras-wide-start") },
+	{ TEXT("Spargus Circuit (spargusx)"),     TEXT("spargusx-start") },
+	{ TEXT("Desert Arena (desarena)"),        TEXT("desarena-start") },
+	{ TEXT("Frozen Speedway (snow)"),         TEXT("snow-start") },
+	{ TEXT("Atoll Circuit (atollx)"),         TEXT("atollx-start") },
+	{ TEXT("Sewer Circuit (sewerx)"),         TEXT("sewerx-start") },
+	{ TEXT("Coliseum (coliseum)"),            TEXT("coliseum-start") },
+	{ TEXT("Cliffs (cliffs)"),                TEXT("cliffs-start") },
+	{ TEXT("Haven City (haven-wide)"),        TEXT("haven-wide-start") },
+	{ TEXT("Kras City Cross (kcross)"),       TEXT("kcross-start") }
 };
 
 const TCHAR* kLevelTaskNames[16] = {
@@ -1120,6 +1136,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				int32 N = UE_ARRAY_COUNT(kContinueWarps);
 				if (GId == EJakGameId::Jak2) { Warps = kContinueWarpsJak2; N = UE_ARRAY_COUNT(kContinueWarpsJak2); }
 				else if (GId == EJakGameId::Jak3) { Warps = kContinueWarpsJak3; N = UE_ARRAY_COUNT(kContinueWarpsJak3); }
+				else if (GId == EJakGameId::JakX) { Warps = kContinueWarpsJakX; N = UE_ARRAY_COUNT(kContinueWarpsJakX); }
 				if (bFromConfirm)
 				{
 					if (Bridge)
@@ -1710,8 +1727,10 @@ void AJakBridgeHUD::DrawProgressRingMenu(const JakBridgeFrameSlot& Frame)
 		: ((RingGameId == EJakGameId::Jak3)
 			? FString::Printf(TEXT("JAK 3  •  COMPLETION: %.1f%%  |  %u SKULL GEMS  •  %u ORBS"),
 				Frame.world.completion_pct, Frame.world.skull_gems, Frame.world.precursor_orbs)
-			: FString::Printf(TEXT("COMPLETION: %.1f%%   |   TOTAL: %u / 101 CELLS   •   %u / 2000 ORBS   •   %u / 112 FLIES"),
-				Frame.world.completion_pct, Frame.world.power_cells, Frame.world.precursor_orbs, Frame.world.scout_flies));
+			: ((RingGameId == EJakGameId::JakX)
+				? FString(TEXT("JAK X: COMBAT RACING  |  KRAS CITY CIRCUIT"))
+				: FString::Printf(TEXT("COMPLETION: %.1f%%   |   TOTAL: %u / 101 CELLS   •   %u / 2000 ORBS   •   %u / 112 FLIES"),
+					Frame.world.completion_pct, Frame.world.power_cells, Frame.world.precursor_orbs, Frame.world.scout_flies)));
 	DrawText(CompLine, kColParchment, BarX + 20.0f, BarY + 49.0f, GEngine->GetSmallFont(), 0.95f);
 
 	const float CardW = 760.0f;
@@ -1888,6 +1907,7 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 		int32 N = UE_ARRAY_COUNT(kContinueWarps);
 		if (GId == EJakGameId::Jak2) { Warps = kContinueWarpsJak2; N = UE_ARRAY_COUNT(kContinueWarpsJak2); }
 		else if (GId == EJakGameId::Jak3) { Warps = kContinueWarpsJak3; N = UE_ARRAY_COUNT(kContinueWarpsJak3); }
+		else if (GId == EJakGameId::JakX) { Warps = kContinueWarpsJakX; N = UE_ARRAY_COUNT(kContinueWarpsJakX); }
 		VM.Rows = {
 			{ EJakMenuRowKind::Warp,    TEXT("Level Warp"),                      Warps[FMath::Clamp(LevelWarpIdx, 0, N - 1)].Label },
 		};
@@ -1913,7 +1933,7 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 			{ EJakMenuRowKind::Stepper, TEXT("Dark Jak Surge [Z]"),              bDarkOn ? TEXT("On") : TEXT("Off") },
 			{ EJakMenuRowKind::Stepper, TEXT("Light Jak Glide [G / Hold Space]"), bGlideOn ? TEXT("On") : TEXT("Off") },
 			{ EJakMenuRowKind::Stepper, TEXT("Light Jak Flash Freeze [X]"),      bFreezeOn ? TEXT("On (0.5x)") : TEXT("Off") },
-			{ EJakMenuRowKind::Warp,    TEXT("Trilogy Chapter Jump"),           kTrilogyJumpLabels[FMath::Clamp(TrilogyJumpGameIdx, 0, 2)] },
+			{ EJakMenuRowKind::Warp,    TEXT("Trilogy Chapter Jump"),           kTrilogyJumpLabels[FMath::Clamp(TrilogyJumpGameIdx, 0, static_cast<int32>(UE_ARRAY_COUNT(kTrilogyJumpLabels)) - 1)] },
 		});
 	}
 	else
@@ -1925,9 +1945,11 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 			: ((SumGameId == EJakGameId::Jak3)
 				? FString::Printf(TEXT("JAK 3   |   COMPLETION: %.1f%%   •   %u SKULL GEMS   •   %u PRECURSOR ORBS"),
 					Frame.world.completion_pct, Frame.world.skull_gems, Frame.world.precursor_orbs)
-				: FString::Printf(
-					TEXT("COMPLETION: %.1f%%   |   %u / 101 CELLS   •   %u / 2000 ORBS   •   %u / 112 FLIES"),
-					Frame.world.completion_pct, Frame.world.power_cells, Frame.world.precursor_orbs, Frame.world.scout_flies));
+				: ((SumGameId == EJakGameId::JakX)
+					? FString(TEXT("JAK X: COMBAT RACING  |  KRAS CITY CIRCUIT"))
+					: FString::Printf(
+						TEXT("COMPLETION: %.1f%%   |   %u / 101 CELLS   •   %u / 2000 ORBS   •   %u / 112 FLIES"),
+						Frame.world.completion_pct, Frame.world.power_cells, Frame.world.precursor_orbs, Frame.world.scout_flies)));
 		for (int32 s = 0; s < 4; ++s)
 		{
 			const JakBridgeSaveSlot& Sv = Frame.world.save_slots[s];
@@ -2021,9 +2043,16 @@ void AJakBridgeHUD::TickAutoVerifyPhase12(APlayerController* PC, UJakBridgeSubsy
 		}
 		const double ElapsedWall = FPlatformTime::Seconds() - AutoContinueStartWallTime;
 
-		if (!bSentAutoContinue && Frame.frame_seq >= 70)
+		const bool bJakXBootReady =
+			(Bridge->GetActiveGameId() != EJakGameId::JakX) ||
+			(AutoContinueWarp == TEXT("__new_game__")) ||
+			(AutoContinueWarp == TEXT("__title_screen__")) ||
+			(Bridge->HasLiveCarPaintTex()) ||
+			(Frame.frame_seq >= 720);
+		if (!bSentAutoContinue && Frame.frame_seq >= 70 && bJakXBootReady)
 		{
 			bSentAutoContinue = true;
+			AutoContinueStartWallTime = FPlatformTime::Seconds();
 			Bridge->SendContinueWarp(AutoContinueWarp);
 			return;
 		}
@@ -2276,11 +2305,12 @@ void AJakBridgeHUD::DrawTrilogyHud(const JakBridgeFrameSlot& Frame, EJakGameId G
 	const bool bLowHP = (HP > 0.01f && HP <= 2.05f);
 	const float Pulse = bLowHP ? (0.55f + 0.45f * FMath::Sin(static_cast<float>(FPlatformTime::Seconds() * 8.0))) : 1.0f;
 	const bool bJak3 = (GameId == EJakGameId::Jak3);
+	const bool bJakX = (GameId == EJakGameId::JakX);
 	const float DarkFrac = FMath::Clamp(Frame.world.dark_eco / 100.0f, 0.0f, 1.0f);
 	const float LightFrac = FMath::Clamp(Frame.world.light_eco / 100.0f, 0.0f, 1.0f);
 	const float PipW = (MaxHP > 8) ? 14.0f : 22.0f;
 
-	const FLinearColor AccentCol = bJak3 ? kColTeal : FLinearColor(0.92f, 0.42f, 0.18f, A);
+	const FLinearColor AccentCol = bJakX ? FLinearColor(0.95f, 0.28f, 0.24f, A) : (bJak3 ? kColTeal : FLinearColor(0.92f, 0.42f, 0.18f, A));
 	const bool bHasPortrait = (TrilogyTexJakHead != nullptr || TrilogyTexDarkJakHead != nullptr);
 	const float IconOffset = bHasPortrait ? 56.0f : 0.0f;
 	const float Hw = FMath::Max(280.0f, IconOffset + 28.0f + MaxHP * (PipW + 4.0f) + 56.0f);
@@ -2295,7 +2325,7 @@ void AJakBridgeHUD::DrawTrilogyHud(const JakBridgeFrameSlot& Frame, EJakGameId G
 		DrawTexture(PortraitTex, Hx + 10.0f, Hy + 10.0f, 46.0f, 46.0f, 0.0f, 0.0f, 1.0f, 1.0f, FLinearColor(1.0f, 1.0f, 1.0f, A));
 	}
 
-	DrawText(bJak3 ? TEXT("JAK 3  •  HEALTH") : TEXT("JAK II  •  HEALTH"),
+	DrawText(bJakX ? TEXT("JAK X  •  VEHICLE") : (bJak3 ? TEXT("JAK 3  •  HEALTH") : TEXT("JAK II  •  HEALTH")),
 		FLinearColor(kColMuted.R, kColMuted.G, kColMuted.B, A), Hx + 14.0f + IconOffset, Hy + 7.0f, GEngine->GetSmallFont(), 0.90f);
 
 	for (int32 p = 0; p < MaxHP; ++p)
@@ -2429,6 +2459,7 @@ static TArray<FWarpGateDest> BuildWarpGateDestinations(UJakBridgeSubsystem* Brid
 		{ EJakGameId::Jak3, TEXT("Jak 3  —  Spargus City (South Gate)"),        TEXT("wascitya-start") },
 		{ EJakGameId::Jak3, TEXT("Jak 3  —  Haven City Port"),                  TEXT("ctyport-start") },
 		{ EJakGameId::Jak3, TEXT("Jak 3  —  Precursor Core"),                   TEXT("precura-start") },
+		{ EJakGameId::JakX, TEXT("Jak X  —  Kras City Garage (Menu)"),          TEXT("menu2-start") },
 	};
 	TArray<FWarpGateDest> Out;
 	if (WM)
@@ -2464,6 +2495,7 @@ static TArray<FWarpGateDest> BuildWarpGateDestinations(UJakBridgeSubsystem* Brid
 			const TCHAR* Prefix = TEXT("Jak 1");
 			if (CliPart == TEXT("jak2")) { G = EJakGameId::Jak2; Prefix = TEXT("Jak II"); }
 			else if (CliPart == TEXT("jak3")) { G = EJakGameId::Jak3; Prefix = TEXT("Jak 3"); }
+			else if (CliPart == TEXT("jakx")) { G = EJakGameId::JakX; Prefix = TEXT("Jak X"); }
 			SeenKeys.Add(KeyLower);
 			Out.Add({ G, FString::Printf(TEXT("%s —  Visited Checkpoint (%s)"), Prefix, *ContPart), ContPart, true, false });
 		}
@@ -2957,7 +2989,7 @@ void AJakBridgeHUD::UpdateAndDrawOgOverlay(UJakBridgeSubsystem* Bridge, const Ja
 	{
 		return;
 	}
-	if (OgOverlayModeIdx == 2)
+	if (Bridge->IsAmbientLauncherMode() || OgOverlayModeIdx == 2)
 	{
 		bOverlayActive = false;
 		return;

@@ -28,6 +28,7 @@ JakHybridUE/RawAssets/*
 Textures_For_AI_Upscale/
 Textures_For_AI_Upscale_Jak2/
 Textures_For_AI_Upscale_Jak3/
+Textures_For_AI_Upscale_JakX/
 \[ANTIQUATED\] UserArtKit/
 tools/joint_dumps/
 **/joint_dumps/
@@ -97,6 +98,7 @@ CustomOverrides/Fonts/*.woff2
 CustomOverrides/Fonts/*.zip
 opengoal_config/OpenGOAL/*/settings/display-settings.json
 opengoal_config/OpenGOAL/*/settings/input-settings.json
+opengoal_config/OpenGOAL/jakx/
 
 # ---------- TEMPORARY Stage 1 hold ----------
 # These existing files contain personal absolute paths

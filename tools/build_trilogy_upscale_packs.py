@@ -35,6 +35,7 @@ DECOMP_DIR = REPO_ROOT / "opengoal" / "decompiler_out"
 
 JAK2_OUT_DIR = REPO_ROOT / "Textures_For_AI_Upscale_Jak2"
 JAK3_OUT_DIR = REPO_ROOT / "Textures_For_AI_Upscale_Jak3"
+JAKX_OUT_DIR = REPO_ROOT / "Textures_For_AI_Upscale_JakX"
 
 # Priority surface keywords
 EXCLUDE_SURFACE_KW = (
@@ -115,6 +116,13 @@ ALL_LEVEL_PREFIXES = tuple(sorted({
     "comb-", "facc-", "lfacrm-", "lfac-", "fac-", "facb-", "minc-", "minb-",
     "mine-", "ctyslumc-", "cityslumc-", "ctysluma-", "ctyslumb-", "tow-",
     "freehq-", "mhcity-", "fora-", "vola-", "vol-", "tcab-", "nsta-", "nstb-",
+    # Jak X
+    "kras-", "kcro-", "kcros-", "grg-", "gar-", "spar-", "desa-", "desisle-",
+    "disle-", "clif-", "coli-", "drom-", "hav-", "haven-", "sew-", "sewx-",
+    "snob-", "snow-", "ice-", "icp-", "icb-", "menu-", "worldmap-", "brd-",
+    "car-", "falc-", "falcon-", "bear-", "bobc-", "chee-", "coug-", "daxt-",
+    "foxl-", "gila-", "leop-", "mong-", "pant-", "poss-", "snak-", "tige-",
+    "toad-", "turt-", "wolf-", "womb-", "rth-", "rusty-",
 }, key=len, reverse=True))
 
 JAK2_HUB_RULES = [
@@ -193,6 +201,61 @@ JAK3_LEVEL_ORDER_PRIORITY = [
     "minea", "mineb", "sewa", "railb", "rubblea", "precura", "precurb", "factoryb", "mhcitya", "towerb",
 ]
 
+JAKX_HUB_RULES = [
+    ("01_Garage_And_Kras_City", {
+        "menu2", "menumap", "garage", "garageb", "krasa", "krasb", "krasc", "kcross",
+        "dromex", "dromdocs", "dromdocw", "dromes", "dromew", "dockkras", "dockkraw",
+    }),
+    ("02_Spargus_And_Desert_Circuits", {
+        "spargusb", "sparguss", "spargusw", "spartems", "spartemw", "sparttt",
+        "desarena", "desarens", "desisle", "desisles", "canyons", "canyonw",
+        "canspars", "cansparw", "coliseum", "coliseus", "cliffs", "cliffss",
+    }),
+    ("03_Frozen_And_Mountain_Circuits", {
+        "snow", "snows", "snobowl", "snobowls", "ices", "icew",
+        "icebergs", "icebergw", "icepasss", "icepassw", "icetours", "icetourw",
+        "peaks", "peakw", "temples", "templew",
+    }),
+    ("04_Haven_Atoll_And_Sewer_Circuits", {
+        "havena", "havens", "havenw", "havjungs", "havjungw", "havsews", "havseww",
+        "havtours", "havtourw", "jungles", "junglew", "atoll", "atolls", "sewerx", "sewers", "sewerw",
+    }),
+    ("05_Cutscene_And_Story_Rooms", {
+        "brdroom", "brdroomf", "credits", "rustyh", "rth", "eight", "eightb", "fmvlev",
+    }),
+]
+
+JAKX_LEVEL_ORDER_PRIORITY = [
+    "menu2", "garage", "garageb", "menumap", "krasa", "kcross", "dromex",
+    "spargusb", "desarena", "coliseum", "cliffs", "desisle",
+    "snow", "snobowl", "havena", "atoll", "sewerx",
+    "brdroom", "brdroomf", "rustyh", "rth", "eight", "eightb", "credits",
+]
+
+DYNAMIC_EYE_UI_KW = (
+    "autoeye", "eye-iris", "eye-pupil", "eye-lid", "eyelid", "eyelense",
+    "iris-16x16", "programmer_eye", "iscreen-video", "colorbars",
+    "hud-", "font-", "press-start", "loading-bar",
+)
+
+JAKX_VEHICLE_KEYS = (
+    "falcon", "bear", "bobc", "chee", "coug", "daxt", "foxl", "gila", "leop",
+    "mong", "pant", "poss", "snak", "tige", "toad", "turt", "wolf", "womb",
+    "wheel", "car-interior", "chassis", "fender", "hood", "roof", "trunk", "door", "turbo",
+)
+
+JAKX_CHARACTER_KEYS = (
+    "jak", "dax", "daxter", "kei", "keira", "ash", "ashelin", "sig", "torn",
+    "krew", "kle", "kleever", "raz", "razor", "ray", "rayn", "gtb", "pec",
+    "pecker", "tha", "thb", "thc", "tor", "ur8", "mizo", "osm", "rat", "tar",
+    "xim", "kae", "kie", "driver", "helmet",
+)
+
+JAKX_WEAPON_PROP_KEYS = (
+    "gun", "missile", "grenade", "mine", "shield", "eco-", "drone", "weapon",
+    "banner", "linebot", "crate", "pickup", "boost", "flag", "ctf",
+)
+
 
 @dataclass
 class TexSig:
@@ -207,6 +270,7 @@ class TexSig:
     file_md5: str
     rgb_md5: str
     thumb16: np.ndarray  # shape (16, 16, 3) float32
+    has_alpha: bool = False
 
 
 def strip_level_prefix(stem: str) -> str:
@@ -238,6 +302,25 @@ def is_envmap_or_mask(name: str) -> bool:
     )
 
 
+def is_dynamic_eye_or_ui(name: str) -> bool:
+    low = name.lower()
+    return any(kw in low for kw in DYNAMIC_EYE_UI_KW)
+
+
+def is_dynamic_car_dest(name: str) -> bool:
+    low = name.lower()
+    return "-dest" in low or low.endswith("dest")
+
+
+def recommended_upscale_factor(w: int, h: int, has_alpha: bool) -> str:
+    mx = max(w, h)
+    if mx <= 64:
+        return "4x (keep alpha)" if has_alpha else "4x"
+    if mx <= 256:
+        return "4x (2K max, keep alpha)" if has_alpha else "4x (2K max)"
+    return "2x (keep alpha)" if has_alpha else "2x"
+
+
 def compute_sig_from_png_bytes(
     png_bytes: bytes,
     game: str,
@@ -251,6 +334,10 @@ def compute_sig_from_png_bytes(
             w, h = im.size
             rgba = im.convert("RGBA")
             arr_rgba = np.asarray(rgba, dtype=np.uint8)
+            alpha_ch = arr_rgba[:, :, 3]
+            # PS2 GS uses alpha=128 uniformly for opaque surfaces; only treat textures with actual
+            # alpha variation and transparent pixels as alpha-masked.
+            has_alpha = bool(int(np.ptp(alpha_ch)) > 8 and int(alpha_ch.min()) < 250)
             is_tiny_or_flat = (w <= 4 and h <= 4) or (
                 int(np.ptp(arr_rgba[:, :, :3])) == 0 and int(np.ptp(arr_rgba[:, :, 3])) == 0 and w <= 16 and h <= 16
             )
@@ -275,6 +362,7 @@ def compute_sig_from_png_bytes(
                 file_md5=file_md5,
                 rgb_md5=rgb_md5,
                 thumb16=thumb,
+                has_alpha=has_alpha,
             )
             return sig, is_tiny_or_flat
     except Exception:
@@ -406,11 +494,36 @@ def iter_glb_embedded_images(glb_path: Path):
             yield name, blob[off : off + length]
 
 
+def build_readonly_game_index(game_name: str, game_dir: Path) -> tuple[DedupIndex, DedupIndex]:
+    """Read-only index of an already-built Textures_For_AI_Upscale_Jak{2,3} folder."""
+    world_idx = DedupIndex()
+    env_idx = DedupIndex()
+    for sub in ("00_Priority_Cliffs_Walls_And_Ground", "01_Vehicles_And_Characters", "04_Levels"):
+        root = game_dir / sub
+        if not root.exists():
+            continue
+        for p in sorted(root.rglob("*.png")):
+            rel = p.relative_to(game_dir).as_posix()
+            raw = p.read_bytes()
+            sig, _ = compute_sig_from_png_bytes(raw, game_name, rel, p.parent.name, p.stem)
+            if sig:
+                world_idx.add(sig)
+    env_root = game_dir / "06_PS2_Envmap_Shininess_Masks"
+    if env_root.exists():
+        for p in sorted(env_root.rglob("*.png")):
+            rel = p.relative_to(game_dir).as_posix()
+            raw = p.read_bytes()
+            sig, _ = compute_sig_from_png_bytes(raw, game_name, rel, "envmap", p.stem)
+            if sig:
+                env_idx.add(sig)
+    return world_idx, env_idx
+
+
 def classify_hub_and_surface(game: str, level: str, stem: str) -> tuple[str | None, str]:
     """Return (priority_hub_or_None, category_subfolder)."""
     low = stem.lower()
     norm = strip_level_prefix(low)
-    rules = JAK2_HUB_RULES if game == "jak2" else JAK3_HUB_RULES
+    rules = JAK2_HUB_RULES if game == "jak2" else (JAKX_HUB_RULES if game == "jakx" else JAK3_HUB_RULES)
 
     hub = None
     for hub_name, lvl_set in rules:
@@ -443,7 +556,10 @@ def classify_hub_and_surface(game: str, level: str, stem: str) -> tuple[str | No
 
 
 def sorted_bg_glbs(game: str) -> list[tuple[str, Path]]:
-    prio_list = JAK2_LEVEL_ORDER_PRIORITY if game == "jak2" else JAK3_LEVEL_ORDER_PRIORITY
+    prio_list = (
+        JAK2_LEVEL_ORDER_PRIORITY if game == "jak2"
+        else (JAKX_LEVEL_ORDER_PRIORITY if game == "jakx" else JAK3_LEVEL_ORDER_PRIORITY)
+    )
     prio_rank = {name: i for i, name in enumerate(prio_list)}
     glbs = []
     lvl_dir = DECOMP_DIR / game / "levels"
@@ -453,6 +569,29 @@ def sorted_bg_glbs(game: str) -> list[tuple[str, Path]]:
             glbs.append((prio_rank.get(lvl, 9999), lvl, p))
     glbs.sort(key=lambda t: (t[0], t[1]))
     return [(lvl, p) for _, lvl, p in glbs]
+
+
+def classify_jakx_merc_subfolder(actor_stem: str, img_name: str, has_alpha: bool) -> str:
+    low_a = actor_stem.lower()
+    low_i = img_name.lower()
+    if any(k in low_a or k in low_i for k in JAKX_VEHICLE_KEYS):
+        base = "Vehicles"
+    elif any(k in low_a or k in low_i for k in JAKX_CHARACTER_KEYS):
+        base = "Characters_And_Drivers"
+    else:
+        base = "Weapons_And_Props"
+    return f"{base}_Alpha_Masked" if has_alpha else base
+
+
+def sorted_merc_glbs(game: str) -> list[tuple[str, str, Path]]:
+    lvl_dir = DECOMP_DIR / game / "levels"
+    items = []
+    for p in sorted(lvl_dir.rglob("*-lod0.glb")):
+        if p.stat().st_size > 512:
+            lvl = p.parent.name
+            actor_stem = p.stem[:-5] if p.stem.lower().endswith("-lod0") else p.stem
+            items.append((lvl, actor_stem, p))
+    return items
 
 
 def unique_dest_path(target_dir: Path, base_name: str, level: str) -> Path:
@@ -483,13 +622,24 @@ def build_pack_for_game(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     prio_dir = out_dir / "00_Priority_Cliffs_Walls_And_Ground"
+    vc_dir = out_dir / "01_Vehicles_And_Characters"
     levels_dir = out_dir / "04_Levels"
     env_dir = out_dir / "06_PS2_Envmap_Shininess_Masks"
-    shared_arch_name = "_Shared_With_Jak1_Archive" if game == "jak2" else "_Shared_With_Jak1_Or_Jak2_Archive"
+    if game == "jak2":
+        shared_arch_name = "_Shared_With_Jak1_Archive"
+    elif game == "jakx":
+        shared_arch_name = "_Shared_With_Jak1_Jak2_Or_Jak3_Archive"
+    else:
+        shared_arch_name = "_Shared_With_Jak1_Or_Jak2_Archive"
     shared_arch_dir = out_dir / shared_arch_name
     dupe_arch_dir = out_dir / "_Deduplicated_Repeats_Archive"
     tiny_arch_dir = out_dir / "_Skipped_Utility_And_Tiny_Archive"
-    for d in (prio_dir, levels_dir, env_dir, shared_arch_dir, dupe_arch_dir, tiny_arch_dir):
+    dyn_arch_dir = out_dir / "_Skipped_Dynamic_Eyes_And_UI_Archive"
+    car_dest_arch_dir = out_dir / "_Skipped_Dynamic_Car_Dest_Archive"
+    mk_dirs = [prio_dir, levels_dir, env_dir, shared_arch_dir, dupe_arch_dir, tiny_arch_dir]
+    if game == "jakx":
+        mk_dirs.extend([vc_dir, dyn_arch_dir, car_dest_arch_dir])
+    for d in mk_dirs:
         d.mkdir(parents=True, exist_ok=True)
 
     world_idx = DedupIndex()
@@ -517,6 +667,22 @@ def build_pack_for_game(
                     "game": game, "status": "skipped_tiny_or_flat", "match_type": "tiny_or_flat",
                     "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
                     "width": str(sig.width), "height": str(sig.height),
+                    "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                    "active_path": "", "archive_path": rel,
+                    "canonical_source": "", "canonical_path": "",
+                })
+                continue
+
+            if game == "jakx" and is_dynamic_eye_or_ui(img_name):
+                dest = unique_dest_path(dyn_arch_dir / lvl, img_name, lvl)
+                dest.write_bytes(png_bytes)
+                rel = dest.relative_to(out_dir).as_posix()
+                stats["dynamic_eye_ui"] += 1
+                manifest_rows.append({
+                    "game": game, "status": "skipped_dynamic_eye_or_ui", "match_type": "dynamic_eye_ui",
+                    "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                    "width": str(sig.width), "height": str(sig.height),
+                    "has_alpha": str(sig.has_alpha), "recommended_scale": "DO_NOT_UPSCALE",
                     "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
                     "active_path": "", "archive_path": rel,
                     "canonical_source": "", "canonical_path": "",
@@ -621,12 +787,13 @@ def build_pack_for_game(
 
             # Canonical unique texture -> organize cleanly
             hub, cat = classify_hub_and_surface(game, lvl, img_name)
+            cat_folder = f"{cat}_Alpha_Masked" if (game == "jakx" and sig.has_alpha) else cat
             if hub is not None:
-                target_dir = prio_dir / hub / cat
+                target_dir = prio_dir / hub / cat_folder
                 stats["active_priority"] += 1
                 status = "active_priority_surface"
             else:
-                target_dir = levels_dir / lvl / cat
+                target_dir = levels_dir / lvl / cat_folder
                 stats["active_levels"] += 1
                 status = "active_level_texture"
 
@@ -639,56 +806,323 @@ def build_pack_for_game(
                 "game": game, "status": status, "match_type": "unique",
                 "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
                 "width": str(sig.width), "height": str(sig.height),
+                "has_alpha": str(sig.has_alpha),
+                "recommended_scale": recommended_upscale_factor(sig.width, sig.height, sig.has_alpha),
                 "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
                 "active_path": rel, "archive_path": "",
                 "canonical_source": game, "canonical_path": rel,
             })
 
+    # Jak X: also extract unique MercActor textures (Vehicles / Characters / Weapons)
+    if game == "jakx":
+        merc_glbs = sorted_merc_glbs(game)
+        print(f"[JAKX] Extracting unique MercActor textures from {len(merc_glbs)} *-lod0.glb files...")
+        for lvl, actor_stem, glb_path in merc_glbs:
+            for img_name, png_bytes in iter_glb_embedded_images(glb_path):
+                stats["total_extracted"] += 1
+                sig, is_tiny = compute_sig_from_png_bytes(png_bytes, game, "", lvl, img_name)
+                if sig is None:
+                    stats["decode_failed"] += 1
+                    continue
+                if is_tiny:
+                    dest = unique_dest_path(tiny_arch_dir / "merc" / lvl, img_name, lvl)
+                    dest.write_bytes(png_bytes)
+                    stats["tiny_or_flat"] += 1
+                    manifest_rows.append({
+                        "game": game, "status": "skipped_tiny_or_flat", "match_type": "tiny_or_flat",
+                        "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                        "width": str(sig.width), "height": str(sig.height),
+                        "has_alpha": str(sig.has_alpha), "recommended_scale": "DO_NOT_UPSCALE",
+                        "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                        "active_path": "", "archive_path": dest.relative_to(out_dir).as_posix(),
+                        "canonical_source": "", "canonical_path": "",
+                    })
+                    continue
+                if is_dynamic_eye_or_ui(img_name):
+                    dest = unique_dest_path(dyn_arch_dir / "merc" / lvl, img_name, lvl)
+                    dest.write_bytes(png_bytes)
+                    stats["dynamic_eye_ui"] += 1
+                    manifest_rows.append({
+                        "game": game, "status": "skipped_dynamic_eye_or_ui", "match_type": "dynamic_eye_ui",
+                        "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                        "width": str(sig.width), "height": str(sig.height),
+                        "has_alpha": str(sig.has_alpha), "recommended_scale": "DO_NOT_UPSCALE",
+                        "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                        "active_path": "", "archive_path": dest.relative_to(out_dir).as_posix(),
+                        "canonical_source": "", "canonical_path": "",
+                    })
+                    continue
+                if is_dynamic_car_dest(img_name):
+                    dest = unique_dest_path(car_dest_arch_dir / lvl, img_name, lvl)
+                    dest.write_bytes(png_bytes)
+                    stats["dynamic_car_dest"] += 1
+                    manifest_rows.append({
+                        "game": game, "status": "skipped_dynamic_car_dest", "match_type": "dynamic_car_dest",
+                        "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                        "width": str(sig.width), "height": str(sig.height),
+                        "has_alpha": str(sig.has_alpha), "recommended_scale": "DO_NOT_UPSCALE",
+                        "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                        "active_path": "", "archive_path": dest.relative_to(out_dir).as_posix(),
+                        "canonical_source": "", "canonical_path": "",
+                    })
+                    continue
+                if is_envmap_or_mask(img_name):
+                    matched_game = ""
+                    matched_sig = None
+                    match_reason = ""
+                    for pg, pidx in prev_env_indexes:
+                        m, mr = pidx.find_match(sig)
+                        if m is not None:
+                            matched_game, matched_sig, match_reason = pg, m, mr
+                            break
+                    if matched_sig is not None:
+                        dest = unique_dest_path(shared_arch_dir / "envmap_masks" / lvl, img_name, lvl)
+                        dest.write_bytes(png_bytes)
+                        stats["envmap_shared_prev"] += 1
+                        manifest_rows.append({
+                            "game": game, "status": "shared_envmap_prev_game", "match_type": match_reason,
+                            "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                            "width": str(sig.width), "height": str(sig.height),
+                            "has_alpha": str(sig.has_alpha), "recommended_scale": "DO_NOT_UPSCALE",
+                            "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                            "active_path": "", "archive_path": dest.relative_to(out_dir).as_posix(),
+                            "canonical_source": f"{matched_game}:{matched_sig.rel_path}",
+                            "canonical_path": matched_sig.rel_path,
+                        })
+                        continue
+                    m_in, mr_in = env_idx.find_match(sig)
+                    if m_in is not None:
+                        dest = unique_dest_path(dupe_arch_dir / "envmap_masks" / lvl, img_name, lvl)
+                        dest.write_bytes(png_bytes)
+                        stats["envmap_within_dupe"] += 1
+                        manifest_rows.append({
+                            "game": game, "status": "dedup_envmap_repeat", "match_type": mr_in,
+                            "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                            "width": str(sig.width), "height": str(sig.height),
+                            "has_alpha": str(sig.has_alpha), "recommended_scale": "DO_NOT_UPSCALE",
+                            "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                            "active_path": "", "archive_path": dest.relative_to(out_dir).as_posix(),
+                            "canonical_source": game, "canonical_path": m_in.rel_path,
+                        })
+                        continue
+                    dest = unique_dest_path(env_dir, img_name, lvl)
+                    dest.write_bytes(png_bytes)
+                    rel = dest.relative_to(out_dir).as_posix()
+                    sig.rel_path = rel
+                    env_idx.add(sig)
+                    stats["active_envmap"] += 1
+                    manifest_rows.append({
+                        "game": game, "status": "active_envmap_mask", "match_type": "unique",
+                        "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                        "width": str(sig.width), "height": str(sig.height),
+                        "has_alpha": str(sig.has_alpha), "recommended_scale": "DO_NOT_UPSCALE",
+                        "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                        "active_path": rel, "archive_path": "",
+                        "canonical_source": game, "canonical_path": rel,
+                    })
+                    continue
+
+                matched_game = ""
+                matched_sig = None
+                match_reason = ""
+                for pg, pidx in prev_world_indexes:
+                    m, mr = pidx.find_match(sig)
+                    if m is not None:
+                        matched_game, matched_sig, match_reason = pg, m, mr
+                        break
+                if matched_sig is not None:
+                    dest = unique_dest_path(shared_arch_dir / "merc" / lvl, img_name, lvl)
+                    dest.write_bytes(png_bytes)
+                    stats["shared_prev_game"] += 1
+                    manifest_rows.append({
+                        "game": game, "status": "shared_with_previous_game", "match_type": match_reason,
+                        "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                        "width": str(sig.width), "height": str(sig.height),
+                        "has_alpha": str(sig.has_alpha), "recommended_scale": "SHARED_SKIP",
+                        "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                        "active_path": "", "archive_path": dest.relative_to(out_dir).as_posix(),
+                        "canonical_source": f"{matched_game}:{matched_sig.rel_path}",
+                        "canonical_path": matched_sig.rel_path,
+                    })
+                    continue
+
+                m_in, mr_in = world_idx.find_match(sig)
+                if m_in is not None:
+                    dest = unique_dest_path(dupe_arch_dir / "merc" / lvl, img_name, lvl)
+                    dest.write_bytes(png_bytes)
+                    stats["within_game_dupe"] += 1
+                    manifest_rows.append({
+                        "game": game, "status": "dedup_within_game_repeat", "match_type": mr_in,
+                        "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                        "width": str(sig.width), "height": str(sig.height),
+                        "has_alpha": str(sig.has_alpha), "recommended_scale": "DUPE_SKIP",
+                        "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                        "active_path": "", "archive_path": dest.relative_to(out_dir).as_posix(),
+                        "canonical_source": game, "canonical_path": m_in.rel_path,
+                    })
+                    continue
+
+                sub = classify_jakx_merc_subfolder(actor_stem, img_name, sig.has_alpha)
+                dest = unique_dest_path(vc_dir / sub, img_name, actor_stem)
+                dest.write_bytes(png_bytes)
+                rel = dest.relative_to(out_dir).as_posix()
+                sig.rel_path = rel
+                world_idx.add(sig)
+                stats["active_merc"] += 1
+                manifest_rows.append({
+                    "game": game, "status": "active_vehicle_or_character", "match_type": "unique",
+                    "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                    "width": str(sig.width), "height": str(sig.height),
+                    "has_alpha": str(sig.has_alpha),
+                    "recommended_scale": recommended_upscale_factor(sig.width, sig.height, sig.has_alpha),
+                    "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                    "active_path": rel, "archive_path": "",
+                    "canonical_source": game, "canonical_path": rel,
+                })
+
+        # Ingest real high-res car paint source layers (*-base, *-stripe, *-detail, *-damage, *-blur)
+        # extracted from Jak X car DGO tpages into decompiler_out/jakx/textures/.
+        tex_root = DECOMP_DIR / "jakx" / "textures"
+        if tex_root.is_dir():
+            paint_suffixes = ("-base", "-stripe", "-detail", "-damage", "-blur", "-decal", "-paint")
+            paint_files = sorted(
+                p for p in tex_root.rglob("*.png")
+                if p.stem.lower().endswith(paint_suffixes)
+            )
+            print(f"[JAKX] Ingesting {len(paint_files)} car paint source layer PNGs from decompiler_out/jakx/textures...")
+            for png_path in paint_files:
+                lvl = png_path.parent.name
+                img_name = png_path.name
+                png_bytes = png_path.read_bytes()
+                stats["total_extracted"] += 1
+                sig, is_tiny = compute_sig_from_png_bytes(png_bytes, game, "", lvl, img_name)
+                if sig is None:
+                    stats["decode_failed"] += 1
+                    continue
+                if is_tiny:
+                    dest = unique_dest_path(tiny_arch_dir / "car_layers" / lvl, img_name, lvl)
+                    dest.write_bytes(png_bytes)
+                    stats["tiny_or_flat"] += 1
+                    continue
+                if is_dynamic_car_dest(img_name):
+                    dest = unique_dest_path(car_dest_arch_dir / lvl, img_name, lvl)
+                    dest.write_bytes(png_bytes)
+                    stats["dynamic_car_dest"] += 1
+                    continue
+                matched_game = ""
+                matched_sig = None
+                match_reason = ""
+                for pg, pidx in prev_world_indexes:
+                    m, mr = pidx.find_match(sig)
+                    if m is not None:
+                        matched_game, matched_sig, match_reason = pg, m, mr
+                        break
+                if matched_sig is not None:
+                    dest = unique_dest_path(shared_arch_dir / "car_layers" / lvl, img_name, lvl)
+                    dest.write_bytes(png_bytes)
+                    stats["shared_prev_game"] += 1
+                    manifest_rows.append({
+                        "game": game, "status": "shared_with_previous_game", "match_type": match_reason,
+                        "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                        "width": str(sig.width), "height": str(sig.height),
+                        "has_alpha": str(sig.has_alpha), "recommended_scale": "SHARED_SKIP",
+                        "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                        "active_path": "", "archive_path": dest.relative_to(out_dir).as_posix(),
+                        "canonical_source": f"{matched_game}:{matched_sig.rel_path}",
+                        "canonical_path": matched_sig.rel_path,
+                    })
+                    continue
+                m_in, mr_in = world_idx.find_match(sig)
+                if m_in is not None:
+                    dest = unique_dest_path(dupe_arch_dir / "car_layers" / lvl, img_name, lvl)
+                    dest.write_bytes(png_bytes)
+                    stats["within_game_dupe"] += 1
+                    manifest_rows.append({
+                        "game": game, "status": "dedup_within_game_repeat", "match_type": mr_in,
+                        "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                        "width": str(sig.width), "height": str(sig.height),
+                        "has_alpha": str(sig.has_alpha), "recommended_scale": "DUPE_SKIP",
+                        "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                        "active_path": "", "archive_path": dest.relative_to(out_dir).as_posix(),
+                        "canonical_source": game, "canonical_path": m_in.rel_path,
+                    })
+                    continue
+                sub = "Vehicles_Paint_Layers_Alpha_Masked" if sig.has_alpha else "Vehicles_Paint_Layers"
+                dest = unique_dest_path(vc_dir / sub, img_name, lvl)
+                dest.write_bytes(png_bytes)
+                rel = dest.relative_to(out_dir).as_posix()
+                sig.rel_path = rel
+                world_idx.add(sig)
+                stats["active_car_layers"] += 1
+                manifest_rows.append({
+                    "game": game, "status": "active_car_paint_layer", "match_type": "unique",
+                    "level": lvl, "orig_name": img_name, "stem": sig.stem, "norm_stem": sig.norm_stem,
+                    "width": str(sig.width), "height": str(sig.height),
+                    "has_alpha": str(sig.has_alpha),
+                    "recommended_scale": recommended_upscale_factor(sig.width, sig.height, sig.has_alpha),
+                    "file_md5": sig.file_md5, "rgb_md5": sig.rgb_md5,
+                    "active_path": rel, "archive_path": "",
+                    "canonical_source": game, "canonical_path": rel,
+                })
+
     # Write manifest CSV
     csv_path = out_dir / "texture_manifest.csv"
     fieldnames = [
         "game", "status", "match_type", "level", "orig_name", "stem", "norm_stem",
-        "width", "height", "file_md5", "rgb_md5", "active_path", "archive_path",
-        "canonical_source", "canonical_path",
+        "width", "height", "has_alpha", "recommended_scale", "file_md5", "rgb_md5",
+        "active_path", "archive_path", "canonical_source", "canonical_path",
     ]
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=fieldnames)
+        w = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
         w.writeheader()
         w.writerows(manifest_rows)
 
-    title = "Jak II" if game == "jak2" else "Jak 3"
+    title = "Jak II" if game == "jak2" else ("Jak X: Combat Racing" if game == "jakx" else "Jak 3")
+    merc_line = (
+        f"- **Vehicles, Characters & Weapons (`01_Vehicles_And_Characters/`)**: `{stats['active_merc']}` unique textures\n"
+        f"- **Car Paint Source Layers (`01_Vehicles_And_Characters/Vehicles_Paint_Layers*/`)**: `{stats['active_car_layers']}` unique high-res `*-base`/`*-stripe`/`*-detail`/`*-damage`/`*-blur` layers\n"
+        f"- **Skipped Dynamic Car `*-dest` Placeholders (`_Skipped_Dynamic_Car_Dest_Archive/`)**: `{stats['dynamic_car_dest']}` (`8×8` dummy targets painted live at runtime by `CarTextureRenderer` — do NOT upscale)\n"
+        f"- **Skipped Dynamic Eyes & UI (`_Skipped_Dynamic_Eyes_And_UI_Archive/`)**: `{stats['dynamic_eye_ui']}` (driven live by OpenGOAL — do NOT upscale)\n"
+        if game == "jakx" else ""
+    )
     readme = out_dir / "README.md"
     readme.write_text(
         f"# {title} AI Upscale Pack (Zero-Duplicate Edition)\n\n"
-        f"Every PNG here was extracted directly from `{game}` decompiled level geometry (`*-background.glb`),\n"
+        f"Every PNG here was extracted directly from `{game}` decompiled level geometry (`*-background.glb`)"
+        f"{' and MercActor geometry (`*-lod0.glb`)' if game == 'jakx' else ''},\n"
         f"deduplicated across games (excluding textures already covered by previous games) and within `{game}`\n"
         f"(exact file MD5, decoded RGBA pixel MD5, and PS2 CLUT palette-reindexed / renamed copies).\n\n"
         f"## Summary Counts\n"
         f"- **Priority Cliffs / Ground / Walls (`00_Priority_Cliffs_Walls_And_Ground/`)**: `{stats['active_priority']}` unique textures\n"
+        f"{merc_line}"
         f"- **Remaining Unique Level Textures (`04_Levels/`)**: `{stats['active_levels']}` unique textures\n"
-        f"- **PS2 Envmap / Shininess Masks (`06_PS2_Envmap_Shininess_Masks/`)**: `{stats['active_envmap']}` unique masks (usually not needed for 4K AI upscaling)\n"
+        f"- **PS2 Envmap / Shininess Masks (`06_PS2_Envmap_Shininess_Masks/`)**: `{stats['active_envmap']}` unique masks (do NOT upscale)\n"
         f"- **Excluded Shared Previous-Game Textures (`{shared_arch_name}/`)**: `{stats['shared_prev_game'] + stats['envmap_shared_prev']}`\n"
         f"- **Archived Within-Game Repeats (`_Deduplicated_Repeats_Archive/`)**: `{stats['within_game_dupe'] + stats['envmap_within_dupe']}`\n"
         f"- **Skipped Tiny/Flat Utility (`_Skipped_Utility_And_Tiny_Archive/`)**: `{stats['tiny_or_flat']}`\n\n"
+        f"## Rules To Avoid Past Upscale Mistakes\n"
+        f"- **Keep Alpha Channels Intact:** Any folder ending in `_Alpha_Masked` contains RGBA textures with transparency (`has_alpha=True` in `texture_manifest.csv`). Use an RGBA-preserving model/export — never flatten onto black or white.\n"
+        f"- **Do NOT Upscale Archive / Mask / Dynamic Folders:** Skip `06_PS2_Envmap_Shininess_Masks/`, `_Skipped_Dynamic_Car_Dest_Archive/`, `_Skipped_Dynamic_Eyes_And_UI_Archive/`, `_Skipped_Utility_And_Tiny_Archive/`, `_Deduplicated_Repeats_Archive/`, and `{shared_arch_name}/`.\n"
+        f"- **Keep Exact Filenames:** Drop upscaled outputs in-place under `00_Priority_Cliffs_Walls_And_Ground/`, `01_Vehicles_And_Characters/`, or `04_Levels/` with identical filenames.\n\n"
         f"## How To Apply Your Upscaled Textures Into UE 5.9 (3D PBR)\n"
-        f"1. Upscale PNGs in-place (or drop matching filenames) under `00_Priority_Cliffs_Walls_And_Ground/` or `04_Levels/`.\n"
-        f"2. Run `python tools/stage_trilogy_surfaces.py --game {game}` to bake 2K power-of-2 `{game}` `_BC`, `_N`, `_ORM` sets.\n"
-        f"3. Run `UnrealEditor.exe` with `tools/wire_trilogy_surfaces_ue.py` to wire every unique + deduplicated repeat Material Instance across all `{game}` levels automatically!\n",
+        f"1. Upscale PNGs in-place (following `recommended_scale` in `texture_manifest.csv`).\n"
+        f"2. Run `python tools/stage_trilogy_surfaces.py --game {game}` to bake 2K power-of-2 `{game}` `_BC`, `_N`, `_ORM` sets (alpha preserved automatically).\n"
+        f"3. Run `UnrealEditor-Cmd.exe` with `JAK_SURFACE_GAMES={game}` and `tools/wire_trilogy_surfaces_ue.py` to wire every unique + deduplicated repeat Material Instance across all `{game}` levels automatically!\n",
         encoding="utf-8",
     )
 
     dt = time.time() - t0
     print(
         f"[{game.upper()}] Done in {dt:.1f}s | extracted={stats['total_extracted']} "
-        f"active_priority={stats['active_priority']} active_levels={stats['active_levels']} "
-        f"active_envmap={stats['active_envmap']} shared_prev={stats['shared_prev_game']} "
-        f"within_dupe={stats['within_game_dupe']} tiny_flat={stats['tiny_or_flat']}"
+        f"active_priority={stats['active_priority']} active_merc={stats['active_merc']} active_car_layers={stats['active_car_layers']} active_levels={stats['active_levels']} "
+        f"active_envmap={stats['active_envmap']} dynamic_ui={stats['dynamic_eye_ui']} dynamic_car_dest={stats['dynamic_car_dest']} "
+        f"shared_prev={stats['shared_prev_game']} within_dupe={stats['within_game_dupe']} tiny_flat={stats['tiny_or_flat']}"
     )
     return world_idx, env_idx, dict(stats)
 
 
-def verify_zero_duplicates(jak1_dir: Path, jak2_dir: Path, jak3_dir: Path) -> None:
-    """Strict verification across all active upscale folders (Jak 1 + Jak 2 + Jak 3)."""
+def verify_zero_duplicates(jak1_dir: Path, jak2_dir: Path, jak3_dir: Path, jakx_dir: Path | None = None) -> None:
+    """Strict verification across all active upscale folders (Jak 1 + Jak 2 + Jak 3 + optional Jak X)."""
     active_roots = [
         ("jak1", jak1_dir / "00_Priority_Cliffs_Walls_And_Ground"),
         ("jak1", jak1_dir / "02_Global_Shared"),
@@ -699,6 +1133,14 @@ def verify_zero_duplicates(jak1_dir: Path, jak2_dir: Path, jak3_dir: Path) -> No
         ("jak3", jak3_dir / "00_Priority_Cliffs_Walls_And_Ground"),
         ("jak3", jak3_dir / "04_Levels"),
     ]
+    check_parents = {jak2_dir, jak3_dir}
+    if jakx_dir is not None and jakx_dir.exists():
+        active_roots.extend([
+            ("jakx", jakx_dir / "00_Priority_Cliffs_Walls_And_Ground"),
+            ("jakx", jakx_dir / "01_Vehicles_And_Characters"),
+            ("jakx", jakx_dir / "04_Levels"),
+        ])
+        check_parents.add(jakx_dir)
     seen_file: dict[str, tuple[str, str]] = {}
     seen_rgba: dict[str, tuple[str, str]] = {}
     file_dupes = 0
@@ -709,7 +1151,7 @@ def verify_zero_duplicates(jak1_dir: Path, jak2_dir: Path, jak3_dir: Path) -> No
     for game, r in active_roots:
         if not r.exists():
             continue
-        is_active_trilogy_pack = r.parent in (jak2_dir, jak3_dir)
+        is_active_trilogy_pack = r.parent in check_parents
         for p in sorted(r.rglob("*.png")):
             raw = p.read_bytes()
             fmd5 = hashlib.md5(raw).hexdigest()
@@ -747,30 +1189,60 @@ def verify_zero_duplicates(jak1_dir: Path, jak2_dir: Path, jak3_dir: Path) -> No
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build zero-duplicate Jak II & Jak 3 AI upscale packs")
+    parser = argparse.ArgumentParser(description="Build zero-duplicate Jak II, Jak 3, & Jak X AI upscale packs")
     parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--game", choices=("all", "jak2", "jak3", "jakx"), default="all")
     args = parser.parse_args()
 
     if args.verify_only:
-        verify_zero_duplicates(JAK1_AI_DIR, JAK2_OUT_DIR, JAK3_OUT_DIR)
+        verify_zero_duplicates(JAK1_AI_DIR, JAK2_OUT_DIR, JAK3_OUT_DIR, JAKX_OUT_DIR)
         return 0
 
     j1_world, j1_env = build_jak1_index()
     print(f"[JAK1_INDEX] world_file_md5={len(j1_world.by_file_md5)} world_rgba_md5={len(j1_world.by_rgb_md5)} env_rgba={len(j1_env.by_rgb_md5)}")
 
-    j2_world, j2_env, _ = build_pack_for_game(
-        "jak2",
-        JAK2_OUT_DIR,
-        [("jak1", j1_world)],
-        [("jak1", j1_env)],
-    )
-    build_pack_for_game(
-        "jak3",
-        JAK3_OUT_DIR,
-        [("jak1", j1_world), ("jak2", j2_world)],
-        [("jak1", j1_env), ("jak2", j2_env)],
-    )
-    verify_zero_duplicates(JAK1_AI_DIR, JAK2_OUT_DIR, JAK3_OUT_DIR)
+    if args.game == "jakx":
+        j2_world, j2_env = build_readonly_game_index("jak2", JAK2_OUT_DIR)
+        j3_world, j3_env = build_readonly_game_index("jak3", JAK3_OUT_DIR)
+        print(f"[JAK2_INDEX] world_file_md5={len(j2_world.by_file_md5)} world_rgba_md5={len(j2_world.by_rgb_md5)} env_rgba={len(j2_env.by_rgb_md5)}")
+        print(f"[JAK3_INDEX] world_file_md5={len(j3_world.by_file_md5)} world_rgba_md5={len(j3_world.by_rgb_md5)} env_rgba={len(j3_env.by_rgb_md5)}")
+        build_pack_for_game(
+            "jakx",
+            JAKX_OUT_DIR,
+            [("jak1", j1_world), ("jak2", j2_world), ("jak3", j3_world)],
+            [("jak1", j1_env), ("jak2", j2_env), ("jak3", j3_env)],
+        )
+        verify_zero_duplicates(JAK1_AI_DIR, JAK2_OUT_DIR, JAK3_OUT_DIR, JAKX_OUT_DIR)
+        return 0
+
+    if args.game in ("all", "jak2"):
+        j2_world, j2_env, _ = build_pack_for_game(
+            "jak2",
+            JAK2_OUT_DIR,
+            [("jak1", j1_world)],
+            [("jak1", j1_env)],
+        )
+    else:
+        j2_world, j2_env = build_readonly_game_index("jak2", JAK2_OUT_DIR)
+
+    if args.game in ("all", "jak3"):
+        j3_world, j3_env, _ = build_pack_for_game(
+            "jak3",
+            JAK3_OUT_DIR,
+            [("jak1", j1_world), ("jak2", j2_world)],
+            [("jak1", j1_env), ("jak2", j2_env)],
+        )
+    else:
+        j3_world, j3_env = build_readonly_game_index("jak3", JAK3_OUT_DIR)
+
+    if args.game == "all":
+        build_pack_for_game(
+            "jakx",
+            JAKX_OUT_DIR,
+            [("jak1", j1_world), ("jak2", j2_world), ("jak3", j3_world)],
+            [("jak1", j1_env), ("jak2", j2_env), ("jak3", j3_env)],
+        )
+    verify_zero_duplicates(JAK1_AI_DIR, JAK2_OUT_DIR, JAK3_OUT_DIR, JAKX_OUT_DIR if args.game == "all" else None)
     return 0
 
 

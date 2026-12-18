@@ -195,6 +195,44 @@ bool UJakBridgeSubsystem::OpenOrCreateSharedMemory()
 			UE_LOG(LogJakBridge, Warning, TEXT("CreateFileMappingW(Eyes) failed: %lu"), GetLastError());
 		}
 	}
+
+	if (!CarTexShmPtr)
+	{
+		HANDLE hCt = CreateFileMappingW(
+			INVALID_HANDLE_VALUE,
+			nullptr,
+			PAGE_READWRITE,
+			0,
+			static_cast<DWORD>(sizeof(JakBridgeCarTexShared)),
+			JAK_BRIDGE_CARTEX_SHM_NAME);
+		if (hCt)
+		{
+			const bool bCtExists = (GetLastError() == ERROR_ALREADY_EXISTS);
+			void* CtView = MapViewOfFile(hCt, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(JakBridgeCarTexShared));
+			if (CtView)
+			{
+				CarTexShmHandle = hCt;
+				CarTexShmPtr = static_cast<JakBridgeCarTexShared*>(CtView);
+				if (!bCtExists || CarTexShmPtr->magic != JAK_BRIDGE_MAGIC || CarTexShmPtr->version != JAK_BRIDGE_VERSION)
+				{
+					std::memset(CarTexShmPtr, 0, sizeof(JakBridgeCarTexShared));
+					CarTexShmPtr->magic = JAK_BRIDGE_MAGIC;
+					CarTexShmPtr->version = JAK_BRIDGE_VERSION;
+					CarTexShmPtr->global_seq.store(0, std::memory_order_relaxed);
+					CarTexShmPtr->slot_count.store(0, std::memory_order_relaxed);
+				}
+			}
+			else
+			{
+				UE_LOG(LogJakBridge, Warning, TEXT("MapViewOfFile(CarTex) failed: %lu"), GetLastError());
+				CloseHandle(hCt);
+			}
+		}
+		else
+		{
+			UE_LOG(LogJakBridge, Warning, TEXT("CreateFileMappingW(CarTex) failed: %lu"), GetLastError());
+		}
+	}
 	return true;
 }
 
@@ -204,6 +242,7 @@ FString UJakBridgeSubsystem::GetGameCliName(EJakGameId Game)
 	{
 		case EJakGameId::Jak2: return TEXT("jak2");
 		case EJakGameId::Jak3: return TEXT("jak3");
+		case EJakGameId::JakX: return TEXT("jakx");
 		default:               return TEXT("jak1");
 	}
 }
@@ -434,6 +473,19 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 
 void UJakBridgeSubsystem::CloseSharedMemory()
 {
+	if (CarTexShmPtr)
+	{
+		UnmapViewOfFile(CarTexShmPtr);
+		CarTexShmPtr = nullptr;
+	}
+	if (CarTexShmHandle)
+	{
+		CloseHandle(static_cast<HANDLE>(CarTexShmHandle));
+		CarTexShmHandle = nullptr;
+	}
+	LastCarTexGlobalSeq = 0;
+	FMemory::Memzero(CarTexSlotLastSeq, sizeof(CarTexSlotLastSeq));
+	LiveCarTextures.Empty();
 	if (EyesShmPtr)
 	{
 		UnmapViewOfFile(EyesShmPtr);
@@ -551,6 +603,10 @@ void UJakBridgeSubsystem::StopBridge()
 	bHasCurrFrame = false;
 	bHasPrevFrame = false;
 	PendingContinueWarp.Empty();
+	LiveCarTextures.Empty();
+	LastCarTexGlobalSeq = 0;
+	bHasLiveCarPaintTex = false;
+	FMemory::Memzero(CarTexSlotLastSeq, sizeof(CarTexSlotLastSeq));
 	RepeatedFrameCount = 0;
 	MeasuredOpenGoalHz = 60.0;
 	LastHzSampleSeq = 0;
@@ -563,6 +619,7 @@ FString UJakBridgeSubsystem::GetLobbyBackdropLabel(EJakGameId Game)
 	{
 		case EJakGameId::Jak2: return TEXT("Haven City Port");
 		case EJakGameId::Jak3: return TEXT("Spargus City");
+		case EJakGameId::JakX: return TEXT("Kras City Garage");
 		default:               return TEXT("Sandover Village");
 	}
 }
@@ -573,6 +630,7 @@ FString UJakBridgeSubsystem::GetLobbyCheckPackagePath(EJakGameId Game)
 	{
 		case EJakGameId::Jak2: return TEXT("/Game/Jak2/Maps/Levels/L_ctyport");
 		case EJakGameId::Jak3: return TEXT("/Game/Jak3/Maps/Levels/L_wascitya");
+		case EJakGameId::JakX: return TEXT("/Game/JakX/Maps/Levels/L_menu2");
 		default:               return TEXT("/Game/Maps/Levels/L_village1");
 	}
 }
@@ -731,12 +789,34 @@ bool UJakBridgeSubsystem::IsOriginalMenuOrTitleOpen() const
 	{
 		return true;
 	}
+	const bool bIsJakX = (ActiveGameId == EJakGameId::JakX);
+	if (bIsJakX && CurrFrame.camera.is_cutscene != 0)
+	{
+		return true;
+	}
 	for (uint8 i = 0; i < FMath::Min<uint8>(CurrFrame.world.active_level_count, JAK_BRIDGE_MAX_LEVELS); ++i)
 	{
-		if (FCStringAnsi::Stricmp(CurrFrame.world.active_levels[i], "title") == 0)
+		const char* Lvl = CurrFrame.world.active_levels[i];
+		if (FCStringAnsi::Stricmp(Lvl, "title") == 0)
 		{
 			return true;
 		}
+		if (bIsJakX &&
+			(FCStringAnsi::Stricmp(Lvl, "menu2") == 0 ||
+			 FCStringAnsi::Stricmp(Lvl, "menumap") == 0 ||
+			 FCStringAnsi::Stricmp(Lvl, "garage") == 0 ||
+			 FCStringAnsi::Stricmp(Lvl, "garageb") == 0 ||
+			 FCStringAnsi::Stricmp(Lvl, "fmvlev") == 0 ||
+			 FCStringAnsi::Stricmp(Lvl, "credits") == 0))
+		{
+			return true;
+		}
+	}
+	if (bIsJakX &&
+		(FCStringAnsi::Stristr(CurrFrame.world.current_continue, "menu2") != nullptr ||
+		 FCStringAnsi::Stristr(CurrFrame.world.current_continue, "fmv") != nullptr))
+	{
+		return true;
 	}
 	return (FCStringAnsi::Stristr(CurrFrame.world.current_continue, "title") != nullptr);
 }
@@ -1025,6 +1105,7 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 
 	const bool bGotNew = ReadLatestSlotLockFree();
 	UpdateLiveEyeAtlas();
+	UpdateLiveCarTextures();
 	if (bGotNew)
 	{
 		LastNewFrameWallTime = Now;
@@ -1062,7 +1143,14 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 
 	if (bHasCurrFrame)
 	{
-		if (!PendingContinueWarp.IsEmpty() && CurrFrame.frame_seq >= 45)
+		const bool bIsJakXTrackWarp =
+			(ActiveGameId == EJakGameId::JakX &&
+			 PendingContinueWarp != TEXT("__new_game__") &&
+			 PendingContinueWarp != TEXT("__title_screen__"));
+		const bool bWarpReady = bIsJakXTrackWarp
+			? (bHasLiveCarPaintTex || CurrFrame.frame_seq >= 720u)
+			: (CurrFrame.frame_seq >= 45u);
+		if (!PendingContinueWarp.IsEmpty() && bWarpReady)
 		{
 			const FString WarpToSend = PendingContinueWarp;
 			PendingContinueWarp.Empty();
@@ -1124,6 +1212,7 @@ FJakTrilogyCampaignState UJakBridgeSubsystem::LoadTrilogyCampaign() const
 			{
 				if (LastGameStr.Equals(TEXT("jak2"), ESearchCase::IgnoreCase)) State.LastGame = EJakGameId::Jak2;
 				else if (LastGameStr.Equals(TEXT("jak3"), ESearchCase::IgnoreCase)) State.LastGame = EJakGameId::Jak3;
+				else if (LastGameStr.Equals(TEXT("jakx"), ESearchCase::IgnoreCase)) State.LastGame = EJakGameId::JakX;
 				else State.LastGame = EJakGameId::Jak1;
 			}
 			const TSharedPtr<FJsonObject>* CpsObj = nullptr;
@@ -1132,6 +1221,7 @@ FJakTrilogyCampaignState UJakBridgeSubsystem::LoadTrilogyCampaign() const
 				(*CpsObj)->TryGetStringField(TEXT("jak1"), State.LastCheckpoints[0]);
 				(*CpsObj)->TryGetStringField(TEXT("jak2"), State.LastCheckpoints[1]);
 				(*CpsObj)->TryGetStringField(TEXT("jak3"), State.LastCheckpoints[2]);
+				(*CpsObj)->TryGetStringField(TEXT("jakx"), State.LastCheckpoints[3]);
 			}
 			const TArray<TSharedPtr<FJsonValue>>* UnlocksArr = nullptr;
 			if (Root->TryGetArrayField(TEXT("unlocked_destinations"), UnlocksArr) && UnlocksArr)
@@ -1166,9 +1256,10 @@ FJakTrilogyCampaignState UJakBridgeSubsystem::LoadTrilogyCampaign() const
 	};
 	if (HasSaveBinsForGame(TEXT("jak2"))) State.UnlockedDestinations.AddUnique(TEXT("jak2:game-start"));
 	if (HasSaveBinsForGame(TEXT("jak3"))) State.UnlockedDestinations.AddUnique(TEXT("jak3:wascitya-start"));
+	if (HasSaveBinsForGame(TEXT("jakx"))) State.UnlockedDestinations.AddUnique(TEXT("jakx:menu2-start"));
 	if (State.bHasSavedProgress)
 	{
-		for (int32 i = 0; i < 3; ++i)
+		for (int32 i = 0; i < 4; ++i)
 		{
 			if (!State.LastCheckpoints[i].IsEmpty())
 			{
@@ -1188,7 +1279,9 @@ static bool IsTitleOrIntroContinue(const FString& Cp)
 		L == TEXT("title-restart") ||
 		L == TEXT("demo-start") ||
 		L == TEXT("intro-start") ||
-		L == TEXT("pre-intro-start");
+		L == TEXT("pre-intro-start") ||
+		L == TEXT("fmv-intro") ||
+		L == TEXT("fmv-outro");
 }
 
 void UJakBridgeSubsystem::SaveTrilogyCampaign(EJakGameId Game, const FString& Checkpoint)
@@ -1199,7 +1292,7 @@ void UJakBridgeSubsystem::SaveTrilogyCampaign(EJakGameId Game, const FString& Ch
 	}
 	FJakTrilogyCampaignState State = LoadTrilogyCampaign();
 	State.LastGame = Game;
-	const int32 Idx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 2);
+	const int32 Idx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 3);
 	if (!Checkpoint.IsEmpty())
 	{
 		State.LastCheckpoints[Idx] = Checkpoint;
@@ -1273,6 +1366,7 @@ void UJakBridgeSubsystem::SaveTrilogyCampaign(EJakGameId Game, const FString& Ch
 	CpsObj->SetStringField(TEXT("jak1"), State.LastCheckpoints[0]);
 	CpsObj->SetStringField(TEXT("jak2"), State.LastCheckpoints[1]);
 	CpsObj->SetStringField(TEXT("jak3"), State.LastCheckpoints[2]);
+	CpsObj->SetStringField(TEXT("jakx"), State.LastCheckpoints[3]);
 
 	TArray<TSharedPtr<FJsonValue>> UnlocksJson;
 	for (const FString& Dest : State.UnlockedDestinations)
@@ -1307,7 +1401,7 @@ bool UJakBridgeSubsystem::IsDestinationUnlocked(EJakGameId Game, const FString& 
 	{
 		return true;
 	}
-	const int32 Idx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 2);
+	const int32 Idx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 3);
 	return State.bHasSavedProgress && State.LastCheckpoints[Idx].Equals(ContinueName, ESearchCase::IgnoreCase);
 }
 
@@ -1336,7 +1430,7 @@ bool UJakBridgeSubsystem::TransitionToTrilogyChapterWithMode(UWorld* World, EJak
 	if (EffectiveMode == EJakLaunchMode::Continue)
 	{
 		const FJakTrilogyCampaignState State = LoadTrilogyCampaign();
-		const int32 Idx = FMath::Clamp(static_cast<int32>(TargetGame) - 1, 0, 2);
+		const int32 Idx = FMath::Clamp(static_cast<int32>(TargetGame) - 1, 0, 3);
 		const FString SavedCp = State.LastCheckpoints[Idx];
 		if (State.bHasSavedProgress && !SavedCp.IsEmpty())
 		{
@@ -1365,6 +1459,7 @@ bool UJakBridgeSubsystem::TransitionToTrilogyChapterWithMode(UWorld* World, EJak
 	const TCHAR* TargetMap = TEXT("/Game/Maps/L_JakWorld_Hybrid");
 	if (TargetGame == EJakGameId::Jak2) TargetMap = TEXT("/Game/Jak2/Maps/L_Jak2World_Hybrid");
 	else if (TargetGame == EJakGameId::Jak3) TargetMap = TEXT("/Game/Jak3/Maps/L_Jak3World_Hybrid");
+	else if (TargetGame == EJakGameId::JakX) TargetMap = TEXT("/Game/JakX/Maps/L_JakXWorld_Hybrid");
 	UGameplayStatics::OpenLevel(World, FName(TargetMap));
 	return true;
 }
@@ -1522,4 +1617,113 @@ void UJakBridgeSubsystem::UpdateLiveEyeAtlas()
 				}
 			});
 	}
+}
+
+void UJakBridgeSubsystem::UpdateLiveCarTextures()
+{
+	if (!CarTexShmPtr || CarTexShmPtr->magic != JAK_BRIDGE_MAGIC || CarTexShmPtr->version != JAK_BRIDGE_VERSION)
+	{
+		return;
+	}
+
+	const uint64 PubGlobal = CarTexShmPtr->global_seq.load(std::memory_order_acquire);
+	if (PubGlobal == 0 || PubGlobal == LastCarTexGlobalSeq)
+	{
+		return;
+	}
+
+	const uint32 Count = FMath::Min<uint32>(CarTexShmPtr->slot_count.load(std::memory_order_acquire), JAK_CARTEX_MAX_SLOTS);
+	for (uint32 i = 0; i < Count; ++i)
+	{
+		const JakBridgeCarTexSlot& Slot = CarTexShmPtr->slots[i];
+		const uint64 SlotSeq = Slot.seq.load(std::memory_order_acquire);
+		if (SlotSeq == 0 || SlotSeq == CarTexSlotLastSeq[i])
+		{
+			continue;
+		}
+		const uint32 W = Slot.width;
+		const uint32 H = Slot.height;
+		if (W == 0 || H == 0 || W > JAK_CARTEX_MAX_DIM || H > JAK_CARTEX_MAX_DIM)
+		{
+			continue;
+		}
+		char TexBuf[65] = {};
+		char LvlBuf[33] = {};
+		FMemory::Memcpy(TexBuf, Slot.tex_name, 63);
+		FMemory::Memcpy(LvlBuf, Slot.level_name, 31);
+		const FString TexName = UTF8_TO_TCHAR(TexBuf);
+		const FString LvlName = UTF8_TO_TCHAR(LvlBuf);
+		if (TexName.IsEmpty())
+		{
+			continue;
+		}
+
+		const FString FullKey = FString::Printf(TEXT("%s:%s"), *LvlName, *TexName);
+		if (!LvlName.IsEmpty())
+		{
+			bHasLiveCarPaintTex = true;
+		}
+		const int32 NumBytes = static_cast<int32>(W * H * 4u);
+		TArray<uint8> PixelCopy;
+		PixelCopy.SetNumUninitialized(NumBytes);
+		FMemory::Memcpy(PixelCopy.GetData(), Slot.rgba, static_cast<SIZE_T>(NumBytes));
+		CarTexSlotLastSeq[i] = SlotSeq;
+
+		TObjectPtr<UTexture2D>* Existing = LiveCarTextures.Find(FullKey);
+		UTexture2D* Tex = Existing ? Existing->Get() : nullptr;
+		if (!Tex || Tex->GetSizeX() != static_cast<int32>(W) || Tex->GetSizeY() != static_cast<int32>(H))
+		{
+			Tex = UTexture2D::CreateTransient(static_cast<int32>(W), static_cast<int32>(H), PF_R8G8B8A8,
+				FName(*FString::Printf(TEXT("JakCarTex_%u"), i)));
+			if (Tex)
+			{
+				Tex->Filter = TF_Bilinear;
+				Tex->SRGB = true;
+				Tex->AddressX = TA_Wrap;
+				Tex->AddressY = TA_Wrap;
+				Tex->NeverStream = true;
+				Tex->UpdateResource();
+				LiveCarTextures.Add(FullKey, Tex);
+				LiveCarTextures.Add(TexName, Tex);
+			}
+		}
+
+		if (Tex && Tex->GetResource())
+		{
+			FTextureResource* TexRes = Tex->GetResource();
+			ENQUEUE_RENDER_COMMAND(UpdateJakLiveCarTex)(
+				[TexRes, Data = MoveTemp(PixelCopy), W, H](FRHICommandListImmediate& RHICmdList)
+				{
+					if (FRHITexture* RHI = TexRes ? TexRes->GetTexture2DRHI() : nullptr)
+					{
+						const FUpdateTextureRegion2D Region(0, 0, 0, 0, W, H);
+						RHICmdList.UpdateTexture2D(RHI, 0, Region, W * 4u, Data.GetData());
+					}
+				});
+		}
+	}
+
+	LastCarTexGlobalSeq = PubGlobal;
+}
+
+UTexture2D* UJakBridgeSubsystem::FindLiveCarTexture(const FString& TexName, const FString& LevelName) const
+{
+	if (TexName.IsEmpty() || LiveCarTextures.IsEmpty())
+	{
+		return nullptr;
+	}
+	const FString LowTex = TexName.ToLower();
+	const FString LowLvl = LevelName.ToLower();
+	if (!LowLvl.IsEmpty())
+	{
+		if (const TObjectPtr<UTexture2D>* Found = LiveCarTextures.Find(FString::Printf(TEXT("%s:%s"), *LowLvl, *LowTex)))
+		{
+			return Found->Get();
+		}
+	}
+	if (const TObjectPtr<UTexture2D>* Fallback = LiveCarTextures.Find(LowTex))
+	{
+		return Fallback->Get();
+	}
+	return nullptr;
 }

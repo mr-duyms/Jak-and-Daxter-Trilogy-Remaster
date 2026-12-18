@@ -41,6 +41,12 @@ GAME_DIRS = {
         "manifest": "trilogy_surfaces_jak3_manifest.json",
         "prefix": "T_Jak3Up",
     },
+    "jakx": {
+        "ai_dir": REPO_ROOT / "Textures_For_AI_Upscale_JakX",
+        "staged_dir": RAW_TEXTURES_DIR / "TrilogySurfaces_JakX",
+        "manifest": "trilogy_surfaces_jakx_manifest.json",
+        "prefix": "T_JakXUp",
+    },
 }
 
 
@@ -162,7 +168,7 @@ def stage_game(game: str) -> Path:
 
     # Scan active folders for any user-upscaled files
     upscaled_candidates: list[tuple[str, Path, int, int, str]] = []
-    for folder in ("00_Priority_Cliffs_Walls_And_Ground", "04_Levels"):
+    for folder in ("00_Priority_Cliffs_Walls_And_Ground", "01_Vehicles_And_Characters", "04_Levels"):
         root = ai_dir / folder
         if not root.is_dir():
             continue
@@ -188,9 +194,14 @@ def stage_game(game: str) -> Path:
         bump_str, base_rough, pom_ratio = _category_params(canon_rel)
         tw, th = _target_po2_size(w, h)
         with Image.open(src_p) as im:
-            rgb = im.convert("RGB")
-            if rgb.size != (tw, th):
-                rgb = rgb.resize((tw, th), Image.Resampling.LANCZOS)
+            rgba = im.convert("RGBA")
+            alpha_ch = np.asarray(rgba, dtype=np.uint8)[:, :, 3]
+            # PS2 GS stores alpha=128 uniformly on opaque textures; require genuine alpha variation.
+            has_alpha = bool(int(np.ptp(alpha_ch)) > 8 and int(alpha_ch.min()) < 250)
+            if rgba.size != (tw, th):
+                rgba = rgba.resize((tw, th), Image.Resampling.LANCZOS)
+            rgb = rgba.convert("RGB")
+            bc_out = rgba if has_alpha else rgb
 
         nrm_img, orm_img = _bake_multi_scale_pbr(rgb, bump_strength=bump_str, base_rough=base_rough)
         ue_prefix = f"{cfg['prefix']}_{idx:04d}_{_safe_ue_stem(stem)}"[:96]
@@ -198,7 +209,7 @@ def stage_game(game: str) -> Path:
         bc_p = staged_dir / f"{ue_prefix}_BC.png"
         n_p = staged_dir / f"{ue_prefix}_N.png"
         orm_p = staged_dir / f"{ue_prefix}_ORM.png"
-        rgb.save(bc_p)
+        bc_out.save(bc_p)
         nrm_img.save(n_p)
         orm_img.save(orm_p)
 
@@ -208,6 +219,7 @@ def stage_game(game: str) -> Path:
             "canon_rel": canon_rel,
             "ue_prefix": ue_prefix,
             "size": [tw, th],
+            "has_alpha": has_alpha,
             "base_roughness": base_rough,
             "pom_height_ratio": pom_ratio,
             "uv_normal_strength": 0.90,
@@ -231,9 +243,9 @@ def stage_game(game: str) -> Path:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--game", choices=("jak2", "jak3", "all"), default="all")
+    ap.add_argument("--game", choices=("jak2", "jak3", "jakx", "all"), default="all")
     args = ap.parse_args()
-    games = ("jak2", "jak3") if args.game == "all" else (args.game,)
+    games = ("jak2", "jak3", "jakx") if args.game == "all" else (args.game,)
     for g in games:
         stage_game(g)
     return 0

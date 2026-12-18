@@ -23,11 +23,16 @@ static constexpr uint32_t JAK_EYE_ATLAS_COLS     = 8;
 static constexpr uint32_t JAK_EYE_ATLAS_ROWS     = 5;
 static constexpr const wchar_t* JAK_BRIDGE_EYES_SHM_NAME = L"Local\\JakPoC_Eyes_SHM_v1";
 
+static constexpr uint32_t JAK_CARTEX_MAX_SLOTS    = 128;
+static constexpr uint32_t JAK_CARTEX_MAX_DIM      = 256;
+static constexpr const wchar_t* JAK_BRIDGE_CARTEX_SHM_NAME = L"Local\\JakBridgeCarTexV9";
+
 enum JakGameId : uint8_t {
   JAK_GAME_UNKNOWN = 0,
   JAK_GAME_JAK1    = 1,
   JAK_GAME_JAK2    = 2,
   JAK_GAME_JAK3    = 3,
+  JAK_GAME_JAKX    = 4,
 };
 
 // Exact 1:1 scale conversion: 4096.0 GOAL units = 1.0 meter = 100.0 UE centimeters
@@ -277,6 +282,25 @@ struct alignas(64) JakBridgeEyesShared {
   std::atomic<uint64_t> seq;
   std::atomic<uint64_t> valid_mask;
   uint8_t               rgba[JAK_EYE_MAX_SLOTS][JAK_EYE_TEX_DIM * JAK_EYE_TEX_DIM * 4];
+};
+
+struct alignas(64) JakBridgeCarTexSlot {
+  std::atomic<uint64_t> seq;
+  uint32_t              width;
+  uint32_t              height;
+  char                  tex_name[64];   // lowercase debug_name, e.g. "falcon-hood-a-dest"
+  char                  level_name[32]; // lowercase level, e.g. "falcl"
+  uint8_t               rgba[JAK_CARTEX_MAX_DIM * JAK_CARTEX_MAX_DIM * 4];
+};
+
+struct alignas(64) JakBridgeCarTexShared {
+  uint32_t              magic;
+  uint32_t              version;
+  uint32_t              _pad[2];
+  std::atomic<uint64_t> global_seq;
+  std::atomic<uint32_t> slot_count;
+  uint32_t              _pad2;
+  JakBridgeCarTexSlot   slots[JAK_CARTEX_MAX_SLOTS];
 };
 
 struct alignas(64) JakBridgeSharedMemory {

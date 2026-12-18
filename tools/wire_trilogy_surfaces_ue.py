@@ -47,6 +47,14 @@ GAME_CONFIG = {
         "char_hybrid_dir": RAW_TEXTURES / "CharacterHybrid_Jak3",
         "target_dirs": ("/Game/Jak3/Authentic", "/Game/Jak3/MercActors"),
     },
+    "jakx": {
+        "ai_dir": ROOT_DIR / "Textures_For_AI_Upscale_JakX",
+        "staged_dir": RAW_TEXTURES / "TrilogySurfaces_JakX",
+        "manifest": "trilogy_surfaces_jakx_manifest.json",
+        "ue_tex_dest": "/Game/JakX/Textures/UpscaledSurfaces",
+        "char_hybrid_dir": RAW_TEXTURES / "CharacterHybrid_JakX",
+        "target_dirs": ("/Game/JakX/Authentic", "/Game/JakX/MercActors"),
+    },
 }
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()

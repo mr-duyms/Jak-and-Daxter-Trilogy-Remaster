@@ -44,6 +44,7 @@ static const FLinearColor ParchmentDim(0.76f, 0.78f, 0.84f, 0.88f);
 static const FLinearColor AccentTeal(0.24f, 0.78f, 0.72f, 1.0f);
 static const FLinearColor AccentPurple(0.68f, 0.42f, 0.96f, 1.0f);
 static const FLinearColor AccentDesert(0.96f, 0.62f, 0.24f, 1.0f);
+static const FLinearColor AccentCrimson(0.95f, 0.28f, 0.24f, 1.0f);
 static const FLinearColor ReadyGreen(0.32f, 0.86f, 0.56f, 1.0f);
 static const FLinearColor NeedsAmber(0.96f, 0.64f, 0.24f, 1.0f);
 static const FLinearColor SubtleRule(1.0f, 1.0f, 1.0f, 0.14f);
@@ -119,12 +120,19 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 		EJakGameId::Jak3,
 		TEXT("JaK 3"),
 		TEXT("SPARGUS CITY  •  THE WASTELAND  •  PRECURSOR CORE"),
-		TEXT("OpenGOAL Chapter III  •  Connected Light Powers  •  Rift Gate -> Jak 1")
+		TEXT("OpenGOAL Chapter III  •  Connected Light Powers  •  Rift Gate -> Jak X")
+	};
+	Chapters[3] = {
+		EJakGameId::JakX,
+		TEXT("JaK X: COMBAT RACING"),
+		TEXT("KRAS CITY  •  SPARGUS  •  COMBAT CIRCUIT"),
+		TEXT("OpenGOAL Chapter IV  •  Combat Racing  •  UE 5.9 Hybrid")
 	};
 
 	ChapterAccents[0] = JakTrilogyPalette::Gold;
 	ChapterAccents[1] = JakTrilogyPalette::AccentPurple;
 	ChapterAccents[2] = JakTrilogyPalette::AccentDesert;
+	ChapterAccents[3] = JakTrilogyPalette::AccentCrimson;
 
 	LoadRemasterSettings();
 	InstalledVersionStr = TEXT("0.1.0-alpha");
@@ -132,13 +140,17 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 	if (BridgeSubsystem)
 	{
 		CampaignState = BridgeSubsystem->LoadTrilogyCampaign();
-		for (int32 i = 0; i < 3; ++i)
+		for (int32 i = 0; i < 4; ++i)
 		{
 			bGameReady[i] = BridgeSubsystem->IsGameReady(static_cast<EJakGameId>(i + 1));
 		}
-		if (CampaignState.bHasSavedProgress)
+		if (InArgs._InitialBackdropGame != EJakGameId::None)
 		{
-			SelectedGameIdx = FMath::Clamp(static_cast<int32>(CampaignState.LastGame) - 1, 0, 2);
+			SelectedGameIdx = FMath::Clamp(static_cast<int32>(ActiveBackdropGame) - 1, 0, 3);
+		}
+		else if (CampaignState.bHasSavedProgress)
+		{
+			SelectedGameIdx = FMath::Clamp(static_cast<int32>(CampaignState.LastGame) - 1, 0, 3);
 		}
 		const FString SetupJsonPath = FPaths::Combine(BridgeSubsystem->GetProjectRootDir(), TEXT("setup_settings.json"));
 		FString SetupJson;
@@ -338,10 +350,10 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 			.ContentPadding(FMargin(0.0f))
 			.OnClicked_Lambda([this, SlotIdx]()
 			{
-				const EJakGameId TargetGame = Chapters[FMath::Clamp(SelectedGameIdx, 0, 2)].GameId;
+				const EJakGameId TargetGame = Chapters[FMath::Clamp(SelectedGameIdx, 0, 3)].GameId;
 				if (SlotIdx == 0 && CampaignState.bHasSavedProgress)
 				{
-					const int32 CpIdx = FMath::Clamp(static_cast<int32>(TargetGame) - 1, 0, 2);
+					const int32 CpIdx = FMath::Clamp(static_cast<int32>(TargetGame) - 1, 0, 3);
 					const FString Cp = CampaignState.LastCheckpoints[CpIdx];
 					OnSelectGameDelegate.ExecuteIfBound(TargetGame, EJakLaunchMode::Continue, Cp);
 				}
@@ -382,7 +394,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 	const FString ContinueSummary = CampaignState.bHasSavedProgress
 		? FString::Printf(TEXT("%s - %s"),
 			*UJakBridgeSubsystem::GetGameCliName(CampaignState.LastGame).ToUpper(),
-			*CampaignState.LastCheckpoints[FMath::Clamp(static_cast<int32>(CampaignState.LastGame) - 1, 0, 2)])
+			*CampaignState.LastCheckpoints[FMath::Clamp(static_cast<int32>(CampaignState.LastGame) - 1, 0, 3)])
 		: TEXT("START NEW ADVENTURE");
 
 	ChildSlot
@@ -651,6 +663,37 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 										]
 									]
 									+ SHorizontalBox::Slot()
+									.FillWidth(1.0f)
+									.Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
+									[
+										SAssignNew(BackdropPillBorders[3], SBorder)
+										.BorderImage(WhiteBrush)
+										.BorderBackgroundColor(JakTrilogyPalette::SubtleRule)
+										.Padding(FMargin(1.5f))
+										[
+											SNew(SBorder)
+											.BorderImage(WhiteBrush)
+											.BorderBackgroundColor(JakTrilogyPalette::DrawerBg)
+											[
+												SNew(SButton)
+												.ButtonStyle(&RowBtnStyle)
+												.ContentPadding(FMargin(6.0f, 4.0f))
+												.HAlign(HAlign_Center)
+												.OnClicked_Lambda([this]()
+												{
+													RequestBackdropSwitch(EJakGameId::JakX, true);
+													return FReply::Handled();
+												})
+												[
+													SAssignNew(BackdropPillTexts[3], STextBlock)
+													.Text(FText::FromString(TEXT("JAK X")))
+													.Font(DrawerBtnFont)
+													.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
+												]
+											]
+										]
+									]
+									+ SHorizontalBox::Slot()
 									.AutoWidth()
 									[
 										SNew(SButton)
@@ -905,7 +948,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 								.HAlign(HAlign_Center)
 								.OnClicked_Lambda([this]()
 								{
-									const EJakGameId TargetGame = Chapters[FMath::Clamp(SelectedGameIdx, 0, 2)].GameId;
+									const EJakGameId TargetGame = Chapters[FMath::Clamp(SelectedGameIdx, 0, 3)].GameId;
 									OnSelectGameDelegate.ExecuteIfBound(TargetGame, EJakLaunchMode::OriginalTitle, FString());
 									return FReply::Handled();
 								})
@@ -1340,7 +1383,7 @@ void SJakTrilogyLauncher::SetFocusedRow(int32 NewIdx)
 
 void SJakTrilogyLauncher::CycleSelectedChapter(int32 StepDir)
 {
-	SelectedGameIdx = (SelectedGameIdx + StepDir + 3) % 3;
+	SelectedGameIdx = (SelectedGameIdx + StepDir + 4) % 4;
 	RefreshLoadSlots();
 	RefreshSelectionVisuals();
 	RequestBackdropSwitch(Chapters[SelectedGameIdx].GameId, false);
@@ -1351,7 +1394,7 @@ void SJakTrilogyLauncher::SyncExternalBackdropGame(EJakGameId NewGame)
 	if (NewGame != EJakGameId::None)
 	{
 		ActiveBackdropGame = NewGame;
-		const int32 Idx = FMath::Clamp(static_cast<int32>(NewGame) - 1, 0, 2);
+		const int32 Idx = FMath::Clamp(static_cast<int32>(NewGame) - 1, 0, 3);
 		SelectedGameIdx = Idx;
 		bPendingBackdropSwitch = false;
 		BackdropStatusOverride = FString::Printf(TEXT("SWITCHING TO %s..."),
@@ -1367,7 +1410,7 @@ void SJakTrilogyLauncher::RequestBackdropSwitch(EJakGameId TargetGame, bool bImm
 	{
 		return;
 	}
-	const int32 TargetIdx = FMath::Clamp(static_cast<int32>(TargetGame) - 1, 0, 2);
+	const int32 TargetIdx = FMath::Clamp(static_cast<int32>(TargetGame) - 1, 0, 3);
 	if (!bGameReady[TargetIdx])
 	{
 		bPendingBackdropSwitch = false;
@@ -1402,10 +1445,10 @@ void SJakTrilogyLauncher::RequestBackdropSwitch(EJakGameId TargetGame, bool bImm
 
 void SJakTrilogyLauncher::CycleBackdropWorld()
 {
-	int32 StartIdx = FMath::Clamp(static_cast<int32>(ActiveBackdropGame) - 1, 0, 2);
-	for (int32 Offset = 1; Offset <= 3; ++Offset)
+	int32 StartIdx = FMath::Clamp(static_cast<int32>(ActiveBackdropGame) - 1, 0, 3);
+	for (int32 Offset = 1; Offset <= 4; ++Offset)
 	{
-		const int32 CandIdx = (StartIdx + Offset) % 3;
+		const int32 CandIdx = (StartIdx + Offset) % 4;
 		if (bGameReady[CandIdx])
 		{
 			RequestBackdropSwitch(Chapters[CandIdx].GameId, true);
@@ -1472,7 +1515,7 @@ void SJakTrilogyLauncher::RefreshGameBadgesAndOverrides()
 {
 	if (BridgeSubsystem)
 	{
-		for (int32 i = 0; i < 3; ++i)
+		for (int32 i = 0; i < 4; ++i)
 		{
 			bGameReady[i] = BridgeSubsystem->IsGameReady(static_cast<EJakGameId>(i + 1));
 		}
@@ -1518,7 +1561,7 @@ void SJakTrilogyLauncher::RefreshGameBadgesAndOverrides()
 
 void SJakTrilogyLauncher::RefreshLoadSlots()
 {
-	const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 2);
+	const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 3);
 	const FString CliName = UJakBridgeSubsystem::GetGameCliName(Chapters[CapIdx].GameId);
 	const FString RootDir = BridgeSubsystem ? BridgeSubsystem->GetProjectRootDir() : FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("..")));
 	const FString SaveDir = FPaths::Combine(RootDir, TEXT("opengoal_config"), CliName, TEXT("saves"));
@@ -1616,7 +1659,7 @@ void SJakTrilogyLauncher::StepOptionRow(int32 OptIdx, int32 StepDir)
 
 void SJakTrilogyLauncher::RefreshSelectionVisuals()
 {
-	const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 2);
+	const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 3);
 	const FLinearColor ActiveAccent = ChapterAccents[CapIdx];
 
 	for (int32 i = 0; i < NumMenuRows; ++i)
@@ -1653,8 +1696,8 @@ void SJakTrilogyLauncher::RefreshSelectionVisuals()
 		ChapterZoneCountText->SetColorAndOpacity(ActiveAccent);
 	}
 
-	const int32 BgIdx = FMath::Clamp(static_cast<int32>(ActiveBackdropGame) - 1, 0, 2);
-	for (int32 i = 0; i < 3; ++i)
+	const int32 BgIdx = FMath::Clamp(static_cast<int32>(ActiveBackdropGame) - 1, 0, 3);
+	for (int32 i = 0; i < 4; ++i)
 	{
 		const bool bIsActiveBg = (i == BgIdx);
 		if (BackdropPillBorders[i].IsValid())
@@ -1714,13 +1757,13 @@ void SJakTrilogyLauncher::LaunchContinueTrilogy()
 	}
 	const EJakGameId GameToLaunch = CampaignState.bHasSavedProgress
 		? CampaignState.LastGame
-		: Chapters[FMath::Clamp(SelectedGameIdx, 0, 2)].GameId;
+		: Chapters[FMath::Clamp(SelectedGameIdx, 0, 3)].GameId;
 	OnSelectGameDelegate.ExecuteIfBound(GameToLaunch, EJakLaunchMode::Continue, FString());
 }
 
 void SJakTrilogyLauncher::ActivateRow(int32 RowIdx)
 {
-	const EJakGameId TargetGame = Chapters[FMath::Clamp(SelectedGameIdx, 0, 2)].GameId;
+	const EJakGameId TargetGame = Chapters[FMath::Clamp(SelectedGameIdx, 0, 3)].GameId;
 	switch (RowIdx)
 	{
 		case 0:

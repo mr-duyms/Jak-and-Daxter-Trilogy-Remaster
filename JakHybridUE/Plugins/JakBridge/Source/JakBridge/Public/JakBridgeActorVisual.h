@@ -13,6 +13,7 @@ class UStaticMeshComponent;
 class USkeletalMesh;
 class UStaticMesh;
 class UTexture2D;
+class UJakBridgeSubsystem;
 
 /**
  * PoseableMesh subclass that accepts pre-solved Component-Space transforms directly,
@@ -61,6 +62,7 @@ public:
 	void UpdateEcoGlow(uint8 EcoType, float EcoLevel, float DarkEco = 0.0f, float LightEco = 0.0f, uint8 GunType = 0);
 	void UpdateTrilogyPowerGlow(uint32 TrilogyFlags);
 	void UpdateEcoTransformVisuals(float DarkMorphAlpha, float LightMorphAlpha, uint32 TrilogyFlags);
+	void ApplyLiveCarTextures(const UJakBridgeSubsystem* Bridge, const FString& ActorLevelName);
 
 	uint64 GetLastSeenFrameSeq() const { return LastSeenFrameSeq; }
 	const FString& GetModelName() const { return ModelName; }
@@ -111,6 +113,14 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> EcoMorphMIDs;
+
+	struct FJakDestTexBinding
+	{
+		TWeakObjectPtr<UMaterialInstanceDynamic> MID;
+		FString DestTexName;
+	};
+	TArray<FJakDestTexBinding> DestTexBindings;
+	uint64 LastAppliedCarTexSeq = 0;
 
 	float LastDarkMorphAlpha = -1.0f;
 	float LastLightMorphAlpha = -1.0f;

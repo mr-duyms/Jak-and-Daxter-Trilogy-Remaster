@@ -66,6 +66,15 @@ GAME_CONFIG = {
         "exposure_bias": 0.22,
         "bloom_intensity": 0.26,
     },
+    "jakx": {
+        "ue_ns": "JakX",
+        "persistent_map": "/Game/JakX/Maps/L_JakXWorld_Hybrid",
+        "sun_intensity": 6.0,
+        "sun_color": (1.0, 0.90, 0.80, 1.0),
+        "fog_density": 0.00050,
+        "exposure_bias": 0.24,
+        "bloom_intensity": 0.30,
+    },
 }
 
 MASKED_KEYWORDS = (
@@ -558,8 +567,15 @@ def import_hub_cards():
     print(f"[Hub] Imported/updated hub card textures -> {dest_dir}")
 
 
+def _resolve_game_levels_root(game: str) -> Path:
+    repo_local = ROOT_DIR / "opengoal" / "decompiler_out" / game / "levels"
+    if repo_local.is_dir():
+        return repo_local
+    return DECOMP_OUT / game / "levels"
+
+
 def discover_background_levels(game: str) -> dict[str, Path]:
-    levels_root = DECOMP_OUT / game / "levels"
+    levels_root = _resolve_game_levels_root(game)
     found: dict[str, Path] = {}
     for p in sorted(levels_root.rglob("*-background.glb")):
         if p.stat().st_size >= 512:
@@ -568,7 +584,7 @@ def discover_background_levels(game: str) -> dict[str, Path]:
 
 
 def discover_unique_merc_glbs(game: str) -> dict[str, Path]:
-    levels_root = DECOMP_OUT / game / "levels"
+    levels_root = _resolve_game_levels_root(game)
     chosen: dict[str, Path] = {}
     for p in sorted(levels_root.rglob("*-lod0.glb")):
         if p.parent.name.lower() == "common" or p.stat().st_size < 512:
@@ -692,7 +708,7 @@ def main():
             return
 
     if game not in GAME_CONFIG:
-        raise ValueError(f"Expected --game jak2|jak3 (got '{game}')")
+        raise ValueError(f"Expected --game jak2|jak3|jakx (got '{game}')")
 
     opaque_mat, masked_mat, eye_mat, ocean_mat = load_compiled_shared_materials()
 

@@ -13,6 +13,11 @@ bool ue_bridge_add_merc_actor(const DmaTransfer& setup, const char* level_name);
 void ue_bridge_set_last_actor_eyes(u8 left_slot, u8 right_slot);
 void ue_bridge_publish_eye_slot(u32 slot_idx, const u8* rgba_128x128);
 void ue_bridge_commit_eyes();
+void ue_bridge_publish_car_tex(const char* level_name,
+                               const char* tex_name,
+                               u32 width,
+                               u32 height,
+                               const u8* rgba);
 void ue_bridge_add_sprite(float x,
                           float y,
                           float z,
@@ -34,6 +39,7 @@ bool ue_bridge_is_sim_paused();
 void ue_bridge_publish_paused_heartbeat();
 
 void ue_bridge_set_discord_state(u32 cells, u32 orbs, u32 scout_flies, bool in_cutscene);
+void ue_bridge_set_movie_playing(bool playing);
 void ue_bridge_set_active_levels_hint(const char* l0, const char* l1);
 void ue_bridge_set_rumble(u8 low, u8 high);
 void ue_bridge_get_rumble(u8& out_low, u8& out_high);
