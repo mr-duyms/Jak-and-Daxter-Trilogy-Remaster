@@ -1012,46 +1012,61 @@ def _build_uv_atlas_and_transfer_shells(obj, spec: CharacterSpec) -> None:
         uv_lay = bm.loops.layers.uv["UV_Atlas"]
 
         verts_co = [v.co.copy() for v in bm.verts]
-        tri_indices: list[tuple[int, int, int]] = []
-        tri_uvs: list[tuple[tuple[float, float], tuple[float, float], tuple[float, float]]] = []
+        all_tri_indices: list[tuple[int, int, int]] = []
+        all_tri_uvs: list[tuple[tuple[float, float], tuple[float, float], tuple[float, float]]] = []
+        by_mat_tris: dict[str, list[tuple[int, int, int]]] = {}
+        by_mat_uvs: dict[str, list[tuple[tuple[float, float], tuple[float, float], tuple[float, float]]]] = {}
         for f in bm.faces:
             mname = mat_names[f.material_index] if 0 <= f.material_index < len(mat_names) else ""
             if _is_eye_mat(mname) or _is_shell_mat(mname, spec):
                 continue
+            mkey = mname.lower()
             ls = list(f.loops)
             for k in range(1, len(ls) - 1):
                 l0, l1, l2 = ls[0], ls[k], ls[k + 1]
-                tri_indices.append((l0.vert.index, l1.vert.index, l2.vert.index))
-                tri_uvs.append(
-                    (
-                        (float(l0[uv_lay].uv.x), float(l0[uv_lay].uv.y)),
-                        (float(l1[uv_lay].uv.x), float(l1[uv_lay].uv.y)),
-                        (float(l2[uv_lay].uv.x), float(l2[uv_lay].uv.y)),
-                    )
+                tri = (l0.vert.index, l1.vert.index, l2.vert.index)
+                uvt = (
+                    (float(l0[uv_lay].uv.x), float(l0[uv_lay].uv.y)),
+                    (float(l1[uv_lay].uv.x), float(l1[uv_lay].uv.y)),
+                    (float(l2[uv_lay].uv.x), float(l2[uv_lay].uv.y)),
                 )
+                all_tri_indices.append(tri)
+                all_tri_uvs.append(uvt)
+                by_mat_tris.setdefault(mkey, []).append(tri)
+                by_mat_uvs.setdefault(mkey, []).append(uvt)
 
-        if tri_indices:
-            bvh = BVHTree.FromPolygons(verts_co, tri_indices, all_triangles=True)
+        if all_tri_indices:
+            bvh_all = (BVHTree.FromPolygons(verts_co, all_tri_indices, all_triangles=True), all_tri_indices, all_tri_uvs)
+            bvh_by_mat = {
+                mkey: (BVHTree.FromPolygons(verts_co, t_idx, all_triangles=True), t_idx, by_mat_uvs[mkey])
+                for mkey, t_idx in by_mat_tris.items()
+                if t_idx
+            }
             transferred = 0
+            pref_len = len(spec.skip_shell_prefix)
             for f in bm.faces:
                 mname = mat_names[f.material_index] if 0 <= f.material_index < len(mat_names) else ""
                 if not _is_shell_mat(mname, spec):
                     continue
+                base_key = mname.lower()[pref_len:] if mname.lower().startswith(spec.skip_shell_prefix) else mname.lower()
+                bvh, tri_indices, tri_uvs = bvh_by_mat.get(base_key, bvh_all)
+                # Query ONCE per shell face so all 3 corners stay inside the exact same solid UV island triangle
+                _hit_loc, _norm, tri_idx, _dist = bvh.find_nearest(f.calc_center_median())
+                if tri_idx is None:
+                    continue
+                i0, i1, i2 = tri_indices[tri_idx]
+                p0, p1, p2 = verts_co[i0], verts_co[i1], verts_co[i2]
+                v0 = p1 - p0
+                v1 = p2 - p0
+                d00 = v0.dot(v0)
+                d01 = v0.dot(v1)
+                d11 = v1.dot(v1)
+                denom = d00 * d11 - d01 * d01
+                uv0_t, uv1_t, uv2_t = tri_uvs[tri_idx]
                 for l in f.loops:
-                    hit_loc, _norm, tri_idx, _dist = bvh.find_nearest(l.vert.co)
-                    if tri_idx is None:
-                        continue
-                    i0, i1, i2 = tri_indices[tri_idx]
-                    p0, p1, p2 = verts_co[i0], verts_co[i1], verts_co[i2]
-                    v0 = p1 - p0
-                    v1 = p2 - p0
-                    v2 = hit_loc - p0
-                    d00 = v0.dot(v0)
-                    d01 = v0.dot(v1)
-                    d11 = v1.dot(v1)
+                    v2 = l.vert.co - p0
                     d20 = v2.dot(v0)
                     d21 = v2.dot(v1)
-                    denom = d00 * d11 - d01 * d01
                     if abs(denom) > 1e-12:
                         vb = (d11 * d20 - d01 * d21) / denom
                         vc = (d00 * d21 - d01 * d20) / denom
@@ -1064,13 +1079,12 @@ def _build_uv_atlas_and_transfer_shells(obj, spec: CharacterSpec) -> None:
                     s = va + vb + vc
                     if s > 1e-8:
                         va, vb, vc = va / s, vb / s, vc / s
-                    uv0_t, uv1_t, uv2_t = tri_uvs[tri_idx]
                     u = va * uv0_t[0] + vb * uv1_t[0] + vc * uv2_t[0]
                     v = va * uv0_t[1] + vb * uv1_t[1] + vc * uv2_t[1]
                     l[uv_lay].uv = (u, v)
                     transferred += 1
             bmesh.update_edit_mesh(mesh)
-            print(f"[uv-atlas] Transferred solid UV_Atlas to {transferred} fur-shell loops.", flush=True)
+            print(f"[uv-atlas] Transferred solid UV_Atlas per-face to {transferred} fur-shell loops.", flush=True)
 
     bpy.ops.object.mode_set(mode="OBJECT")
     if "UVMap" in mesh.uv_layers:
@@ -1803,7 +1817,7 @@ def stage_verify_glb(spec: CharacterSpec) -> None:
     p = dirs["preview_glb"]
     if not p.is_file():
         raise FileNotFoundError(f"Missing {p}")
-    gltf, _ = jp._read_glb(p)
+    gltf, bin_blob = jp._read_glb(p)
     skins = gltf.get("skins", [])
     joints = len(skins[0]["joints"]) if skins else 0
     mats = [m.get("name") for m in gltf.get("materials", [])]
@@ -1824,6 +1838,36 @@ def stage_verify_glb(spec: CharacterSpec) -> None:
         assert len(mats) == spec.expected_mats, f"Expected {spec.expected_mats} materials, got {len(mats)}"
     for uv_i in range(spec.uv_atlas_idx + 1):
         assert f"TEXCOORD_{uv_i}" in attrs, f"Missing TEXCOORD_{uv_i} in {list(attrs.keys())}"
+
+    # Verify non-eye primitives do not stretch across UV_Atlas islands
+    uv_key = f"TEXCOORD_{spec.uv_atlas_idx}"
+    bvs = gltf.get("bufferViews", [])
+    accs = gltf.get("accessors", [])
+    dtypes = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+    nc_map = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+    for pi, pr in enumerate(prims):
+        mname = mats[pr["material"]] if "material" in pr and pr["material"] < len(mats) else ""
+        if _is_eye_mat(mname or "") or uv_key not in pr.get("attributes", {}) or "indices" not in pr:
+            continue
+        ia = accs[pr["indices"]]
+        ibv = bvs[ia["bufferView"]]
+        ioff = ibv.get("byteOffset", 0) + ia.get("byteOffset", 0)
+        tri_idx = np.frombuffer(bin_blob, dtype=dtypes[ia["componentType"]], count=ia["count"], offset=ioff).reshape(-1, 3)
+
+        ua = accs[pr["attributes"][uv_key]]
+        ubv = bvs[ua["bufferView"]]
+        uoff = ubv.get("byteOffset", 0) + ua.get("byteOffset", 0)
+        uv_arr = np.frombuffer(bin_blob, dtype=dtypes[ua["componentType"]], count=ua["count"] * nc_map[ua["type"]], offset=uoff).reshape(-1, 2)
+
+        t = uv_arr[tri_idx]
+        max_e = np.maximum(
+            np.maximum(np.linalg.norm(t[:, 1] - t[:, 0], axis=1), np.linalg.norm(t[:, 2] - t[:, 1], axis=1)),
+            np.linalg.norm(t[:, 0] - t[:, 2], axis=1),
+        )
+        stretched_pct = float((max_e > 0.15).mean() * 100.0)
+        assert stretched_pct <= 2.0, (
+            f"Primitive P{pi:02d} ({mname}) has {stretched_pct:.1f}% triangles with {uv_key} edge > 0.15"
+        )
     print(f"[{spec.char_id}:verify-glb] VERIFY_GLB_OK", flush=True)
 
 
