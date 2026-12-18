@@ -60,6 +60,7 @@ public:
 
 	void UpdateEcoGlow(uint8 EcoType, float EcoLevel, float DarkEco = 0.0f, float LightEco = 0.0f, uint8 GunType = 0);
 	void UpdateTrilogyPowerGlow(uint32 TrilogyFlags);
+	void UpdateEcoTransformVisuals(float DarkMorphAlpha, float LightMorphAlpha, uint32 TrilogyFlags);
 
 	uint64 GetLastSeenFrameSeq() const { return LastSeenFrameSeq; }
 	const FString& GetModelName() const { return ModelName; }
@@ -107,6 +108,13 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> RightEyeMID;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> EcoMorphMIDs;
+
+	float LastDarkMorphAlpha = -1.0f;
+	float LastLightMorphAlpha = -1.0f;
+	uint32 LastEcoMorphFlags = 0xFFFFFFFFu;
 
 	bool bLoggedNonZeroBlerc = false;
 };

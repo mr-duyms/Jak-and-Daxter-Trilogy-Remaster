@@ -25,6 +25,7 @@ if str(TOOLS_DIR) not in sys.path:
 
 import apply_playtest_fixes_ue as pf  # noqa: E402
 import character_nano_pipeline as cnp  # noqa: E402
+import trilogy_character_pipeline as tcp  # noqa: E402
 
 RAW_DIR = REPO_ROOT / "JakHybridUE" / "RawAssets"
 HYBRID_TEX_ROOT = RAW_DIR / "Textures" / "CharacterHybrid"
@@ -104,18 +105,31 @@ def _build_hybrid_master_material(
         return node
 
     t_bc = _tex_param("BaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -320, "bc")
-    tint = pf._vec_param(mat, "Tint", (1.0, 1.0, 1.0, 1.0), -720, -520)
-    bc_out = pf._mul(mat, t_bc, tint, -380, -340, a_out="RGB", b_out="")
+    t_dark = _tex_param("DarkBaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -180, "bc")
+    dark_alpha = pf._clamp(mat, pf._scalar_param(mat, "DarkMorphAlpha", 0.0, -720, -40), 0.0, 1.0, -520, -40)
+    bc_dark = pf._lerp(mat, t_bc, t_dark, dark_alpha, -460, -240)
 
-    t_n = _tex_param("NormalTex", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, -40, "n")
-    t_r = _tex_param("RoughnessTex", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE, 240, "r")
-    t_m = _tex_param("MetallicTex", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE, 520, "m")
+    t_light = _tex_param("LightBaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, 40, "bc")
+    light_alpha = pf._clamp(mat, pf._scalar_param(mat, "LightMorphAlpha", 0.0, -720, 160), 0.0, 1.0, -520, 160)
+    bc_eco = pf._lerp(mat, bc_dark, t_light, light_alpha, -360, -140)
+
+    tint = pf._vec_param(mat, "Tint", (1.0, 1.0, 1.0, 1.0), -720, -520)
+    bc_out = pf._mul(mat, bc_eco, tint, -200, -300, a_out="", b_out="")
+
+    eco_tint = pf._vec_param(mat, "EcoEmissiveTint", (0.0, 0.0, 0.0, 1.0), -720, -700)
+    eco_str = pf._scalar_param(mat, "EcoEmissiveStrength", 0.0, -720, -580)
+    eco_em = pf._mul(mat, eco_tint, eco_str, -320, -640)
+
+    t_n = _tex_param("NormalTex", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, 280, "n")
+    t_r = _tex_param("RoughnessTex", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE, 480, "r")
+    t_m = _tex_param("MetallicTex", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE, 680, "m")
 
     pf._prop(bc_out, unreal.MaterialProperty.MP_BASE_COLOR)
+    pf._prop(eco_em, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     pf._prop(t_n, unreal.MaterialProperty.MP_NORMAL)
     pf._prop(t_r, unreal.MaterialProperty.MP_ROUGHNESS, src_out="R")
     pf._prop(t_m, unreal.MaterialProperty.MP_METALLIC, src_out="R")
-    pf._prop(pf._scalar(mat, 0.45, -380, 660), unreal.MaterialProperty.MP_SPECULAR)
+    pf._prop(pf._scalar(mat, 0.45, -380, 760), unreal.MaterialProperty.MP_SPECULAR)
 
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)
@@ -303,8 +317,11 @@ def _build_runtime_specs() -> list[dict]:
     for sp in cnp.CHARACTER_REGISTRY.values():
         specs.append(
             {
+                "game": "jak1",
+                "uid": sp.char_id,
                 "char_id": sp.char_id,
                 "glb_path": RAW_DIR / sp.glb_rel,
+                "tex_dir": HYBRID_TEX_ROOT / sp.char_id,
                 "ue_dest": cnp.char_ue_dest(sp),
                 "mesh_subdir": cnp.char_mesh_subdir(sp),
                 "tex_stem": cnp.char_tex_stem(sp),
@@ -312,8 +329,35 @@ def _build_runtime_specs() -> list[dict]:
                 "uv_idx": sp.uv_atlas_idx,
                 "expected_morphs": sp.expected_morphs,
                 "skip_substrs": _DAXTER_SKIP_SUBSTRS if sp.char_id == "daxter" else ("programmer_eye",),
+                "eco_variant": "normal",
+                "base_model_uid": "",
             }
         )
+    for game in ("jak2", "jak3"):
+        t_specs, t_extras = tcp.build_registry(game)
+        t_tex_root = tcp.GAME_CFG[game]["hybrid_raw"]
+        for cid, sp in t_specs.items():
+            ex = t_extras[cid]
+            stem_base = Path(sp.glb_rel).stem
+            base_uid = f"{game}:{ex.model_key}" if ex.eco_variant in ("dark", "light") and ex.model_key in t_specs else ""
+            specs.append(
+                {
+                    "game": game,
+                    "uid": f"{game}:{cid}",
+                    "char_id": cid,
+                    "glb_path": RAW_DIR / sp.glb_rel,
+                    "tex_dir": t_tex_root / cid,
+                    "ue_dest": sp.ue_dest,
+                    "mesh_subdir": f"{sp.ue_dest}/{stem_base}",
+                    "tex_stem": sp.tex_stem,
+                    "eye_tex": sp.eye_tex,
+                    "uv_idx": sp.uv_atlas_idx,
+                    "expected_morphs": sp.expected_morphs,
+                    "skip_substrs": ("programmer_eye",),
+                    "eco_variant": ex.eco_variant,
+                    "base_model_uid": base_uid,
+                }
+            )
     return specs
 
 
@@ -322,12 +366,12 @@ def _find_staged_specs() -> list[dict]:
     only_set = {x.strip().lower() for x in only_env.split(",") if x.strip()} if only_env else None
     active = []
     for sp in _build_runtime_specs():
-        if only_set is not None and sp["char_id"].lower() not in only_set:
+        if only_set is not None and sp["char_id"].lower() not in only_set and sp["uid"].lower() not in only_set:
             continue
-        tdir = HYBRID_TEX_ROOT / sp["char_id"]
+        tdir = sp["tex_dir"]
         stem = sp["tex_stem"]
         req = [tdir / f"{stem}_{ch}.png" for ch in ("BC", "N", "R", "M")]
-        if all(p.is_file() for p in req) and sp["glb_path"].is_file():
+        if all(p.is_file() for p in req) and (sp["glb_path"].is_file() or sp["base_model_uid"]):
             active.append(sp)
     return active
 
@@ -338,25 +382,39 @@ def main(standalone: bool = True) -> list[unreal.Material]:
         pf.log("[HybridWire] No staged CharacterHybrid texture sets found; skipping.")
         return []
 
-    pf.log(f"[HybridWire] Found {len(active_specs)} staged Hybrid characters: {[s['char_id'] for s in active_specs]}")
+    pf.log(f"[HybridWire] Found {len(active_specs)} staged Hybrid characters: {[s['uid'] for s in active_specs]}")
 
     # 1. Import textures first so master materials use properly typed default textures (no SM6 mismatch)
-    imported_by_char: dict[str, dict[str, unreal.Texture2D]] = {}
+    imported_by_uid: dict[str, dict[str, unreal.Texture2D]] = {}
+    eco_bc_by_base_uid: dict[str, dict[str, unreal.Texture2D]] = {}
     default_texs: dict[str, unreal.Texture2D] | None = None
     for sp in active_specs:
-        cid = sp["char_id"]
+        uid = sp["uid"]
         stem = sp["tex_stem"]
-        tdir = HYBRID_TEX_ROOT / cid
+        tdir = sp["tex_dir"]
         ue_tex_dir = f"{sp['ue_dest']}/Textures/HybridPBR"
+        if sp["base_model_uid"] and sp["eco_variant"] in ("dark", "light"):
+            bc_eco = _import_pbr_tex(tdir / f"{stem}_BC.png", ue_tex_dir, f"{stem}_BC", "bc")
+            eco_bc_by_base_uid.setdefault(sp["base_model_uid"], {})[sp["eco_variant"]] = bc_eco
+            continue
         texs = {
             "bc": _import_pbr_tex(tdir / f"{stem}_BC.png", ue_tex_dir, f"{stem}_BC", "bc"),
             "n": _import_pbr_tex(tdir / f"{stem}_N.png", ue_tex_dir, f"{stem}_N", "n"),
             "r": _import_pbr_tex(tdir / f"{stem}_R.png", ue_tex_dir, f"{stem}_R", "r"),
             "m": _import_pbr_tex(tdir / f"{stem}_M.png", ue_tex_dir, f"{stem}_M", "m"),
         }
-        imported_by_char[cid] = texs
+        imported_by_uid[uid] = texs
         if default_texs is None:
             default_texs = texs
+
+    # Fallback default_texs if someone only passed an eco variant without base
+    if default_texs is None:
+        any_bc = eal.load_asset("/Game/Characters/Jak/Textures/HybridPBR/T_Jak_Hybrid_BC")
+        any_n = eal.load_asset("/Game/Characters/Jak/Textures/HybridPBR/T_Jak_Hybrid_N")
+        any_r = eal.load_asset("/Game/Characters/Jak/Textures/HybridPBR/T_Jak_Hybrid_R")
+        any_m = eal.load_asset("/Game/Characters/Jak/Textures/HybridPBR/T_Jak_Hybrid_M")
+        if isinstance(any_bc, unreal.Texture2D):
+            default_texs = {"bc": any_bc, "n": any_n, "r": any_r, "m": any_m}
 
     # 2. Build SM6-clean Hybrid PBR master materials + fix legacy M_Daxter_Undercoat NULL NormalTex
     m_uv1 = _build_hybrid_master_material("M_JakCharacter_HybridPBR", 1, default_texs)
@@ -368,10 +426,13 @@ def main(standalone: bool = True) -> list[unreal.Material]:
     noise_tex = eal.load_asset("/Game/Characters/Daxter/Textures/T_JakFur_StrandNoise")
 
     # 3. Reimport each staged character GLB cleanly (preserving UV1/UV2 + morph targets) and wire MIs
-    scan_roots_by_cid: dict[str, tuple[dict, str]] = {}
+    scan_roots_by_uid: dict[str, tuple[dict, str]] = {}
     for sp in active_specs:
+        if sp["base_model_uid"] and sp["eco_variant"] in ("dark", "light"):
+            continue
+        uid = sp["uid"]
         cid = sp["char_id"]
-        texs = imported_by_char[cid]
+        texs = imported_by_uid[uid]
         if sp["expected_morphs"] == 0 and eal.does_directory_exist(sp["ue_dest"]):
             for stray in list(eal.list_assets(sp["ue_dest"], recursive=False, include_folder=False) or []):
                 eal.delete_asset(stray.split(".")[0])
@@ -382,10 +443,10 @@ def main(standalone: bool = True) -> list[unreal.Material]:
             force_clean_dir=False,
             expect_morphs=(sp["expected_morphs"] > 0),
         )
-        scan_roots_by_cid[cid] = (sp, scan_root)
+        scan_roots_by_uid[uid] = (sp, scan_root)
         ue_tex_dir = f"{sp['ue_dest']}/Textures/HybridPBR"
         if not eal.does_asset_exist(f"{ue_tex_dir}/{sp['tex_stem']}_BC"):
-            tdir = HYBRID_TEX_ROOT / cid
+            tdir = sp["tex_dir"]
             stem = sp["tex_stem"]
             texs = {
                 "bc": _import_pbr_tex(tdir / f"{stem}_BC.png", ue_tex_dir, f"{stem}_BC", "bc"),
@@ -450,6 +511,13 @@ def main(standalone: bool = True) -> list[unreal.Material]:
                 continue
             mi.set_editor_property("parent", parent_mat)
             mel.set_material_instance_texture_parameter_value(mi, "BaseColorTex", texs["bc"])
+            eco_map = eco_bc_by_base_uid.get(uid, {})
+            mel.set_material_instance_texture_parameter_value(mi, "DarkBaseColorTex", eco_map.get("dark", texs["bc"]))
+            mel.set_material_instance_texture_parameter_value(mi, "LightBaseColorTex", eco_map.get("light", texs["bc"]))
+            mel.set_material_instance_scalar_parameter_value(mi, "DarkMorphAlpha", 0.0)
+            mel.set_material_instance_scalar_parameter_value(mi, "LightMorphAlpha", 0.0)
+            mel.set_material_instance_scalar_parameter_value(mi, "EcoEmissiveStrength", 0.0)
+            mel.set_material_instance_vector_parameter_value(mi, "EcoEmissiveTint", unreal.LinearColor(0.0, 0.0, 0.0, 1.0))
             mel.set_material_instance_texture_parameter_value(mi, "NormalTex", texs["n"])
             mel.set_material_instance_texture_parameter_value(mi, "RoughnessTex", texs["r"])
             mel.set_material_instance_texture_parameter_value(mi, "MetallicTex", texs["m"])
@@ -467,7 +535,7 @@ def main(standalone: bool = True) -> list[unreal.Material]:
         eye_mat = pf.build_eye_material_with_uv_rect()
     eye_count = pf.reparent_all_programmer_eyes(eye_mat)
     extra_eye_count = 0
-    for cid, (sp, scan_root) in scan_roots_by_cid.items():
+    for uid, (sp, scan_root) in scan_roots_by_uid.items():
         eye_tex_name = sp.get("eye_tex", "")
         eye_tex = None
         if eye_tex_name:

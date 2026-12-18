@@ -97,9 +97,6 @@ private:
 
 	bool bUseAuthenticCharacters = false;
 	bool bUserAuthenticCharsPref = false;
-	bool bOpeningAuthenticActive = false;
-	bool bHasLeftOpeningScene = false;
-	int32 OpeningEndCooldownFrames = 0;
 	int32 FoliageDensityMode = 3; // 0=Off, 1=Low, 2=Normal, 3=Lush, 4=Ultra Lush
 	bool bVolumetricCloudsEnabled = true;
 	bool bHasUserPostOverrides = false;

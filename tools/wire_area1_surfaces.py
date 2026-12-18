@@ -1,0 +1,327 @@
+"""Import all staged Area 1 2K PBR surface sets (_BC, _N, _ORM) into UE 5.9 and
+wire them across all matching Material Instances in Jak 1 levels & props.
+
+Usage via UnrealEditor-Cmd.exe:
+  UnrealEditor-Cmd.exe JakHybridUE.uproject -run=pythonscript "-script=.../wire_area1_surfaces.py" -unattended -nop4 -nosplash -NullRHI -stdout
+"""
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter
+from pathlib import Path
+import unreal
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+MANIFEST_PATH = (
+    ROOT_DIR
+    / "JakHybridUE"
+    / "RawAssets"
+    / "Textures"
+    / "Area1Surfaces"
+    / "area1_surfaces_manifest.json"
+)
+CHAR_HYBRID_DIR = (
+    ROOT_DIR / "JakHybridUE" / "RawAssets" / "Textures" / "CharacterHybrid"
+)
+UE_TEX_DEST = "/Game/Sandover/Textures/Area1Surfaces"
+TARGET_ROOT_DIRS = (
+    "/Game/Authentic",
+    "/Game/Jak2/Authentic/village1",
+    "/Game/MercActors",
+    "/Game/Props",
+    "/Game/FoliageKit",
+    "/Game/Collectables",
+)
+SKIP_PARENT_PREFIXES = ("M_JakCharacter_HybridPBR", "M_Daxter_", "M_JakEye")
+
+asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+eal = unreal.EditorAssetLibrary
+mel = unreal.MaterialEditingLibrary
+
+
+def _log(msg: str) -> None:
+    print(msg, flush=True)
+    try:
+        unreal.log(msg)
+    except Exception:
+        pass
+
+
+def _get_char_hybrid_actors() -> set[str]:
+    if not CHAR_HYBRID_DIR.is_dir():
+        return set()
+    return {d.name.lower() for d in CHAR_HYBRID_DIR.iterdir() if d.is_dir()}
+
+
+def _is_skipped_merc_actor(pkg_path: str, char_hybrid_actors: set[str]) -> bool:
+    if not pkg_path.startswith("/Game/MercActors/"):
+        return False
+    parts = pkg_path.split("/")
+    if len(parts) > 3 and parts[3].lower() in char_hybrid_actors:
+        return True
+    return False
+
+
+def _normalize_mi_stem(mi_name: str) -> str:
+    s = mi_name.lower()
+    if s.startswith("dirt_"):
+        s = s[5:]
+    s = re.sub(r"_\d+$", "", s)
+    s = s.replace("-envmap", "")
+    return s
+
+
+def _find_base_color_param(mi: unreal.MaterialInstanceConstant) -> str | None:
+    try:
+        param_names = {
+            str(p.get_editor_property("parameter_info").get_editor_property("name"))
+            for p in mi.get_editor_property("texture_parameter_values")
+        }
+    except Exception:
+        param_names = set()
+    for cand in ("BaseColorTex", "BaseColorTexture", "BaseColor", "Diffuse", "Albedo"):
+        if cand in param_names:
+            return cand
+    for cand in ("BaseColorTex", "BaseColorTexture"):
+        try:
+            if mel.get_material_instance_texture_parameter_value(mi, cand) is not None:
+                return cand
+        except Exception:
+            pass
+    return None
+
+
+def import_area1_textures(
+    surface_sets: list[dict],
+) -> dict[str, dict[str, unreal.Texture2D]]:
+    tasks = []
+    to_configure: list[tuple[str, str]] = []
+
+    if not eal.does_directory_exist(UE_TEX_DEST):
+        eal.make_directory(UE_TEX_DEST)
+
+    for entry in surface_sets:
+        prefix = entry["ue_prefix"]
+        files = entry["files"]
+        for ch in ("BC", "N", "ORM"):
+            if ch not in files:
+                continue
+            raw_val = Path(files[ch])
+            src_png = (
+                raw_val
+                if raw_val.is_absolute() and raw_val.exists()
+                else (MANIFEST_PATH.parent / raw_val.name)
+            )
+            if not src_png.exists():
+                raise FileNotFoundError(f"Missing staged PNG: {src_png}")
+            asset_name = f"{prefix}_{ch}"
+            t = unreal.AssetImportTask()
+            t.filename = str(src_png)
+            t.destination_path = UE_TEX_DEST
+            t.destination_name = asset_name
+            t.automated = True
+            t.replace_existing = True
+            t.replace_existing_settings = True
+            t.save = False
+            tasks.append(t)
+            to_configure.append((prefix, ch))
+
+    if tasks:
+        asset_tools.import_asset_tasks(tasks)
+
+    loaded: dict[str, dict[str, unreal.Texture2D]] = {}
+    for prefix, ch in to_configure:
+        asset_path = f"{UE_TEX_DEST}/{prefix}_{ch}"
+        tex = eal.load_asset(asset_path)
+        if not isinstance(tex, unreal.Texture2D):
+            raise RuntimeError(f"Failed to import/load Texture2D: {asset_path}")
+
+        changed = False
+        if ch == "N":
+            if (
+                tex.get_editor_property("compression_settings")
+                != unreal.TextureCompressionSettings.TC_NORMALMAP
+            ):
+                tex.set_editor_property(
+                    "compression_settings",
+                    unreal.TextureCompressionSettings.TC_NORMALMAP,
+                )
+                changed = True
+            if tex.get_editor_property("srgb"):
+                tex.set_editor_property("srgb", False)
+                changed = True
+        elif ch == "ORM":
+            if (
+                tex.get_editor_property("compression_settings")
+                != unreal.TextureCompressionSettings.TC_MASKS
+            ):
+                tex.set_editor_property(
+                    "compression_settings",
+                    unreal.TextureCompressionSettings.TC_MASKS,
+                )
+                changed = True
+            if tex.get_editor_property("srgb"):
+                tex.set_editor_property("srgb", False)
+                changed = True
+        else:
+            if (
+                tex.get_editor_property("compression_settings")
+                != unreal.TextureCompressionSettings.TC_DEFAULT
+            ):
+                tex.set_editor_property(
+                    "compression_settings",
+                    unreal.TextureCompressionSettings.TC_DEFAULT,
+                )
+                changed = True
+            if not bool(tex.get_editor_property("srgb")):
+                tex.set_editor_property("srgb", True)
+                changed = True
+
+        if hasattr(unreal, "TextureAddress"):
+            if tex.get_editor_property("address_x") != unreal.TextureAddress.TA_WRAP:
+                tex.set_editor_property("address_x", unreal.TextureAddress.TA_WRAP)
+                changed = True
+            if tex.get_editor_property("address_y") != unreal.TextureAddress.TA_WRAP:
+                tex.set_editor_property("address_y", unreal.TextureAddress.TA_WRAP)
+                changed = True
+
+        if not bool(tex.get_editor_property("never_stream")):
+            tex.set_editor_property("never_stream", True)
+            changed = True
+
+        if changed:
+            eal.save_loaded_asset(tex)
+        loaded.setdefault(prefix, {})[ch] = tex
+
+    _log(
+        f"[Area1Wire] Imported & configured {len(to_configure)} textures in {UE_TEX_DEST}"
+    )
+    return loaded
+
+
+def main() -> None:
+    if not MANIFEST_PATH.is_file():
+        raise FileNotFoundError(f"Missing Area 1 manifest: {MANIFEST_PATH}")
+    data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    surface_sets: list[dict] = data["surface_sets"]
+    char_hybrid_actors = _get_char_hybrid_actors()
+
+    stem_to_entry: dict[str, dict] = {}
+    for entry in surface_sets:
+        for ms in entry["match_stems"]:
+            stem_to_entry[ms.lower()] = entry
+
+    loaded_tex = import_area1_textures(surface_sets)
+
+    opaque_mat = eal.load_asset("/Game/Sandover/M_JakWorldOpaque")
+    masked_mat = eal.load_asset("/Game/Sandover/M_JakWorldMasked")
+
+    counts_by_stem: Counter[str] = Counter()
+    counts_by_dir: Counter[str] = Counter()
+
+    for root_dir in TARGET_ROOT_DIRS:
+        if not eal.does_directory_exist(root_dir):
+            _log(f"[Area1Wire] Skipping missing dir: {root_dir}")
+            continue
+        for ap in list(
+            eal.list_assets(root_dir, recursive=True, include_folder=False) or []
+        ):
+            pkg = ap.split(".")[0]
+            if _is_skipped_merc_actor(pkg, char_hybrid_actors):
+                continue
+            obj = eal.load_asset(pkg)
+            if not isinstance(obj, unreal.MaterialInstanceConstant):
+                continue
+
+            parent = obj.get_editor_property("parent")
+            if parent is not None and (
+                parent == masked_mat
+                or parent.get_name().startswith(SKIP_PARENT_PREFIXES)
+            ):
+                continue
+
+            norm_stem = _normalize_mi_stem(obj.get_name())
+            entry = stem_to_entry.get(norm_stem)
+            if entry is None:
+                continue
+
+            param_name = _find_base_color_param(obj)
+            if param_name is None:
+                continue
+
+            prefix = entry["ue_prefix"]
+            tex_map = loaded_tex[prefix]
+            mel.set_material_instance_texture_parameter_value(
+                obj, param_name, tex_map["BC"]
+            )
+
+            if opaque_mat is not None and parent == opaque_mat:
+                if "N" in tex_map:
+                    mel.set_material_instance_texture_parameter_value(
+                        obj, "UVNormalTex", tex_map["N"]
+                    )
+                if "ORM" in tex_map:
+                    mel.set_material_instance_texture_parameter_value(
+                        obj, "UVORMTex", tex_map["ORM"]
+                    )
+                mel.set_material_instance_scalar_parameter_value(
+                    obj,
+                    "POMHeightRatio",
+                    float(entry.get("pom_height_ratio", 0.014)),
+                )
+                mel.set_material_instance_scalar_parameter_value(
+                    obj,
+                    "UVNormalStrength",
+                    float(entry.get("uv_normal_strength", 1.0)),
+                )
+                mel.set_material_instance_scalar_parameter_value(
+                    obj,
+                    "UVAOStrength",
+                    float(entry.get("uv_ao_strength", 0.62)),
+                )
+                mel.set_material_instance_scalar_parameter_value(
+                    obj,
+                    "UVRoughStrength",
+                    float(entry.get("uv_rough_strength", 0.90)),
+                )
+                mel.set_material_instance_scalar_parameter_value(
+                    obj,
+                    "Specular",
+                    float(entry.get("specular", 0.44)),
+                )
+                mel.set_material_instance_scalar_parameter_value(
+                    obj, "Roughness", float(entry["base_roughness"])
+                )
+                mel.set_material_instance_scalar_parameter_value(
+                    obj, "DetailNormalStrength", 0.0
+                )
+                mel.set_material_instance_scalar_parameter_value(
+                    obj, "DetailAOStrength", 0.0
+                )
+                mel.set_material_instance_scalar_parameter_value(
+                    obj, "DetailRoughStrength", 0.0
+                )
+
+            mel.update_material_instance(obj)
+            eal.save_loaded_asset(obj)
+            counts_by_stem[entry["stem"]] += 1
+            counts_by_dir[root_dir] += 1
+
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(False, True)
+    _log(
+        f"[Area1Wire] Total Material Instances updated: {sum(counts_by_stem.values())}"
+    )
+    for rdir, cnt in sorted(counts_by_dir.items()):
+        _log(f"  dir {rdir}: {cnt} MIs")
+    for entry in surface_sets:
+        st = entry["stem"]
+        _log(f"  {st}: {counts_by_stem[st]} MIs")
+
+    zero_stems = [e["stem"] for e in surface_sets if counts_by_stem[e["stem"]] == 0]
+    if zero_stems:
+        _log(f"[Area1Wire][INFO] 0 MIs matched for: {zero_stems}")
+
+
+if __name__ == "__main__":
+    main()

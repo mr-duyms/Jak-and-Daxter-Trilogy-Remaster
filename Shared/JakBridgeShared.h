@@ -74,6 +74,8 @@ enum JakTrilogyFlags : uint32_t {
   JAK_TRILOGY_FLAG_LIGHT_GLIDE    = 1u << 2,
   JAK_TRILOGY_FLAG_LIGHT_FREEZE   = 1u << 3,
   JAK_TRILOGY_FLAG_STORY_COMPLETE = 1u << 4,
+  JAK_TRILOGY_FLAG_DARK_JAK       = 1u << 5,
+  JAK_TRILOGY_FLAG_LIGHT_JAK      = 1u << 6,
 };
 
 enum JakActorFlags : uint32_t {
@@ -201,7 +203,9 @@ struct alignas(16) JakBridgeWorldState {
   float    boat_yaw_rad;      // Zoomer-physics boat heading (UE/GOAL yaw)
   float    boat_roll_rad;     // Zoomer-physics boat bank angle
   float    boat_speed_mps;    // Zoomer-physics boat speed (m/s)
-  uint32_t _pad_trilogy3;
+  uint8_t  dark_jak_morph_u8; // 0..255 Dark Jak material blend alpha
+  uint8_t  light_jak_morph_u8;// 0..255 Light Jak material blend alpha
+  uint8_t  _pad_trilogy3[2];
 };
 
 struct alignas(16) JakBridgeActor {

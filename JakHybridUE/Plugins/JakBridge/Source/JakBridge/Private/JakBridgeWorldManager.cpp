@@ -552,9 +552,6 @@ void AJakBridgeWorldManager::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("JakAuthenticChars="), AuthCharsFlag);
 	bUserAuthenticCharsPref = (AuthCharsFlag > 0);
 	bUseAuthenticCharacters = bUserAuthenticCharsPref;
-	bOpeningAuthenticActive = false;
-	bHasLeftOpeningScene = false;
-	OpeningEndCooldownFrames = 0;
 	ResolveDefaultAssets();
 
 	FParse::Value(FCommandLine::Get(), TEXT("JakAutoVerifyShot="), AutoVerifyShotFrame);
@@ -739,10 +736,7 @@ void AJakBridgeWorldManager::BeginPlay()
 void AJakBridgeWorldManager::SetUseAuthenticCharacters(bool bAuthentic)
 {
 	bUserAuthenticCharsPref = bAuthentic;
-	if (!bOpeningAuthenticActive)
-	{
-		ApplyAuthenticCharactersState(bAuthentic);
-	}
+	ApplyAuthenticCharactersState(bAuthentic);
 }
 
 void AJakBridgeWorldManager::ApplyAuthenticCharactersState(bool bAuthentic)
@@ -1783,9 +1777,6 @@ void AJakBridgeWorldManager::ResetForGameSwitch(EJakGameId NewGameId)
 
 	LastAppliedTodHour = -100.0f;
 	LastSkyRecaptureHour = -100.0f;
-	bOpeningAuthenticActive = false;
-	bHasLeftOpeningScene = false;
-	OpeningEndCooldownFrames = 0;
 
 	ActiveGameId = NewGameId;
 	ResolveDefaultAssets();
@@ -1836,49 +1827,6 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 		for (uint32 k = 0; k < PrevActorCount; ++k)
 		{
 			PrevActorById.Add(PrevFrame.actors[k].actor_id, k);
-		}
-	}
-
-	if (ActiveGameId == EJakGameId::Jak1 && !bHasLeftOpeningScene)
-	{
-		bool bHasOpeningCast = false;
-		for (uint32 i = 0; i < ActorCount; ++i)
-		{
-			const FString AN = UTF8_TO_TCHAR(Frame.actors[i].model_name);
-			if (AN.StartsWith(TEXT("sidekick-human")) || AN.StartsWith(TEXT("evilbro")) || AN.StartsWith(TEXT("evilsis")))
-			{
-				bHasOpeningCast = true;
-				break;
-			}
-		}
-		const FString ContStr = UTF8_TO_TCHAR(Frame.world.current_continue);
-		const bool bCutscene = Bridge->IsCutsceneActive();
-		const bool bInOpeningBiomeOrCont =
-			CurrentPrimaryBiome.Equals(TEXT("misty")) ||
-			CurrentPrimaryBiome.Equals(TEXT("intro")) ||
-			ContStr.Contains(TEXT("intro")) ||
-			(CurrentPrimaryBiome.Equals(TEXT("village1")) && Frame.world.power_cells == 0 && bOpeningAuthenticActive);
-
-		if (bHasOpeningCast || (bCutscene && bInOpeningBiomeOrCont))
-		{
-			OpeningEndCooldownFrames = 0;
-			if (!bOpeningAuthenticActive)
-			{
-				bOpeningAuthenticActive = true;
-				ApplyAuthenticCharactersState(true);
-				UE_LOG(LogJakBridge, Log, TEXT("[OpeningScene] Switched to authentic OG Jak & Daxter models for opening cutscene."));
-			}
-		}
-		else if (bOpeningAuthenticActive && !bCutscene)
-		{
-			OpeningEndCooldownFrames++;
-			if (OpeningEndCooldownFrames >= 90)
-			{
-				bHasLeftOpeningScene = true;
-				bOpeningAuthenticActive = false;
-				ApplyAuthenticCharactersState(bUserAuthenticCharsPref);
-				UE_LOG(LogJakBridge, Log, TEXT("[OpeningScene] Restored upgraded Jak & furry ottsel Daxter models for gameplay (auth=%d)."), bUserAuthenticCharsPref ? 1 : 0);
-			}
 		}
 	}
 
@@ -1959,10 +1907,16 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			LiveEyeAtlas,
 			ValidEyesMask);
 
-		if (NormKey == TEXT("eichar") || NormKey == TEXT("jakb") || NormKey == TEXT("jakb-c") || NormKey == TEXT("jakc-highres"))
+		if (NormKey == TEXT("eichar") || NormKey == TEXT("jakb") || NormKey == TEXT("jakb-c") ||
+			NormKey == TEXT("jakb-normal") || NormKey == TEXT("jak-highres") ||
+			NormKey == TEXT("jakc-highres") || NormKey == TEXT("darkjak-highres"))
 		{
 			Visual->UpdateEcoGlow(Frame.world.eco_type, Frame.world.eco_level, Frame.world.dark_eco, Frame.world.light_eco, Frame.world.gun_type);
 			Visual->UpdateTrilogyPowerGlow(Frame.world.active_trilogy_flags);
+			Visual->UpdateEcoTransformVisuals(
+				static_cast<float>(Frame.world.dark_jak_morph_u8) / 255.0f,
+				static_cast<float>(Frame.world.light_jak_morph_u8) / 255.0f,
+				Frame.world.active_trilogy_flags);
 		}
 	}
 

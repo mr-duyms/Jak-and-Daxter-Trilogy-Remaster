@@ -22,9 +22,16 @@
       "files": {
         "BC": "T_JakUser_gen_metal_dark_light_BC.png",
         "N": "T_JakUser_gen_metal_dark_light_N.png",
-        "R": "T_JakUser_gen_metal_dark_light_R.png"
+        "R": "T_JakUser_gen_metal_dark_light_R.png",
+        "ORM": "T_JakUser_gen_metal_dark_light_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/gen-metal-dark-light.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/gen-metal-dark-light.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.62,
+      "pom_height_ratio": 0.014,
+      "specular": 0.55
     },
     {
       "stem": "gen-metal-dark",
@@ -50,9 +57,16 @@
       "files": {
         "BC": "T_JakUser_gen_metal_dark_BC.png",
         "N": "T_JakUser_gen_metal_dark_N.png",
-        "R": "T_JakUser_gen_metal_dark_R.png"
+        "R": "T_JakUser_gen_metal_dark_R.png",
+        "ORM": "T_JakUser_gen_metal_dark_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/gen-metal-dark.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/gen-metal-dark.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.62,
+      "pom_height_ratio": 0.014,
+      "specular": 0.55
     },
     {
       "stem": "gen-metal-plain",
@@ -76,9 +90,16 @@
       "files": {
         "BC": "T_JakUser_gen_metal_plain_BC.png",
         "N": "T_JakUser_gen_metal_plain_N.png",
-        "R": "T_JakUser_gen_metal_plain_R.png"
+        "R": "T_JakUser_gen_metal_plain_R.png",
+        "ORM": "T_JakUser_gen_metal_plain_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/gen-metal-plain.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/gen-metal-plain.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.62,
+      "pom_height_ratio": 0.014,
+      "specular": 0.55
     },
     {
       "stem": "gen-bluelight",
@@ -87,7 +108,8 @@
       "is_cutout": false,
       "apply_detail_normal": false,
       "match_substrings": [
-        "gen-bluelight"
+        "gen-bluelight",
+        "sun-bluelight"
       ],
       "exclude_substrings": [],
       "starts_with_only": false,
@@ -102,9 +124,16 @@
       "files": {
         "BC": "T_JakUser_gen_bluelight_BC.png",
         "N": "T_JakUser_gen_bluelight_N.png",
-        "R": "T_JakUser_gen_bluelight_R.png"
+        "R": "T_JakUser_gen_bluelight_R.png",
+        "ORM": "T_JakUser_gen_bluelight_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/gen-bluelight.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/gen-bluelight.png",
+      "uv_normal_strength": 0.5,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.55,
+      "pom_height_ratio": 0.0,
+      "specular": 0.55
     },
     {
       "stem": "bluelight",
@@ -128,9 +157,16 @@
       "files": {
         "BC": "T_JakUser_bluelight_BC.png",
         "N": "T_JakUser_bluelight_N.png",
-        "R": "T_JakUser_bluelight_R.png"
+        "R": "T_JakUser_bluelight_R.png",
+        "ORM": "T_JakUser_bluelight_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/bluelight.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/bluelight.png",
+      "uv_normal_strength": 0.5,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.55,
+      "pom_height_ratio": 0.0,
+      "specular": 0.55
     },
     {
       "stem": "gen-precursor-tube-script",
@@ -154,9 +190,16 @@
       "files": {
         "BC": "T_JakUser_gen_precursor_tube_script_BC.png",
         "N": "T_JakUser_gen_precursor_tube_script_N.png",
-        "R": "T_JakUser_gen_precursor_tube_script_R.png"
+        "R": "T_JakUser_gen_precursor_tube_script_R.png",
+        "ORM": "T_JakUser_gen_precursor_tube_script_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/gen-precursor-tube-script.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/gen-precursor-tube-script.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.8,
+      "pom_height_ratio": 0.014,
+      "specular": 0.44
     },
     {
       "stem": "precursor-tube-script-01",
@@ -180,9 +223,16 @@
       "files": {
         "BC": "T_JakUser_precursor_tube_script_01_BC.png",
         "N": "T_JakUser_precursor_tube_script_01_N.png",
-        "R": "T_JakUser_precursor_tube_script_01_R.png"
+        "R": "T_JakUser_precursor_tube_script_01_R.png",
+        "ORM": "T_JakUser_precursor_tube_script_01_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/precursor-tube-script-01.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/precursor-tube-script-01.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.8,
+      "pom_height_ratio": 0.014,
+      "specular": 0.44
     },
     {
       "stem": "precursor-metal-plain-01dk",
@@ -206,9 +256,16 @@
       "files": {
         "BC": "T_JakUser_precursor_metal_plain_01dk_BC.png",
         "N": "T_JakUser_precursor_metal_plain_01dk_N.png",
-        "R": "T_JakUser_precursor_metal_plain_01dk_R.png"
+        "R": "T_JakUser_precursor_metal_plain_01dk_R.png",
+        "ORM": "T_JakUser_precursor_metal_plain_01dk_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/precursor-metal-plain-01dk.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/precursor-metal-plain-01dk.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.62,
+      "pom_height_ratio": 0.014,
+      "specular": 0.55
     },
     {
       "stem": "precursor-metal-plain-01",
@@ -217,11 +274,18 @@
       "is_cutout": false,
       "apply_detail_normal": true,
       "match_substrings": [
-        "precursor-metal-plain-01"
+        "precursor-metal-plain-01",
+        "jng-precursor-metal-floor",
+        "cit-precursor-metal-floor",
+        "cit-temp-precursor-plain",
+        "jng-precursor-metal-plain-fade-01",
+        "jngb-precursor-metal-plain-fade-01",
+        "jngb-precursor-metal-plain-01small"
       ],
       "exclude_substrings": [
         "01dk",
-        "01small"
+        "cit-precursor-metal-plain",
+        "swp-"
       ],
       "starts_with_only": false,
       "archive_stems": [
@@ -235,9 +299,16 @@
       "files": {
         "BC": "T_JakUser_precursor_metal_plain_01_BC.png",
         "N": "T_JakUser_precursor_metal_plain_01_N.png",
-        "R": "T_JakUser_precursor_metal_plain_01_R.png"
+        "R": "T_JakUser_precursor_metal_plain_01_R.png",
+        "ORM": "T_JakUser_precursor_metal_plain_01_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/precursor-metal-plain-01.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/precursor-metal-plain-01.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.62,
+      "pom_height_ratio": 0.014,
+      "specular": 0.55
     },
     {
       "stem": "precursor-metal-edge-01",
@@ -261,9 +332,16 @@
       "files": {
         "BC": "T_JakUser_precursor_metal_edge_01_BC.png",
         "N": "T_JakUser_precursor_metal_edge_01_N.png",
-        "R": "T_JakUser_precursor_metal_edge_01_R.png"
+        "R": "T_JakUser_precursor_metal_edge_01_R.png",
+        "ORM": "T_JakUser_precursor_metal_edge_01_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/precursor-metal-edge-01.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/precursor-metal-edge-01.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.62,
+      "pom_height_ratio": 0.014,
+      "specular": 0.55
     },
     {
       "stem": "vil1-precursor-metal-edging-01",
@@ -272,9 +350,12 @@
       "is_cutout": false,
       "apply_detail_normal": false,
       "match_substrings": [
-        "vil1-precursor-metal-edging-01"
+        "precursor-metal-edging-01"
       ],
-      "exclude_substrings": [],
+      "exclude_substrings": [
+        "cit-",
+        "swp-"
+      ],
       "starts_with_only": false,
       "archive_stems": [
         "vil1-precursor-metal-edging-01"
@@ -287,9 +368,16 @@
       "files": {
         "BC": "T_JakUser_vil1_precursor_metal_edging_01_BC.png",
         "N": "T_JakUser_vil1_precursor_metal_edging_01_N.png",
-        "R": "T_JakUser_vil1_precursor_metal_edging_01_R.png"
+        "R": "T_JakUser_vil1_precursor_metal_edging_01_R.png",
+        "ORM": "T_JakUser_vil1_precursor_metal_edging_01_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/vil1-precursor-metal-edging-01.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/vil1-precursor-metal-edging-01.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.62,
+      "pom_height_ratio": 0.014,
+      "specular": 0.55
     },
     {
       "stem": "cmn-precursor-stonehengetop",
@@ -298,9 +386,15 @@
       "is_cutout": false,
       "apply_detail_normal": true,
       "match_substrings": [
-        "cmn-precursor-stonehengetop"
+        "precursor-stonehengetop",
+        "jng-stonehengetop",
+        "sun-stonehengetop",
+        "rol-stonehengetop"
       ],
-      "exclude_substrings": [],
+      "exclude_substrings": [
+        "cit-",
+        "snw-"
+      ],
       "starts_with_only": false,
       "archive_stems": [
         "cmn-precursor-stonehengetop"
@@ -313,9 +407,16 @@
       "files": {
         "BC": "T_JakUser_cmn_precursor_stonehengetop_BC.png",
         "N": "T_JakUser_cmn_precursor_stonehengetop_N.png",
-        "R": "T_JakUser_cmn_precursor_stonehengetop_R.png"
+        "R": "T_JakUser_cmn_precursor_stonehengetop_R.png",
+        "ORM": "T_JakUser_cmn_precursor_stonehengetop_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/cmn-precursor-stonehengetop.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/cmn-precursor-stonehengetop.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.8,
+      "pom_height_ratio": 0.014,
+      "specular": 0.44
     },
     {
       "stem": "vil1-palm-leaf-colorful",
@@ -324,7 +425,8 @@
       "is_cutout": true,
       "apply_detail_normal": false,
       "match_substrings": [
-        "vil1-palm-leaf-colorful"
+        "vil1-palm-leaf-colorful",
+        "bch-palm-leaf-colorful"
       ],
       "exclude_substrings": [],
       "starts_with_only": false,
@@ -339,7 +441,8 @@
       "files": {
         "BC": "T_JakUser_vil1_palm_leaf_colorful_BC.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/vil1-palm-leaf-colorful.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/vil1-palm-leaf-colorful.png",
+      "pom_height_ratio": 0.0
     },
     {
       "stem": "vil1-palmtree-beard",
@@ -365,7 +468,8 @@
       "files": {
         "BC": "T_JakUser_vil1_palmtree_beard_BC.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/vil1-palmtree-beard.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/vil1-palmtree-beard.png",
+      "pom_height_ratio": 0.0
     },
     {
       "stem": "vil1-palmtree-trunk-01",
@@ -391,9 +495,16 @@
       "files": {
         "BC": "T_JakUser_vil1_palmtree_trunk_01_BC.png",
         "N": "T_JakUser_vil1_palmtree_trunk_01_N.png",
-        "R": "T_JakUser_vil1_palmtree_trunk_01_R.png"
+        "R": "T_JakUser_vil1_palmtree_trunk_01_R.png",
+        "ORM": "T_JakUser_vil1_palmtree_trunk_01_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/vil1-palmtree-trunk-01.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/vil1-palmtree-trunk-01.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.8,
+      "pom_height_ratio": 0.014,
+      "specular": 0.44
     },
     {
       "stem": "vil1-sages-palmbase",
@@ -417,9 +528,16 @@
       "files": {
         "BC": "T_JakUser_vil1_sages_palmbase_BC.png",
         "N": "T_JakUser_vil1_sages_palmbase_N.png",
-        "R": "T_JakUser_vil1_sages_palmbase_R.png"
+        "R": "T_JakUser_vil1_sages_palmbase_R.png",
+        "ORM": "T_JakUser_vil1_sages_palmbase_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/vil1-sages-palmbase.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_User_Batch1/vil1-sages-palmbase.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.8,
+      "pom_height_ratio": 0.014,
+      "specular": 0.44
     }
   ]
 }

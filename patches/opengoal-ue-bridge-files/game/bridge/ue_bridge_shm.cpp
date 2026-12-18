@@ -19,6 +19,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "JakBridgeShared.h"
 
@@ -415,6 +416,8 @@ struct CachedGoalSyms {
   u32 hud_parts = 0;
   u32 display_sha = 0;
   u32 bone_calc_list = 0;
+  u32 entity_pool = 0;
+  u32 draw_control_type = 0;
 };
 CachedGoalSyms g_sym_cache;
 
@@ -704,6 +707,231 @@ void ee_reset_tracking_spline(u32 spline_base, const float pos[4]) {
     memcpy(g_ee_main_mem + spline_base + static_cast<u32>(k) * 48u + 36u, &nxt, 4);
   }
   memcpy(g_ee_main_mem + spline_base + 31u * 48u + 36u, &kSplineEnd, 4);
+}
+
+// Export Jak 1 foreground ripple actors (such as dark-eco-pool-*) that OpenGOAL's bones.gc
+// routes exclusively through Generic2 (`pc-force-mercneric #t` when `ripple->query` is set),
+// bypassing Merc2::init_pc and therefore never hitting ue_bridge_add_merc_actor.
+void export_jak1_generic_ripple_actors(JakBridgeFrameSlot& slot, u32 lvl_grp) {
+  if (g_game_version != GameVersion::Jak1 || !g_ee_main_mem ||
+      slot.actor_count >= JAK_BRIDGE_MAX_ACTORS) {
+    return;
+  }
+
+  const u32 ep_sym = resolve_cached_sym(g_sym_cache.entity_pool, "*entity-pool*");
+  const u32 dc_sym = resolve_cached_sym(g_sym_cache.draw_control_type, "draw-control");
+  if (ep_sym == 0 || dc_sym == 0) {
+    return;
+  }
+
+  u32 entity_pool_ptr = 0;
+  u32 draw_ctrl_type_ptr = 0;
+  if (!ee_read_sym_val(ep_sym, entity_pool_ptr) ||
+      !ee_read_sym_val(dc_sym, draw_ctrl_type_ptr) ||
+      entity_pool_ptr == 0 || entity_pool_ptr == s7.offset ||
+      draw_ctrl_type_ptr == 0 || draw_ctrl_type_ptr == s7.offset ||
+      !ee_ptr_valid(entity_pool_ptr - 4u, 32)) {
+    return;
+  }
+
+  std::unordered_set<u32> existing_ids;
+  existing_ids.reserve(slot.actor_count + 16u);
+  for (u32 i = 0; i < slot.actor_count && i < JAK_BRIDGE_MAX_ACTORS; ++i) {
+    existing_ids.insert(slot.actors[i].actor_id);
+  }
+
+  u32 first_child_pp = 0;
+  u32 first_child = 0;
+  if (!ee_read(entity_pool_ptr + 16u, first_child_pp) ||
+      first_child_pp == 0 || first_child_pp == s7.offset ||
+      !ee_ptr_valid(first_child_pp, 4u) ||
+      !ee_read(first_child_pp, first_child) ||
+      first_child == 0 || first_child == s7.offset) {
+    return;
+  }
+
+  std::vector<u32> stack;
+  stack.reserve(256);
+  stack.push_back(first_child);
+  std::unordered_set<u32> visited;
+  visited.reserve(512);
+
+  while (!stack.empty() && visited.size() < 1024u && slot.actor_count < JAK_BRIDGE_MAX_ACTORS) {
+    const u32 proc = stack.back();
+    stack.pop_back();
+    if (proc == 0 || proc == s7.offset || !ee_ptr_valid(proc - 4u, 32u) ||
+        !visited.insert(proc).second) {
+      continue;
+    }
+
+    // Recurse brother (+12) and child (+16) inside *entity-pool*
+    u32 bro_pp = 0;
+    u32 bro_proc = 0;
+    if (ee_read(proc + 12u, bro_pp) && bro_pp != 0 && bro_pp != s7.offset &&
+        ee_ptr_valid(bro_pp, 4u) && ee_read(bro_pp, bro_proc) &&
+        bro_proc != 0 && bro_proc != s7.offset) {
+      stack.push_back(bro_proc);
+    }
+    u32 child_pp = 0;
+    u32 child_proc = 0;
+    if (ee_read(proc + 16u, child_pp) && child_pp != 0 && child_pp != s7.offset &&
+        ee_ptr_valid(child_pp, 4u) && ee_read(child_pp, child_proc) &&
+        child_proc != 0 && child_proc != s7.offset) {
+      stack.push_back(child_proc);
+    }
+
+    if (!ee_ptr_valid(proc, 124u)) {
+      continue;
+    }
+    u32 draw_ptr = 0;
+    if (!ee_read(proc + 116u, draw_ptr) || draw_ptr == 0 || draw_ptr == s7.offset ||
+        !ee_ptr_valid(draw_ptr - 4u, 0xc0u)) {
+      continue;
+    }
+
+    u32 draw_type = 0;
+    u32 draw_owner = 0;
+    if (!ee_read(draw_ptr - 4u, draw_type) || draw_type != draw_ctrl_type_ptr ||
+        !ee_read(draw_ptr + 84u, draw_owner) || draw_owner != proc) {
+      continue;
+    }
+
+    u8 status = 0;
+    u8 data_format = 0;
+    ee_read(draw_ptr + 0u, status);
+    ee_read(draw_ptr + 2u, data_format);
+    // Must be format 1 (merc), not hidden (bit 1), passed cull (`was-drawn` bit 3), and have bones (not skip-bones bit 5)
+    if (data_format != 1u || (status & 0x02u) != 0u || (status & 0x08u) == 0u || (status & 0x20u) != 0u) {
+      continue;
+    }
+
+    u32 ripple_ptr = 0;
+    if (!ee_read(draw_ptr + 60u, ripple_ptr) || ripple_ptr == 0 || ripple_ptr == s7.offset ||
+        !ee_ptr_valid(ripple_ptr, 36u)) {
+      continue;
+    }
+    u32 ripple_query = 0;
+    if (!ee_read(ripple_ptr + 32u, ripple_query) ||
+        ripple_query == 0 || ripple_query == s7.offset) {
+      continue;
+    }
+
+    u32 jgeo_ptr = 0;
+    u32 mgeo_ptr = 0;
+    u32 skel_ptr = 0;
+    s8 cur_lod = 0;
+    u8 level_index = 0;
+    ee_read(draw_ptr + 8u, jgeo_ptr);
+    ee_read(draw_ptr + 12u, mgeo_ptr);
+    ee_read(draw_ptr + 20u, skel_ptr);
+    ee_read(draw_ptr + 58u, cur_lod);
+    ee_read(draw_ptr + 181u, level_index);
+
+    if (jgeo_ptr == 0 || jgeo_ptr == s7.offset || !ee_ptr_valid(jgeo_ptr, 32u) ||
+        mgeo_ptr == 0 || mgeo_ptr == s7.offset || !ee_ptr_valid(mgeo_ptr, 32u) ||
+        skel_ptr == 0 || skel_ptr == s7.offset || !ee_ptr_valid(skel_ptr, 16u)) {
+      continue;
+    }
+
+    const u32 bones_ptr = skel_ptr + 12u;
+    if (existing_ids.count(bones_ptr) != 0) {
+      continue;
+    }
+
+    const int lod_idx = std::clamp<int>(cur_lod, 0, 3);
+    u32 geo_ptr = 0;
+    ee_read(draw_ptr + 24u + static_cast<u32>(lod_idx) * 8u, geo_ptr);
+    if (geo_ptr == 0 || geo_ptr == s7.offset || !ee_ptr_valid(geo_ptr, 24u)) {
+      geo_ptr = mgeo_ptr;
+    }
+
+    u32 name_ptr = 0;
+    char model_name[128] = {};
+    if (!ee_read(geo_ptr + 4u, name_ptr) ||
+        !ee_read_goal_string(name_ptr, model_name, sizeof(model_name)) ||
+        model_name[0] == '\0') {
+      continue;
+    }
+
+    s32 num_joints = 0;
+    if (!ee_read(mgeo_ptr + 16u, num_joints)) {
+      continue;
+    }
+    const s32 num_bones_s = num_joints + 3;
+    if (num_bones_s < 1 || num_bones_s > 128) {
+      continue;
+    }
+    const u16 count = static_cast<u16>(num_bones_s);
+
+    u32 joints_ptr = 0;
+    if (!ee_read(jgeo_ptr + 28u, joints_ptr) || joints_ptr == 0 || joints_ptr == s7.offset) {
+      continue;
+    }
+
+    const u32 bone_stride = goal_bone_stride();
+    if (!ee_ptr_valid(bones_ptr, static_cast<u32>(count) * bone_stride) ||
+        slot.bone_pool_used + count > JAK_BRIDGE_MAX_BONES) {
+      continue;
+    }
+
+    char level_name[32] = "common";
+    if (lvl_grp != 0 && lvl_grp != s7.offset && level_index < 3u) {
+      const u32 lvl_base = lvl_grp + 92u + static_cast<u32>(level_index) * 0xa30u;
+      u32 name_sym = 0;
+      char lvl_tmp[32] = {};
+      if (ee_ptr_valid(lvl_base, 8u) && ee_read(lvl_base, name_sym) &&
+          ee_read_symbol_name(name_sym, lvl_tmp, sizeof(lvl_tmp)) && lvl_tmp[0] != '\0') {
+        strncpy(level_name, lvl_tmp, sizeof(level_name) - 1);
+        level_name[sizeof(level_name) - 1] = '\0';
+      }
+    }
+
+    JakBridgeActor& actor = slot.actors[slot.actor_count];
+    memset(&actor, 0, sizeof(actor));
+    actor.actor_id = bones_ptr;
+    actor.eye_slot_left = 0xFFu;
+    actor.eye_slot_right = 0xFFu;
+    strncpy(actor.model_name, model_name, sizeof(actor.model_name) - 1);
+    strncpy(actor.level_name, level_name, sizeof(actor.level_name) - 1);
+    actor.model_hash = fnv1a_32(actor.model_name);
+    actor.effect_enable_mask = ~0ull;
+    actor.flags = JAK_ACTOR_USES_WATER | JAK_ACTOR_WORLD_BONES;
+    actor.bone_offset = static_cast<uint16_t>(slot.bone_pool_used);
+    actor.bone_count = count;
+
+    bool all_skin_valid = (count > 0);
+    for (u16 b = 0; b < count; b++) {
+      JakMat4f& dst_bone = slot.bone_pool[slot.bone_pool_used + b];
+      JakMat4f& dst_skin = slot.skin_pool[slot.bone_pool_used + b];
+      memcpy(&dst_bone, g_ee_main_mem + bones_ptr + static_cast<u32>(b) * bone_stride, sizeof(JakMat4f));
+      if (b == 0) {
+        dst_skin = dst_bone;
+      } else {
+        const u32 bind_addr = joints_ptr + static_cast<u32>(b - 1u) * 80u + 12u;
+        JakMat4f bind_pose{};
+        if (ee_read(bind_addr, bind_pose)) {
+          dst_skin = mul_mat4_row_major(bind_pose, dst_bone);
+        } else {
+          dst_skin = dst_bone;
+          all_skin_valid = false;
+        }
+      }
+    }
+    slot.bone_pool_used += count;
+    if (all_skin_valid) {
+      actor.flags |= JAK_ACTOR_SKIN_MATS;
+    }
+
+    maybe_dump_joint_hierarchy(actor.model_name, joints_ptr, count);
+    existing_ids.insert(bones_ptr);
+    slot.actor_count++;
+
+    static std::unordered_set<std::string> s_logged_generic_ripple;
+    if (s_logged_generic_ripple.insert(actor.model_name).second) {
+      lg::info("[UEBridge] Exported Generic2 ripple actor '{}' (level='{}', bones={}, id=0x{:x})",
+               actor.model_name, actor.level_name, actor.bone_count, actor.actor_id);
+    }
+  }
 }
 
 void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_rgba[4]) {
@@ -1197,10 +1425,12 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   const u32 lvl_base_off = is_j1 ? 92u : (is_j2 ? 252u : 316u);
   const u32 lvl_stride = is_j1 ? 0xa30u : (is_j2 ? 0x1470u : 0x1530u);
   u8 active_cnt = 0;
+  u32 cached_lvl_grp = 0;
   if (const u32 sym_off = resolve_cached_sym(g_sym_cache.level, "*level*");
       sym_off != 0) {
     u32 lvl_grp = 0;
     if (ee_read_sym_val(sym_off, lvl_grp) && lvl_grp != s7.offset && ee_ptr_valid(lvl_grp, lvl_base_off + 32u)) {
+      cached_lvl_grp = lvl_grp;
       s32 len = 0;
       ee_read(lvl_grp + 0, len);
       if (len <= 0 || len > max_lvl_slots) {
@@ -1241,11 +1471,39 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   slot.world.active_level_count = active_cnt;
 
   // Ensure index 0 is always Jak's actual current level (*target* -> current-level -> name)
+  // Also read Dark Jak / Light Jak runtime state from *target* (focus-status + darkjak-interp).
+  bool dark_jak_active = (!is_j1 && g_trilogy_dark_surge);
+  bool light_jak_active = (is_j3 && (g_trilogy_light_glide || g_trilogy_light_freeze));
+  float dark_jak_interp = dark_jak_active ? 1.0f : 0.0f;
+  float light_jak_interp = light_jak_active ? 1.0f : 0.0f;
   const u32 tgt_curlvl_off = is_j1 ? 472u : (is_j2 ? 1948u : 2108u);
   if (const u32 tgt_sym = resolve_cached_sym(g_sym_cache.target, "*target*");
       tgt_sym != 0) {
     u32 tgt = 0;
     if (ee_read_sym_val(tgt_sym, tgt) && tgt != s7.offset && ee_ptr_valid(tgt, tgt_curlvl_off + 8u)) {
+      if (!is_j1) {
+        u32 focus_status = 0;
+        if (ee_read(tgt + 196u, focus_status)) {
+          if ((focus_status & (1u << 22)) != 0) {
+            dark_jak_active = true;
+          }
+          if (is_j3 && (focus_status & (1u << 17)) != 0) {
+            light_jak_active = true;
+          }
+        }
+        float raw_dark_interp = 0.0f;
+        const u32 dark_interp_off = is_j2 ? 236u : 2460u;
+        if (ee_ptr_valid(tgt, dark_interp_off + 4u) && ee_read(tgt + dark_interp_off, raw_dark_interp) &&
+            std::isfinite(raw_dark_interp)) {
+          dark_jak_interp = std::clamp(raw_dark_interp, 0.0f, 1.0f);
+        }
+        if (dark_jak_active) {
+          dark_jak_interp = std::max(dark_jak_interp, 1.0f);
+        }
+        if (light_jak_active) {
+          light_jak_interp = 1.0f;
+        }
+      }
       u32 cur_lvl = 0;
       if (ee_read(tgt + tgt_curlvl_off, cur_lvl) && cur_lvl != 0 && cur_lvl != s7.offset &&
           ee_ptr_valid(cur_lvl, 24)) {
@@ -1453,10 +1711,14 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   if (g_trilogy_light_glide) tflags |= JAK_TRILOGY_FLAG_LIGHT_GLIDE;
   if (g_trilogy_light_freeze) tflags |= JAK_TRILOGY_FLAG_LIGHT_FREEZE;
   if (story_complete) tflags |= JAK_TRILOGY_FLAG_STORY_COMPLETE;
+  if (dark_jak_active) tflags |= JAK_TRILOGY_FLAG_DARK_JAK;
+  if (light_jak_active) tflags |= JAK_TRILOGY_FLAG_LIGHT_JAK;
   slot.world.active_trilogy_flags = tflags;
   slot.world.boat_yaw_rad = g_boat_yaw_rad;
   slot.world.boat_roll_rad = g_boat_roll_rad;
   slot.world.boat_speed_mps = g_boat_speed_mps;
+  slot.world.dark_jak_morph_u8 = static_cast<uint8_t>(std::lround(std::clamp(dark_jak_interp, 0.0f, 1.0f) * 255.0f));
+  slot.world.light_jak_morph_u8 = static_cast<uint8_t>(std::lround(std::clamp(light_jak_interp, 0.0f, 1.0f) * 255.0f));
 
   // Sync *display-sha* so OpenGOAL's build hash text (acf0c392) only displays in Dev Mode
   if (const u32 sha_sym = resolve_cached_sym(g_sym_cache.display_sha, "*display-sha*");
@@ -1494,7 +1756,10 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
     }
     slot.world.progress_active =
         (slot.world.master_mode == JAK_MODE_PROGRESS || prog_proc_open) ? 1u : 0u;
-    const bool has_title =
+    if (is_j1) {
+    export_jak1_generic_ripple_actors(slot, cached_lvl_grp);
+  }
+  const bool has_title =
         (slot.world.active_level_count > 0 && strcmp(slot.world.active_levels[0], "title") == 0) ||
         (slot.world.active_level_count > 1 && strcmp(slot.world.active_levels[1], "title") == 0) ||
         (strstr(slot.world.current_continue, "title") != nullptr);
@@ -1572,6 +1837,9 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
         dst.year = year;
       }
     }
+  }
+  if (is_j1) {
+    export_jak1_generic_ripple_actors(slot, cached_lvl_grp);
   }
   const bool has_title =
       (slot.world.active_level_count > 0 && strcmp(slot.world.active_levels[0], "title") == 0) ||

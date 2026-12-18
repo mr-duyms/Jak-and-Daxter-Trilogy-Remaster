@@ -115,6 +115,10 @@ void AJakBridgeActorVisual::ConfigureModel(const FString& InModelName, USkeletal
 	bHasStaticMesh = (StatMesh != nullptr);
 	LeftEyeMID = nullptr;
 	RightEyeMID = nullptr;
+	EcoMorphMIDs.Reset();
+	LastDarkMorphAlpha = -1.0f;
+	LastLightMorphAlpha = -1.0f;
+	LastEcoMorphFlags = 0xFFFFFFFFu;
 	bLoggedNonZeroBlerc = false;
 
 	if (bHasSkeletalMesh)
@@ -130,6 +134,16 @@ void AJakBridgeActorVisual::ConfigureModel(const FString& InModelName, USkeletal
 		PoseableMesh->SetVisibility(true, true);
 		StaticMesh->SetVisibility(false, true);
 		BuildBoneMap(SkelMesh);
+
+		const FString ModelLow = ModelName.ToLower();
+		const bool bIsPlayerJakModel =
+			ModelLow.StartsWith(TEXT("eichar")) ||
+			ModelLow.Equals(TEXT("jakb")) ||
+			ModelLow.StartsWith(TEXT("jakb-")) ||
+			ModelLow.StartsWith(TEXT("jakb_")) ||
+			ModelLow.StartsWith(TEXT("jak-highres")) ||
+			ModelLow.StartsWith(TEXT("jakc-highres")) ||
+			ModelLow.StartsWith(TEXT("darkjak-highres"));
 
 		const TArray<FSkeletalMaterial>& SkelMats = SkelMesh->GetMaterials();
 		for (int32 SlotIdx = 0; SlotIdx < SkelMats.Num(); ++SlotIdx)
@@ -153,6 +167,14 @@ void AJakBridgeActorVisual::ConfigureModel(const FString& InModelName, USkeletal
 					{
 						RightEyeMID = MID;
 					}
+				}
+			}
+			else if (bIsPlayerJakModel && SkelMats[SlotIdx].MaterialInterface)
+			{
+				UMaterialInstanceDynamic* EcoMID = PoseableMesh->CreateDynamicMaterialInstance(SlotIdx, SkelMats[SlotIdx].MaterialInterface);
+				if (EcoMID)
+				{
+					EcoMorphMIDs.Add(EcoMID);
 				}
 			}
 		}
@@ -571,17 +593,70 @@ void AJakBridgeActorVisual::UpdateTrilogyPowerGlow(uint32 TrilogyFlags)
 	{
 		return;
 	}
-	if ((TrilogyFlags & JAK_TRILOGY_FLAG_DARK_SURGE) != 0)
+	if ((TrilogyFlags & (JAK_TRILOGY_FLAG_DARK_SURGE | JAK_TRILOGY_FLAG_DARK_JAK)) != 0)
 	{
 		EcoGlowLight->SetLightColor(FLinearColor(0.68f, 0.14f, 1.0f, 1.0f));
 		EcoGlowLight->SetIntensity(4200.0f);
 		EcoGlowLight->SetVisibility(true, true);
 	}
-	else if ((TrilogyFlags & (JAK_TRILOGY_FLAG_LIGHT_GLIDE | JAK_TRILOGY_FLAG_LIGHT_FREEZE)) != 0)
+	else if ((TrilogyFlags & (JAK_TRILOGY_FLAG_LIGHT_GLIDE | JAK_TRILOGY_FLAG_LIGHT_FREEZE | JAK_TRILOGY_FLAG_LIGHT_JAK)) != 0)
 	{
-		EcoGlowLight->SetLightColor(FLinearColor(1.0f, 0.94f, 0.68f, 1.0f));
+		EcoGlowLight->SetLightColor(FLinearColor(0.76f, 0.96f, 1.0f, 1.0f));
 		EcoGlowLight->SetIntensity(4000.0f);
 		EcoGlowLight->SetVisibility(true, true);
+	}
+}
+
+void AJakBridgeActorVisual::UpdateEcoTransformVisuals(float DarkMorphAlpha, float LightMorphAlpha, uint32 TrilogyFlags)
+{
+	if ((TrilogyFlags & (JAK_TRILOGY_FLAG_DARK_SURGE | JAK_TRILOGY_FLAG_DARK_JAK)) != 0)
+	{
+		DarkMorphAlpha = FMath::Max(DarkMorphAlpha, 1.0f);
+	}
+	if ((TrilogyFlags & (JAK_TRILOGY_FLAG_LIGHT_GLIDE | JAK_TRILOGY_FLAG_LIGHT_FREEZE | JAK_TRILOGY_FLAG_LIGHT_JAK)) != 0)
+	{
+		LightMorphAlpha = FMath::Max(LightMorphAlpha, 1.0f);
+	}
+	DarkMorphAlpha = FMath::Clamp(DarkMorphAlpha, 0.0f, 1.0f);
+	LightMorphAlpha = FMath::Clamp(LightMorphAlpha, 0.0f, 1.0f);
+
+	if (EcoMorphMIDs.Num() == 0)
+	{
+		return;
+	}
+	if (FMath::IsNearlyEqual(DarkMorphAlpha, LastDarkMorphAlpha, 0.01f) &&
+		FMath::IsNearlyEqual(LightMorphAlpha, LastLightMorphAlpha, 0.01f) &&
+		TrilogyFlags == LastEcoMorphFlags)
+	{
+		return;
+	}
+	LastDarkMorphAlpha = DarkMorphAlpha;
+	LastLightMorphAlpha = LightMorphAlpha;
+	LastEcoMorphFlags = TrilogyFlags;
+
+	FLinearColor EmissiveTint(0.0f, 0.0f, 0.0f, 1.0f);
+	float EmissiveStrength = 0.0f;
+	if (LightMorphAlpha > 0.01f && LightMorphAlpha >= DarkMorphAlpha)
+	{
+		EmissiveTint = FLinearColor(0.72f, 0.96f, 1.0f, 1.0f);
+		EmissiveStrength = 0.45f * LightMorphAlpha;
+	}
+	else if (DarkMorphAlpha > 0.01f)
+	{
+		EmissiveTint = FLinearColor(0.62f, 0.10f, 1.0f, 1.0f);
+		EmissiveStrength = 0.35f * DarkMorphAlpha;
+	}
+
+	for (const TObjectPtr<UMaterialInstanceDynamic>& MID : EcoMorphMIDs)
+	{
+		if (!MID)
+		{
+			continue;
+		}
+		MID->SetScalarParameterValue(TEXT("DarkMorphAlpha"), DarkMorphAlpha);
+		MID->SetScalarParameterValue(TEXT("LightMorphAlpha"), LightMorphAlpha);
+		MID->SetVectorParameterValue(TEXT("EcoEmissiveTint"), EmissiveTint);
+		MID->SetScalarParameterValue(TEXT("EcoEmissiveStrength"), EmissiveStrength);
 	}
 }
 

@@ -5,7 +5,8 @@
       "ue_prefix": "T_JakUp_01_hut_wood_floor",
       "description": "Sandover hut interior wood floor",
       "match_substrings": [
-        "vil-woodfloor"
+        "vil-woodfloor",
+        "vil2-anglewood-01"
       ],
       "exclude_substrings": [],
       "apply_detail_normal": false,
@@ -13,9 +14,16 @@
         "BC": "T_JakUp_01_hut_wood_floor_BC.png",
         "N": "T_JakUp_01_hut_wood_floor_N.png",
         "R": "T_JakUp_01_hut_wood_floor_R.png",
-        "H": "T_JakUp_01_hut_wood_floor_H.png"
+        "H": "T_JakUp_01_hut_wood_floor_H.png",
+        "ORM": "T_JakUp_01_hut_wood_floor_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/01_hut_wood_floor.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/01_hut_wood_floor.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.78,
+      "pom_height_ratio": 0.014,
+      "specular": 0.44
     },
     {
       "key": "02_hut_plank_wood",
@@ -33,16 +41,24 @@
         "BC": "T_JakUp_02_hut_plank_wood_BC.png",
         "N": "T_JakUp_02_hut_plank_wood_N.png",
         "R": "T_JakUp_02_hut_plank_wood_R.png",
-        "H": "T_JakUp_02_hut_plank_wood_H.png"
+        "H": "T_JakUp_02_hut_plank_wood_H.png",
+        "ORM": "T_JakUp_02_hut_plank_wood_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/02_hut_plank_wood.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/02_hut_plank_wood.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.78,
+      "pom_height_ratio": 0.014,
+      "specular": 0.44
     },
     {
       "key": "03_hut_wall_plaster",
       "ue_prefix": "T_JakUp_03_hut_wall_plaster",
       "description": "Sandover hut exterior plaster walls",
       "match_substrings": [
-        "vil-wallplaster"
+        "vil-wallplaster",
+        "bch-wallplaster"
       ],
       "exclude_substrings": [],
       "apply_detail_normal": true,
@@ -50,16 +66,24 @@
         "BC": "T_JakUp_03_hut_wall_plaster_BC.png",
         "N": "T_JakUp_03_hut_wall_plaster_N.png",
         "R": "T_JakUp_03_hut_wall_plaster_R.png",
-        "H": "T_JakUp_03_hut_wall_plaster_H.png"
+        "H": "T_JakUp_03_hut_wall_plaster_H.png",
+        "ORM": "T_JakUp_03_hut_wall_plaster_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/03_hut_wall_plaster.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/03_hut_wall_plaster.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.78,
+      "pom_height_ratio": 0.01,
+      "specular": 0.44
     },
     {
       "key": "04_hut_roof_tile",
       "ue_prefix": "T_JakUp_04_hut_roof_tile",
       "description": "Sandover terracotta hut roof tiles",
       "match_substrings": [
-        "vil-hut-roof-tile"
+        "vil-hut-roof-tile",
+        "bch-hut-roof-tile-01"
       ],
       "exclude_substrings": [],
       "apply_detail_normal": false,
@@ -67,9 +91,16 @@
         "BC": "T_JakUp_04_hut_roof_tile_BC.png",
         "N": "T_JakUp_04_hut_roof_tile_N.png",
         "R": "T_JakUp_04_hut_roof_tile_R.png",
-        "H": "T_JakUp_04_hut_roof_tile_H.png"
+        "H": "T_JakUp_04_hut_roof_tile_H.png",
+        "ORM": "T_JakUp_04_hut_roof_tile_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/04_hut_roof_tile.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/04_hut_roof_tile.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.76,
+      "pom_height_ratio": 0.014,
+      "specular": 0.44
     },
     {
       "key": "05_hut_straw_roof",
@@ -87,9 +118,16 @@
         "BC": "T_JakUp_05_hut_straw_roof_BC.png",
         "N": "T_JakUp_05_hut_straw_roof_N.png",
         "R": "T_JakUp_05_hut_straw_roof_R.png",
-        "H": "T_JakUp_05_hut_straw_roof_H.png"
+        "H": "T_JakUp_05_hut_straw_roof_H.png",
+        "ORM": "T_JakUp_05_hut_straw_roof_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/05_hut_straw_roof.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/05_hut_straw_roof.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.84,
+      "pom_height_ratio": 0.014,
+      "specular": 0.44
     },
     {
       "key": "06_samos_rug",
@@ -106,30 +144,77 @@
         "BC": "T_JakUp_06_samos_rug_BC.png",
         "N": "T_JakUp_06_samos_rug_N.png",
         "R": "T_JakUp_06_samos_rug_R.png",
-        "H": "T_JakUp_06_samos_rug_H.png"
+        "H": "T_JakUp_06_samos_rug_H.png",
+        "ORM": "T_JakUp_06_samos_rug_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/06_samos_rug.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/06_samos_rug.png",
+      "uv_normal_strength": 0.9,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.82,
+      "pom_height_ratio": 0.01,
+      "specular": 0.44
     },
     {
       "key": "09_beach_rock",
       "ue_prefix": "T_JakUp_09_beach_rock",
-      "description": "Sandover / Sentinel Beach / Training / Fire Canyon sandstone cliffs",
+      "description": "Sandover / Sentinel Beach / Fire Canyon sandstone cliffs",
       "match_substrings": [
         "bch-beachrock",
-        "vil-beachrock",
+        "vil-beachrock"
+      ],
+      "exclude_substrings": [
+        "shrub"
+      ],
+      "apply_detail_normal": true,
+      "detail_tiling": 0.0024,
+      "detail_normal_strength": 0.68,
+      "detail_ao_strength": 0.36,
+      "detail_rough_strength": 0.72,
+      "base_roughness": 0.82,
+      "files": {
+        "BC": "T_JakUp_09_beach_rock_BC.png",
+        "N": "T_JakUp_09_beach_rock_N.png",
+        "R": "T_JakUp_09_beach_rock_R.png",
+        "H": "T_JakUp_09_beach_rock_H.png",
+        "ORM": "T_JakUp_09_beach_rock_ORM.png"
+      },
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/09_beach_rock.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "pom_height_ratio": 0.02,
+      "specular": 0.44
+    },
+    {
+      "key": "09b_training_beach_rock",
+      "ue_prefix": "T_JakUp_09b_training_beach_rock",
+      "description": "Geyser Rock Training warm sandstone cliffs",
+      "match_substrings": [
         "tra-beachrock"
       ],
       "exclude_substrings": [
         "shrub"
       ],
       "apply_detail_normal": true,
+      "detail_tiling": 0.0024,
+      "detail_normal_strength": 0.68,
+      "detail_ao_strength": 0.36,
+      "detail_rough_strength": 0.72,
+      "base_roughness": 0.82,
       "files": {
-        "BC": "T_JakUp_09_beach_rock_BC.png",
-        "N": "T_JakUp_09_beach_rock_N.png",
-        "R": "T_JakUp_09_beach_rock_R.png",
-        "H": "T_JakUp_09_beach_rock_H.png"
+        "BC": "T_JakUp_09b_training_beach_rock_BC.png",
+        "N": "T_JakUp_09b_training_beach_rock_N.png",
+        "R": "T_JakUp_09b_training_beach_rock_R.png",
+        "H": "T_JakUp_09b_training_beach_rock_H.png",
+        "ORM": "T_JakUp_09b_training_beach_rock_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/09_beach_rock.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/09b_training_beach_rock.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "pom_height_ratio": 0.02,
+      "specular": 0.44
     },
     {
       "key": "10_beach_path",
@@ -145,9 +230,16 @@
         "BC": "T_JakUp_10_beach_path_BC.png",
         "N": "T_JakUp_10_beach_path_N.png",
         "R": "T_JakUp_10_beach_path_R.png",
-        "H": "T_JakUp_10_beach_path_H.png"
+        "H": "T_JakUp_10_beach_path_H.png",
+        "ORM": "T_JakUp_10_beach_path_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/10_beach_path.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/10_beach_path.png",
+      "uv_normal_strength": 0.9,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.84,
+      "pom_height_ratio": 0.01,
+      "specular": 0.36
     },
     {
       "key": "11_beach_idol_brick",
@@ -165,9 +257,16 @@
         "BC": "T_JakUp_11_beach_idol_brick_BC.png",
         "N": "T_JakUp_11_beach_idol_brick_N.png",
         "R": "T_JakUp_11_beach_idol_brick_R.png",
-        "H": "T_JakUp_11_beach_idol_brick_H.png"
+        "H": "T_JakUp_11_beach_idol_brick_H.png",
+        "ORM": "T_JakUp_11_beach_idol_brick_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/11_beach_idol_brick.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/11_beach_idol_brick.png",
+      "uv_normal_strength": 1.0,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.8,
+      "pom_height_ratio": 0.02,
+      "specular": 0.44
     },
     {
       "key": "12_village_leafy_ground",
@@ -176,10 +275,14 @@
       "match_substrings": [
         "vil1-jng-leafyground",
         "bch-leafyground",
-        "jng-leafyground"
+        "jng-leafyground",
+        "rol-grass-ground-hirez",
+        "v2-grass-ground-hirez",
+        "ogr-vil2grass"
       ],
       "exclude_substrings": [
         "hang",
+        "fringe",
         "swp-",
         "fin-"
       ],
@@ -188,9 +291,16 @@
         "BC": "T_JakUp_12_village_leafy_ground_BC.png",
         "N": "T_JakUp_12_village_leafy_ground_N.png",
         "R": "T_JakUp_12_village_leafy_ground_R.png",
-        "H": "T_JakUp_12_village_leafy_ground_H.png"
+        "H": "T_JakUp_12_village_leafy_ground_H.png",
+        "ORM": "T_JakUp_12_village_leafy_ground_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/12_village_leafy_ground.png"
+      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/12_village_leafy_ground.png",
+      "uv_normal_strength": 0.9,
+      "uv_ao_strength": 0.62,
+      "uv_rough_strength": 0.9,
+      "base_roughness": 0.88,
+      "pom_height_ratio": 0.01,
+      "specular": 0.36
     }
   ]
 }

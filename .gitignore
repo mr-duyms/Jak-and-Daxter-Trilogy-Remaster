@@ -26,6 +26,8 @@ gamedata/
 JakHybridUE/Content/
 JakHybridUE/RawAssets/*
 Textures_For_AI_Upscale/
+Textures_For_AI_Upscale_Jak2/
+Textures_For_AI_Upscale_Jak3/
 \[ANTIQUATED\] UserArtKit/
 tools/joint_dumps/
 **/joint_dumps/
@@ -151,6 +153,8 @@ JakTextureTool/03_Reference_Jak_V3/
 JakTextureTool/04_Put_Reimagined_Textures_Here/
 JakTextureTool/05_Nano_Pipeline/
 JakTextureTool/CharacterNanoPipeline/
+JakTextureTool/CharacterNanoPipeline_Jak2/
+JakTextureTool/CharacterNanoPipeline_Jak3/
 
 # ---------- Included Remaster Meshes & AI-Upscaled / HD Textures ----------
 !JakHybridUE/RawAssets/Characters/

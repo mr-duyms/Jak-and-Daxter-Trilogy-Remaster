@@ -582,10 +582,18 @@ def main() -> None:
         log(f"WARN: wire_user_upscaled_batch skipped/partial: {exc}")
 
     try:
+        import wire_area1_surfaces as area1_wire
+
+        area1_wire.main()
+        log("9c/9 Area1Surfaces PBR textures wired")
+    except Exception as exc:
+        log(f"WARN: wire_area1_surfaces skipped/partial: {exc}")
+
+    try:
         import wire_hybrid_character_pbr_ue as hybrid_wire
 
         hybrid_wire.main(standalone=False)
-        log("9c/9 CharacterHybrid PBR textures wired")
+        log("9d/9 CharacterHybrid PBR textures wired")
     except Exception as exc:
         log(f"WARN: wire_hybrid_character_pbr_ue skipped/partial: {exc}")
 
