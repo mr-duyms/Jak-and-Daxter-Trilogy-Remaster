@@ -397,7 +397,11 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
             "colorful catch, rope belt, leather sandals, and expressive weathered skin"
         ),
         capture_pose={
-            "fishbasket": {"loc": (1.15, 0.0, 0.0)},
+            "fishbasket": {"loc": (1.30, -0.35, 0.0)},
+            "hold": {"loc": (3.55, -2.40, 0.0)},
+            "mainA": {"loc": (-2.45, 2.95, -0.45)},
+            "mainB": {"loc": (-2.45, 2.95, -0.45)},
+            "top": {"loc": (5.30, -2.50, 2.00)},
         },
     ),
     **_npc_merc(
@@ -444,7 +448,7 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
     **_npc_merc("billy-sidekick", "Farthy (Billy's Hippo-Pig)", "leathery mottled swamp-hippo hide, floppy ears, snout and tusks, worn harness, and expressive eyes"),
     **_npc_merc("minershort", "Short Miner", "miner helmet with brass headlamp, dusty canvas vest, heavy work gloves and boots, and soot-smudged skin/beard", eye_tex="minershort_eye.png", expected_morphs=23),
     **_npc_merc("minertall", "Tall Miner", "miner helmet with birdcage headlamp, dusty work overalls, leather tool belt, metal shovel, boots, and stylized skin", eye_tex="minertall_eye.png", expected_morphs=25, capture_pose={"shovel1": {"loc": (0.45, -1.20, 0.0)}}),
-    **_npc_merc("bluesage", "Blue Sage", "cobalt-blue ornate sage robes with glowing blue eco trim, wooden staff with glowing crystal, sculpted beard/hair, and stylized skin", eye_tex="bluesage_eye.png", expected_morphs=23, capture_pose={"staff1": {"loc": (0.0, -1.55, 0.0)}}),
+    **_npc_merc("bluesage", "Blue Sage", "cobalt-blue ornate sage robes with glowing blue eco trim, wooden staff with glowing crystal, sculpted beard/hair, and stylized skin", eye_tex="bluesage_eye.png", expected_morphs=23, capture_pose={"staff1": {"loc": (-0.45, -1.55, 0.0)}}),
     **_npc_merc("redsage", "Red Sage", "crimson-red ornate sage robes with brass/eco trim, fierce sculpted hair/beard, and stylized skin", eye_tex="redsage_eye.png", expected_morphs=22),
     **_npc_merc("yellowsage", "Yellow Sage", "ochre-yellow ornate sage robes with woven trim, brass vacuum-cane and eco tank, sculpted beard/hair, and stylized weathered skin", eye_tex="yelsage_eye.png", expected_morphs=25, capture_pose={"cane": {"loc": (-0.25, -0.95, 0.0)}}),
     **_npc_merc("evilbro", "Gol Acheron", "dark-eco corrupted pale skin, flowing blonde/silver hair, ornate dark purple-and-gold Precursor sorcerer robes, and metallic clasps", eye_tex="evilbro_eye.png", expected_morphs=25),
@@ -462,11 +466,11 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
     **_mob("aphid-lurker", "Aphid Lurker", "segmented chitinous insectoid carapace, dark lurker skin, pendant collar, and menacing mandibles"),
     **_mob("balloonlurker", "Balloon Lurker", "stitched patched hot-air balloon canopy, wooden gondola ropes, brass burners, and lurker hull trim"),
     **_mob("balloonlurker-pilot", "Balloon Lurker Pilot", "aviator goggles/cap, dark lurker fur, leather harness, and bone pendant"),
-    **_mob("bully", "Bully Lurker", "bulky spiked bronze/iron chest ring/cage, rough purple-brown lurker hide, bone pendant, and scowling face", capture_pose={"cage": {"loc": (2.30, -1.90, 0.0)}}),
+    **_mob("bully", "Bully Lurker", "bulky spiked bronze/iron chest ring/cage, rough purple-brown lurker hide, bone pendant, and scowling face", capture_pose={"cage": {"loc": (5.05, -3.25, 0.0)}}),
     **_mob("double-lurker", "Double Lurker (Base)", "heavy-set lurker fur and armored hide, leather straps, and bone pendant"),
     **_mob("double-lurker-top", "Double Lurker (Rider)", "agile upper lurker fur, bone pendant, expressive brow, and bright eyes"),
     **_mob("driller-lurker", "Driller Lurker", "heavy steel mining drill head, riveted mechanical chassis, glowing visor lens, and dark lurker arms"),
-    **_mob("flying-lurker", "Flying Lurker", "leathery bat-like wing membranes, purple lurker fur, wooden rotor propeller and pedal cage, glowing flight goggles/lenses, and bone pendant", capture_pose={"bodprop": {"loc": (2.60, 1.80, 0.0)}, "pedalcage": {"loc": (-2.40, -0.80, 0.0)}}),
+    **_mob("flying-lurker", "Flying Lurker", "leathery bat-like wing membranes, purple lurker fur, wooden rotor propeller and pedal cage, glowing flight goggles/lenses, and bone pendant", capture_pose={"bodprop": {"loc": (8.40, 1.00, 0.0)}, "pedalarm": {"loc": (-6.00, -1.10, 0.0)}}),
     **_mob("green-eco-lurker", "Green Eco Lurker", "translucent-look emerald-green eco slime/blob skin with subtle internal glow and lurker eyes"),
     **_mob("lurkercrab", "Lurker Crab", "hardened mottled crustacean shell, articulated crab claws, leather belt, and lurker eyes"),
     **_mob("lurkerpuppy", "Lurker Puppy", "shaggy mottled lurker fur, oversized teeth and snout, spotted hide, and fierce eyes"),
@@ -1074,7 +1078,7 @@ def stage_ortho_input(spec: CharacterSpec) -> list[dict]:
         print(f"[{spec.char_id}:ortho-input] Removed {deleted_shells} temporary fur-shell faces for solid depth/ortho capture.", flush=True)
 
     _fwd_posed, center, _bmin, _bmax, span = _detect_char_forward_and_bbox(char_obj)
-    fwd = Vector((0.0, -1.0, 0.0)) if spec.char_id in ("fisher", "robotboss-basic") else fwd_unposed
+    fwd = Vector((0.0, -1.0, 0.0)) if spec.char_id in ("fisher", "robotboss-basic", "bully") else fwd_unposed
     print(f"[{spec.char_id}:ortho-input] forward={tuple(round(x,3) for x in fwd)}, center={tuple(round(x,4) for x in center)}, span={tuple(round(x,4) for x in span)}", flush=True)
 
     has_col_attr, col_means = _compute_mat_color_stats(char_obj.data)
