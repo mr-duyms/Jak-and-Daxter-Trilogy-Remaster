@@ -296,6 +296,12 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
             "weathered sage green robes with stitched cloth trim, ornate bark-like shoulder and sash "
             "accents, gnarled carved wood staff, bush-like mossy hair/beard, and stylized weathered skin"
         ),
+        capture_pose={
+            "belly": {"loc": (0.0, 0.06, -0.615)},
+            "beard_lip": {"loc": (0.0, 0.112, -0.741)},
+            "beard": {"loc": (0.0, -0.133, 0.359)},
+            "staffMAIN": {"loc": (0.55, -1.10, 0.0)},
+        },
     ),
     "mayor": CharacterSpec(
         char_id="mayor",
@@ -471,7 +477,7 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
     **_mob("double-lurker-top", "Double Lurker (Rider)", "agile upper stylized fur, carved ivory charm, expressive brow, and bright eyes"),
     **_mob("driller-lurker", "Driller Lurker", "heavy steel mining auger head, riveted mechanical chassis, glowing visor lens, and stylized dark arms"),
     **_mob("flying-lurker", "Flying Lurker", "leathery bat-like wing membranes, purple stylized fur, wooden rotor propeller and pedal frame, glowing flight goggles/lenses, and carved ivory charm", capture_pose={"bodprop": {"loc": (8.40, 1.00, 0.0)}, "pedalarm": {"loc": (-6.00, -1.10, 0.0)}}),
-    **_mob("green-eco-lurker", "Green Eco Lurker", "translucent-look emerald-green jelly slime coat with subtle internal glow and bright stylized eyes"),
+    **_mob("green-eco-lurker", "Green Eco Lurker", "vibrant emerald-green and dark-teal glossy slime hide with sculpted organic muscle shading, ivory horn ridges, and bright stylized eyes"),
     **_mob("lurkercrab", "Lurker Crab", "hardened mottled crustacean shell, articulated crab pincers, leather belt, and bright stylized eyes"),
     **_mob("lurkerpuppy", "Lurker Puppy", "shaggy mottled fantasy fur, playful snout, spotted hide, white mouth details, and bright eyes"),
     **_mob("lurkerworm", "Lurker Worm", "segmented ringed worm scales, armored head crest, white mouth details, and glowing eyes"),
@@ -753,6 +759,51 @@ def _image_rgb_alpha_stats(img) -> tuple[float, float, float, float]:
     return float(rgb.mean()), float(rgb.std()), float(a.min()), float(a.mean())
 
 
+def _apply_sculpted_tint_shader(
+    nt,
+    out,
+    tint_rgba: tuple[float, float, float, float],
+    lo: float = 0.25,
+    hi: float = 0.80,
+) -> None:
+    """Emit front-lit sculpted shading using Geometry->Normal dot product so monochrome slots retain form."""
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    dot = nt.nodes.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    dot.inputs[1].default_value = (0.22, -0.82, 0.52)
+    nt.links.new(geo.outputs["Normal"], dot.inputs[0])
+
+    mul_n = nt.nodes.new("ShaderNodeMath")
+    mul_n.operation = "MULTIPLY"
+    mul_n.inputs[1].default_value = 0.24
+    nt.links.new(dot.outputs["Value"], mul_n.inputs[0])
+
+    add_n = nt.nodes.new("ShaderNodeMath")
+    add_n.operation = "ADD"
+    add_n.inputs[1].default_value = 0.50
+    nt.links.new(mul_n.outputs["Value"], add_n.inputs[0])
+
+    clmp_n = nt.nodes.new("ShaderNodeClamp")
+    clmp_n.inputs["Min"].default_value = lo
+    clmp_n.inputs["Max"].default_value = hi
+    nt.links.new(add_n.outputs["Value"], clmp_n.inputs["Value"])
+
+    tint = nt.nodes.new("ShaderNodeMix")
+    tint.data_type = "RGBA"
+    tint.blend_type = "MULTIPLY"
+    tint.inputs["Factor"].default_value = 1.0
+    tint.inputs[7].default_value = tint_rgba
+    comb = nt.nodes.new("ShaderNodeCombineColor")
+    for ch in ("Red", "Green", "Blue"):
+        nt.links.new(clmp_n.outputs["Result"], comb.inputs[ch])
+    nt.links.new(comb.outputs["Color"], tint.inputs[6])
+
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Strength"].default_value = 1.0
+    nt.links.new(tint.outputs[2], em.inputs["Color"])
+    nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+
+
 def _build_ortho_emission_shader(
     mat,
     tex_img,
@@ -783,41 +834,7 @@ def _build_ortho_emission_shader(
 
     if is_flat_white:
         # Sculpted front-lit neutral shading so flat-white noses, teeth, buttons & straps stay visible!
-        geo = nt.nodes.new("ShaderNodeNewGeometry")
-        dot = nt.nodes.new("ShaderNodeVectorMath")
-        dot.operation = "DOT_PRODUCT"
-        dot.inputs[1].default_value = (0.22, -0.82, 0.52)
-        nt.links.new(geo.outputs["Normal"], dot.inputs[0])
-
-        mul_n = nt.nodes.new("ShaderNodeMath")
-        mul_n.operation = "MULTIPLY"
-        mul_n.inputs[1].default_value = 0.24
-        nt.links.new(dot.outputs["Value"], mul_n.inputs[0])
-
-        add_n = nt.nodes.new("ShaderNodeMath")
-        add_n.operation = "ADD"
-        add_n.inputs[1].default_value = 0.50
-        nt.links.new(mul_n.outputs["Value"], add_n.inputs[0])
-
-        clmp_n = nt.nodes.new("ShaderNodeClamp")
-        clmp_n.inputs["Min"].default_value = 0.25
-        clmp_n.inputs["Max"].default_value = 0.80
-        nt.links.new(add_n.outputs["Value"], clmp_n.inputs["Value"])
-
-        tint = nt.nodes.new("ShaderNodeMix")
-        tint.data_type = "RGBA"
-        tint.blend_type = "MULTIPLY"
-        tint.inputs["Factor"].default_value = 1.0
-        tint.inputs[7].default_value = (0.76, 0.72, 0.68, 1.0)
-        comb = nt.nodes.new("ShaderNodeCombineColor")
-        for ch in ("Red", "Green", "Blue"):
-            nt.links.new(clmp_n.outputs["Result"], comb.inputs[ch])
-        nt.links.new(comb.outputs["Color"], tint.inputs[6])
-
-        em = nt.nodes.new("ShaderNodeEmission")
-        em.inputs["Strength"].default_value = 1.0
-        nt.links.new(tint.outputs[2], em.inputs["Color"])
-        nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+        _apply_sculpted_tint_shader(nt, out, (0.76, 0.72, 0.68, 1.0), lo=0.25, hi=0.80)
         if audit_list is not None:
             audit_list.append({
                 "material": mat.name,
@@ -825,6 +842,13 @@ def _build_ortho_emission_shader(
                 "tex_mean": round(tex_mean, 3),
                 "col_mean": round(col_mean, 3),
             })
+        return
+
+    if spec.char_id == "green-eco-lurker" and _mat_key(mat.name).lower() == "blob-skin":
+        # OpenGOAL blob-skin uses a near-flat grey 16x16 base + dark-eco green envmap in-engine; sculpt emerald-teal form.
+        _apply_sculpted_tint_shader(nt, out, (0.26, 0.72, 0.44, 1.0), lo=0.28, hi=0.88)
+        if audit_list is not None:
+            audit_list.append({"material": mat.name, "action": "rescued_green_eco_slime_sculpted"})
         return
 
     em = nt.nodes.new("ShaderNodeEmission")
@@ -1416,7 +1440,9 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
         mask_arr = jp._read_blender_image_top_down(dirs["ortho"] / f"mask_{vname}.png", as_float=True)[..., 0] > 0.5
         mask_eroded = jp._erode_mask(mask_arr, iters=2)
         depth_arr = jp._read_blender_image_top_down(dirs["ortho"] / f"depth_{vname}.exr", as_float=True)[..., 0]
-        aligned_rgb, iou = jp._align_nano_quadrant(quad_slices[vname], mask_arr, vinfo["fg_bbox"], vname, out_scale=align_scale)
+        aligned_rgb, aligned_fg, iou = jp._align_nano_quadrant(
+            quad_slices[vname], mask_arr, vinfo["fg_bbox"], vname, out_scale=align_scale, return_fg=True
+        )
         ious[vname] = iou
         jp._save_numpy_as_png_blender(
             np.clip(np.round(aligned_rgb * 255.0), 0, 255).astype(np.uint8),
@@ -1468,11 +1494,15 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
             vis_mat = True
 
         ndotv = np.sum(N * (-cfwd[None, None, :]), axis=-1)
-        vis = valid_uv & in_bounds & vis_mask & vis_depth & vis_mat & (ndotv > 0.22)
-
-        w = np.where(vis, np.power(np.maximum(ndotv - 0.18, 0.0), 4.0), 0.0)
         px_hi = np.clip(px * align_scale + 0.5 * (align_scale - 1), 0, hi_res - 2)
         py_hi = np.clip(py * align_scale + 0.5 * (align_scale - 1), 0, hi_res - 2)
+        fg_i = aligned_fg[
+            np.clip(np.round(py_hi).astype(np.int32), 0, hi_res - 1),
+            np.clip(np.round(px_hi).astype(np.int32), 0, hi_res - 1),
+        ]
+        vis = valid_uv & in_bounds & vis_mask & vis_depth & vis_mat & fg_i & (ndotv > 0.22)
+
+        w = np.where(vis, np.power(np.maximum(ndotv - 0.18, 0.0), 4.0), 0.0)
         sampled = jp._bilinear_sample(aligned_rgb, px_hi, py_hi)
         proj_acc += sampled * w[..., None]
         weight_acc += w

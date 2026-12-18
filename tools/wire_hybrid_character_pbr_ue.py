@@ -318,8 +318,12 @@ def _build_runtime_specs() -> list[dict]:
 
 
 def _find_staged_specs() -> list[dict]:
+    only_env = os.environ.get("JAK_HYBRID_CHARS", "").strip()
+    only_set = {x.strip().lower() for x in only_env.split(",") if x.strip()} if only_env else None
     active = []
     for sp in _build_runtime_specs():
+        if only_set is not None and sp["char_id"].lower() not in only_set:
+            continue
         tdir = HYBRID_TEX_ROOT / sp["char_id"]
         stem = sp["tex_stem"]
         req = [tdir / f"{stem}_{ch}.png" for ch in ("BC", "N", "R", "M")]

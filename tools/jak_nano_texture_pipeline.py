@@ -773,8 +773,13 @@ def _bilinear_sample(img: np.ndarray, px: np.ndarray, py: np.ndarray) -> np.ndar
 
 
 def _align_nano_quadrant(
-    quad_img: np.ndarray, target_mask: np.ndarray, target_bbox: list[int], view_name: str, out_scale: int = 2
-) -> tuple[np.ndarray, float]:
+    quad_img: np.ndarray,
+    target_mask: np.ndarray,
+    target_bbox: list[int],
+    view_name: str,
+    out_scale: int = 2,
+    return_fg: bool = False,
+) -> tuple[np.ndarray, float] | tuple[np.ndarray, np.ndarray, float]:
     """Detect Nano foreground silhouette bbox at native quadrant res and affine-align to target_bbox * out_scale."""
     h, w = target_mask.shape
     oh, ow = h * out_scale, w * out_scale
@@ -831,10 +836,27 @@ def _align_nano_quadrant(
     inter = np.logical_and(aligned_fg, tgt_up).sum()
     union = np.logical_or(aligned_fg, tgt_up).sum()
     iou = float(inter) / max(1.0, float(union))
+
+    # Also test direct 1:1 unwarped quadrant mapping (handles sheets where optional detached props were omitted)
+    sx_d = (gx / max(1.0, float(ow))) * float(qw)
+    sy_d = (gy / max(1.0, float(oh))) * float(qh)
+    aligned_fg_d = _bilinear_sample(fg_clean.astype(np.float32)[..., None], sx_d, sy_d)[..., 0] > 0.5
+    inter_d = np.logical_and(aligned_fg_d, tgt_up).sum()
+    union_d = np.logical_or(aligned_fg_d, tgt_up).sum()
+    direct_iou = float(inter_d) / max(1.0, float(union_d))
+    mode_tag = ""
+    if direct_iou > iou:
+        aligned = _bilinear_sample(quad_rgb, sx_d, sy_d)
+        aligned_fg = aligned_fg_d
+        iou = direct_iou
+        mode_tag = " [direct-1:1]"
+
     print(
-        f"[project-hybrid] Align '{view_name}' ({qw}x{qh}->{ow}x{oh}): nano_bbox={[nx0,ny0,nx1,ny1]} -> target_bbox={target_bbox}, IoU={iou:.3f}",
+        f"[project-hybrid] Align '{view_name}' ({qw}x{qh}->{ow}x{oh}){mode_tag}: nano_bbox={[nx0,ny0,nx1,ny1]} -> target_bbox={target_bbox}, IoU={iou:.3f}",
         flush=True,
     )
+    if return_fg:
+        return aligned, aligned_fg, iou
     return aligned, iou
 
 
