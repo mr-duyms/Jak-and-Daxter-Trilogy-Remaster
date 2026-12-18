@@ -68,6 +68,12 @@ class CharacterSpec:
     prompt_materials_desc: str = ""
     closeup_z_frac: float = 0.24
     front_cam_dist: float = 3.6
+    capture_pose: dict[str, dict[str, tuple[float, float, float]]] = field(default_factory=dict)
+
+
+def _source_glb(spec: CharacterSpec) -> Path:
+    backup = OUT_ROOT / spec.char_id / f"{spec.char_id}_orig_source.glb"
+    return backup if backup.is_file() else (RAW_DIR / spec.glb_rel)
 
 
 def char_tex_stem(spec: CharacterSpec) -> str:
@@ -94,7 +100,14 @@ def char_mesh_subdir(spec: CharacterSpec) -> str:
     return f"{char_ue_dest(spec)}/{Path(spec.glb_rel).stem}"
 
 
-def _mob(char_id: str, display_name: str, desc: str, category: str = "mob", eye_tex: str = "") -> dict[str, CharacterSpec]:
+def _mob(
+    char_id: str,
+    display_name: str,
+    desc: str,
+    category: str = "mob",
+    eye_tex: str = "",
+    capture_pose: dict[str, dict[str, tuple[float, float, float]]] | None = None,
+) -> dict[str, CharacterSpec]:
     return {
         char_id: CharacterSpec(
             char_id=char_id,
@@ -104,11 +117,19 @@ def _mob(char_id: str, display_name: str, desc: str, category: str = "mob", eye_
             uv_atlas_idx=1,
             category=category,
             prompt_materials_desc=desc,
+            capture_pose=capture_pose or {},
         )
     }
 
 
-def _npc_merc(char_id: str, display_name: str, desc: str, eye_tex: str = "", expected_morphs: int = 0) -> dict[str, CharacterSpec]:
+def _npc_merc(
+    char_id: str,
+    display_name: str,
+    desc: str,
+    eye_tex: str = "",
+    expected_morphs: int = 0,
+    capture_pose: dict[str, dict[str, tuple[float, float, float]]] | None = None,
+) -> dict[str, CharacterSpec]:
     return {
         char_id: CharacterSpec(
             char_id=char_id,
@@ -119,6 +140,7 @@ def _npc_merc(char_id: str, display_name: str, desc: str, eye_tex: str = "", exp
             expected_morphs=expected_morphs,
             category="npc",
             prompt_materials_desc=desc,
+            capture_pose=capture_pose or {},
         )
     }
 
@@ -305,8 +327,9 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
         ue_dest="/Game/NPCs/sculptor",
         tex_stem="T_Sculptor_Hybrid",
         prompt_materials_desc=(
-            "stone-dusted heavy canvas apron, worn leather straps and buckles, sculpted hair, "
-            "chiseling gloves/boots, and stylized weathered skin"
+            "stone-dusted heavy canvas apron with chiseling tools, worn leather straps and buckles, "
+            "dark flat welding visor/shield projecting from his green headband (MUST KEEP intact), "
+            "sculpted purple hair, and stylized weathered skin"
         ),
     ),
     "sculptor-muse": CharacterSpec(
@@ -370,9 +393,12 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
         ue_dest="/Game/NPCs/fisher",
         tex_stem="T_Fisher_Hybrid",
         prompt_materials_desc=(
-            "weathered coastal fisherman tunic, woven straw hat, rope belt and tackle trim, leather "
-            "boots, fishing net/rod details, and expressive weathered skin"
+            "weathered coastal fisherman tunic, red headband, blue beard, woven fish basket with "
+            "colorful catch, rope belt, leather sandals, and expressive weathered skin"
         ),
+        capture_pose={
+            "fishbasket": {"loc": (1.15, 0.0, 0.0)},
+        },
     ),
     **_npc_merc(
         "bird-lady",
@@ -414,21 +440,21 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
     **_npc_merc("warrior", "Warrior", "heavy bronze-and-iron chestplate armor, horned helmet, rugged cape, leather gauntlets, and battle-scarred skin", eye_tex="warrior_eye.png", expected_morphs=24),
     **_npc_merc("geologist", "Geologist", "tan field vest with pockets, magnifying spectacles, leather satchel and straps, boots, and stylized skin", eye_tex="geologist_eye.png", expected_morphs=18),
     **_npc_merc("gambler", "Gambler", "dapper striped waistcoat, brass buttons and pocket watch chain, rolled sleeves, boots, and slick stylized skin/hair", eye_tex="gambler_eye.png", expected_morphs=26),
-    **_npc_merc("billy", "Boggy Billy", "tattered swamp overalls, wide-brimmed hillbilly hat, rope belt, boots, and quirky stylized skin", eye_tex="billy_eye.png", expected_morphs=18),
+    **_npc_merc("billy", "Boggy Billy", "tattered swamp overalls, wide-brimmed hillbilly hat, rope belt, blue ceramic jug, boots, and quirky stylized skin", eye_tex="billy_eye.png", expected_morphs=18, capture_pose={"jug": {"loc": (0.45, -1.25, 0.0)}}),
     **_npc_merc("billy-sidekick", "Farthy (Billy's Hippo-Pig)", "leathery mottled swamp-hippo hide, floppy ears, snout and tusks, worn harness, and expressive eyes"),
     **_npc_merc("minershort", "Short Miner", "miner helmet with brass headlamp, dusty canvas vest, heavy work gloves and boots, and soot-smudged skin/beard", eye_tex="minershort_eye.png", expected_morphs=23),
-    **_npc_merc("minertall", "Tall Miner", "miner helmet with brass headlamp, dusty work overalls, leather tool belt, boots, and stylized skin", eye_tex="minertall_eye.png", expected_morphs=25),
-    **_npc_merc("bluesage", "Blue Sage", "cobalt-blue ornate sage robes with glowing blue eco trim, sculpted beard/hair, staff accents, and stylized skin", eye_tex="bluesage_eye.png", expected_morphs=23),
+    **_npc_merc("minertall", "Tall Miner", "miner helmet with birdcage headlamp, dusty work overalls, leather tool belt, metal shovel, boots, and stylized skin", eye_tex="minertall_eye.png", expected_morphs=25, capture_pose={"shovel1": {"loc": (0.45, -1.20, 0.0)}}),
+    **_npc_merc("bluesage", "Blue Sage", "cobalt-blue ornate sage robes with glowing blue eco trim, wooden staff with glowing crystal, sculpted beard/hair, and stylized skin", eye_tex="bluesage_eye.png", expected_morphs=23, capture_pose={"staff1": {"loc": (0.0, -1.55, 0.0)}}),
     **_npc_merc("redsage", "Red Sage", "crimson-red ornate sage robes with brass/eco trim, fierce sculpted hair/beard, and stylized skin", eye_tex="redsage_eye.png", expected_morphs=22),
-    **_npc_merc("yellowsage", "Yellow Sage", "ochre-yellow ornate sage robes with woven trim, sculpted beard/hair, and stylized weathered skin", eye_tex="yelsage_eye.png", expected_morphs=25),
+    **_npc_merc("yellowsage", "Yellow Sage", "ochre-yellow ornate sage robes with woven trim, brass vacuum-cane and eco tank, sculpted beard/hair, and stylized weathered skin", eye_tex="yelsage_eye.png", expected_morphs=25, capture_pose={"cane": {"loc": (-0.25, -0.95, 0.0)}}),
     **_npc_merc("evilbro", "Gol Acheron", "dark-eco corrupted pale skin, flowing blonde/silver hair, ornate dark purple-and-gold Precursor sorcerer robes, and metallic clasps", eye_tex="evilbro_eye.png", expected_morphs=25),
-    **_npc_merc("evilsis", "Maia Acheron", "dark-eco corrupted pale skin, sleek dark hair, ornate emerald-and-obsidian Precursor armor robes with metallic trim", eye_tex="evilbro_eye.png", expected_morphs=26),
+    **_npc_merc("evilsis", "Maia Acheron", "dark-eco corrupted pale skin, sleek dark hair, ornate emerald-and-obsidian Precursor armor robes with metallic trim", eye_tex="04_keira_eye.png", expected_morphs=26),
     **_npc_merc("flutflut", "Flut Flut", "soft feathered teal-and-cream ostrich-like bird plumage, saddle harness, expressive beak, and bright stylized eyes", eye_tex="flut_eye.png"),
 
     # ---------------- Jak 1 Bosses ----------------
-    **_mob("plant-boss-main", "Dark Eco Plant Boss", "twisted dark-eco purple and toxic green vine bark, glowing eco pustules, thorny petals, and jagged maw", category="boss"),
-    **_mob("ogreboss", "Klaww", "massive rocky volcanic ogre skin with glowing magma cracks, spiked bone/metal shoulder guards, tattered loincloth, and fierce face", category="boss"),
-    **_mob("robotboss-basic", "Precursor Robot Boss", "ancient weathered Precursor bronze and dark-steel plating with glowing cyan/red eco conduits, rivets, and battle wear", category="boss"),
+    **_mob("plant-boss-main", "Dark Eco Plant Boss", "bioluminescent pale cream-and-olive zebra-striped vine stalk, glowing icy-mint/cyan leaf collar, pale lilac-pink outer jaw, deep purple spotted inner maw, and bright yellow stalk eyes", category="boss"),
+    **_mob("ogreboss", "Klaww", "massive rocky volcanic ogre skin with glowing magma cracks, spiked bone/metal shoulder guards, tattered loincloth, and fierce face", category="boss", capture_pose={"Lshoulder": {"rot_deg": (0.0, -82.0, 0.0)}, "Rshoulder": {"rot_deg": (0.0, 82.0, 0.0)}}),
+    **_mob("robotboss-basic", "Precursor Robot Boss", "ancient weathered Precursor bronze and dark-steel plating with glowing cyan/yellow/red eco conduits, rivets, and battle wear", category="boss", capture_pose={"Lshoulder": {"rot_deg": (0.0, -82.0, 0.0)}, "Rshoulder": {"rot_deg": (0.0, 82.0, 0.0)}}),
 
     # ---------------- Jak 1 Mobs / Lurkers / Wildlife ----------------
     **_mob("babak", "Babak Lurker", "coarse charcoal-and-slate lurker fur, pale underbelly, braided leather shoulder strap and bone pendant, fierce snout, and glowing eyes"),
@@ -436,11 +462,11 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
     **_mob("aphid-lurker", "Aphid Lurker", "segmented chitinous insectoid carapace, dark lurker skin, pendant collar, and menacing mandibles"),
     **_mob("balloonlurker", "Balloon Lurker", "stitched patched hot-air balloon canopy, wooden gondola ropes, brass burners, and lurker hull trim"),
     **_mob("balloonlurker-pilot", "Balloon Lurker Pilot", "aviator goggles/cap, dark lurker fur, leather harness, and bone pendant"),
-    **_mob("bully", "Bully Lurker", "bulky spiked bronze/iron chest armor, rough grey-brown lurker hide, bone pendant, and scowling face"),
+    **_mob("bully", "Bully Lurker", "bulky spiked bronze/iron chest ring/cage, rough purple-brown lurker hide, bone pendant, and scowling face", capture_pose={"cage": {"loc": (2.30, -1.90, 0.0)}}),
     **_mob("double-lurker", "Double Lurker (Base)", "heavy-set lurker fur and armored hide, leather straps, and bone pendant"),
     **_mob("double-lurker-top", "Double Lurker (Rider)", "agile upper lurker fur, bone pendant, expressive brow, and bright eyes"),
     **_mob("driller-lurker", "Driller Lurker", "heavy steel mining drill head, riveted mechanical chassis, glowing visor lens, and dark lurker arms"),
-    **_mob("flying-lurker", "Flying Lurker", "leathery bat-like wing membranes, sleek lurker fur, glowing flight goggles/lenses, and bone pendant"),
+    **_mob("flying-lurker", "Flying Lurker", "leathery bat-like wing membranes, purple lurker fur, wooden rotor propeller and pedal cage, glowing flight goggles/lenses, and bone pendant", capture_pose={"bodprop": {"loc": (2.60, 1.80, 0.0)}, "pedalcage": {"loc": (-2.40, -0.80, 0.0)}}),
     **_mob("green-eco-lurker", "Green Eco Lurker", "translucent-look emerald-green eco slime/blob skin with subtle internal glow and lurker eyes"),
     **_mob("lurkercrab", "Lurker Crab", "hardened mottled crustacean shell, articulated crab claws, leather belt, and lurker eyes"),
     **_mob("lurkerpuppy", "Lurker Puppy", "shaggy mottled lurker fur, oversized teeth and snout, spotted hide, and fierce eyes"),
@@ -493,12 +519,24 @@ def _resolve_nano_sheet(spec: CharacterSpec, explicit: str | None = None) -> Pat
     if explicit:
         cand = Path(explicit)
         return cand.resolve() if cand.is_file() else (REPO_ROOT / cand).resolve()
-    if dirs["nano_sheet"].is_file():
-        return dirs["nano_sheet"]
-    for ext in (".jpg", ".jpeg", ".webp"):
-        cand = dirs["base"] / f"02_ortho_turnaround_nano{ext}"
-        if cand.is_file():
-            return cand
+    cands: list[Path] = []
+    if dirs["base"].is_dir():
+        for f in dirs["base"].iterdir():
+            if not f.is_file() or f.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+                continue
+            low = f.name.lower()
+            if (
+                low.startswith("02_ortho_turnaround_input")
+                or low.startswith("_cmp_")
+                or "_comparison" in low
+                or "_bad" in low
+                or "_prev" in low
+            ):
+                continue
+            cands.append(f)
+    if cands:
+        cands.sort(key=lambda p: (p.stat().st_mtime, p.name.startswith("02_ortho_turnaround_nano")), reverse=True)
+        return cands[0]
     return dirs["nano_sheet"]
 
 
@@ -576,8 +614,46 @@ def _import_clean_char(glb_path: Path):
     return arm, char_obj
 
 
+def _apply_capture_pose(arm, spec: CharacterSpec) -> None:
+    """Apply non-destructive world-space bone offsets/rotations for clean 4-view turnaround capture."""
+    import bpy
+    from mathutils import Euler, Matrix, Vector
+
+    if not spec.capture_pose or arm is None:
+        return
+    arm.data.pose_position = "POSE"
+    for pb in arm.pose.bones:
+        pb.matrix_basis = Matrix.Identity(4)
+    bpy.context.view_layer.update()
+
+    for bname, cfg in spec.capture_pose.items():
+        pb = arm.pose.bones.get(bname)
+        if pb is None:
+            pb = next((x for x in arm.pose.bones if x.name.lower() == bname.lower()), None)
+        if pb is None:
+            print(f"[{spec.char_id}:capture-pose] WARNING: bone '{bname}' not found.", flush=True)
+            continue
+        if "rot_deg" in cfg:
+            rx, ry, rz = cfg["rot_deg"]
+            M_world = arm.matrix_world @ pb.matrix
+            pivot = M_world.translation.copy()
+            R_world = (
+                Matrix.Translation(pivot)
+                @ Euler((math.radians(rx), math.radians(ry), math.radians(rz)), "XYZ").to_matrix().to_4x4()
+                @ Matrix.Translation(-pivot)
+            )
+            pb.matrix_basis = pb.matrix_basis @ (M_world.inverted() @ R_world @ M_world)
+            bpy.context.view_layer.update()
+        if "loc" in cfg:
+            dx, dy, dz = cfg["loc"]
+            M_world = arm.matrix_world @ pb.matrix
+            T_world = Matrix.Translation(Vector((float(dx), float(dy), float(dz))))
+            pb.matrix_basis = pb.matrix_basis @ (M_world.inverted() @ T_world @ M_world)
+            bpy.context.view_layer.update()
+
+
 def _detect_char_forward_and_bbox(char_obj):
-    """Detect forward axis via programmer_eye, generic eye slot, or OpenGOAL -Y default on evaluated REST mesh."""
+    """Detect forward axis via programmer_eye, generic eye slot, or OpenGOAL -Y default on evaluated mesh."""
     import bpy
     from mathutils import Vector
 
@@ -597,7 +673,7 @@ def _detect_char_forward_and_bbox(char_obj):
             mn = (eval_mesh.materials[p.material_index].name if p.material_index < len(eval_mesh.materials) and eval_mesh.materials[p.material_index] else "").lower()
             if jp.EYE_MAT_SUBSTR in mn:
                 prog_eye_pts.append(char_obj.matrix_world @ p.center)
-            elif "eye" in mn and not any(x in mn for x in ("eyebrow", "eyelash", "hateye", "eyestem", "eyelid")):
+            elif "eye" in mn and not any(x in mn for x in ("eyebrow", "eyelash", "hateye", "eyestem", "eyelid", "catchfish", "fisheye")):
                 generic_eye_pts.append(char_obj.matrix_world @ p.center)
     finally:
         eval_obj.to_mesh_clear()
@@ -985,16 +1061,20 @@ def stage_ortho_input(spec: CharacterSpec) -> list[dict]:
     dirs["base"].mkdir(parents=True, exist_ok=True)
     dirs["ortho"].mkdir(parents=True, exist_ok=True)
 
-    src_glb = RAW_DIR / spec.glb_rel
+    src_glb = _source_glb(spec)
     if not src_glb.is_file():
         raise FileNotFoundError(f"Missing GLB: {src_glb}")
 
-    _arm, char_obj = _import_clean_char(src_glb)
+    arm, char_obj = _import_clean_char(src_glb)
+    # Detect forward axis on the unposed body before capture_pose shifts props/arms
+    fwd_unposed, _c0, _bmin0, _bmax0, _span0 = _detect_char_forward_and_bbox(char_obj)
+    _apply_capture_pose(arm, spec)
     deleted_shells = _delete_shell_faces_bmesh(char_obj, spec)
     if deleted_shells:
         print(f"[{spec.char_id}:ortho-input] Removed {deleted_shells} temporary fur-shell faces for solid depth/ortho capture.", flush=True)
 
-    fwd, center, _bmin, _bmax, span = _detect_char_forward_and_bbox(char_obj)
+    _fwd_posed, center, _bmin, _bmax, span = _detect_char_forward_and_bbox(char_obj)
+    fwd = Vector((0.0, -1.0, 0.0)) if spec.char_id in ("fisher", "robotboss-basic") else fwd_unposed
     print(f"[{spec.char_id}:ortho-input] forward={tuple(round(x,3) for x in fwd)}, center={tuple(round(x,4) for x in center)}, span={tuple(round(x,4) for x in span)}", flush=True)
 
     has_col_attr, col_means = _compute_mat_color_stats(char_obj.data)
@@ -1188,7 +1268,7 @@ def _infer_pbr_rule(mname: str, tname: str, spec: CharacterSpec) -> tuple[float,
 # Stage: project-hybrid (Blender 5.3)
 # ---------------------------------------------------------------------------
 
-def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> None:
+def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[float, dict[str, float]]:
     import bpy
 
     if not nano_turn_path.is_file():
@@ -1198,9 +1278,10 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> None:
     dirs["hybrid"].mkdir(parents=True, exist_ok=True)
     meta = json.loads((dirs["ortho"] / "ortho_meta.json").read_text(encoding="utf-8"))
     mat_denom = float(meta.get("mat_denom", 31.0))
-    src_glb = RAW_DIR / spec.glb_rel
+    src_glb = _source_glb(spec)
 
-    _arm, char_obj = _import_clean_char(src_glb)
+    arm, char_obj = _import_clean_char(src_glb)
+    _apply_capture_pose(arm, spec)
     mesh = char_obj.data
     mat_names = [(m.name if m else "") for m in mesh.materials]
     has_col_attr, col_means = _compute_mat_color_stats(mesh)
@@ -1508,6 +1589,7 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> None:
         export_yup=True,
     )
     print(f"[{spec.char_id}:project-hybrid] Exported preview GLB: {dirs['preview_glb']}", flush=True)
+    return coverage, ious
 
 
 # ---------------------------------------------------------------------------
@@ -1522,7 +1604,7 @@ def stage_render_compare(spec: CharacterSpec) -> None:
     if not dirs["preview_glb"].is_file():
         raise FileNotFoundError(f"Missing {dirs['preview_glb']} — run project-hybrid first.")
 
-    src_glb = RAW_DIR / spec.glb_rel
+    src_glb = _source_glb(spec)
     eye_tex_path = EYES_DIR / spec.eye_tex if spec.eye_tex else Path("")
     stem = char_tex_stem(spec)
 
@@ -1723,6 +1805,10 @@ def stage_stage_assets(spec: CharacterSpec) -> None:
 
     dst_glb = RAW_DIR / spec.glb_rel
     dst_glb.parent.mkdir(parents=True, exist_ok=True)
+    orig_backup = dirs["base"] / f"{spec.char_id}_orig_source.glb"
+    if not orig_backup.is_file() and dst_glb.is_file():
+        shutil.copy2(dst_glb, orig_backup)
+        print(f"[{spec.char_id}:stage-assets] Saved original GLB backup -> {orig_backup}", flush=True)
     shutil.copy2(dirs["preview_glb"], dst_glb)
 
     dst_tex_dir = HYBRID_RAW_DIR / spec.char_id
@@ -1778,6 +1864,41 @@ def stage_batch_ortho(specs: list[CharacterSpec], skip_existing: bool = False) -
     if failed:
         for cid, err in failed:
             print(f"  FAIL: {cid}: {err}", flush=True)
+
+
+def stage_batch_project(specs: list[CharacterSpec]) -> None:
+    results = []
+    failed = []
+    for idx, spec in enumerate(specs, 1):
+        nano_p = _resolve_nano_sheet(spec)
+        if not nano_p.is_file():
+            print(f"[batch-project {idx}/{len(specs)}] SKIP {spec.char_id} (no nano turnaround image)", flush=True)
+            continue
+        print(f"[batch-project {idx}/{len(specs)}] START {spec.char_id} ({nano_p.name})", flush=True)
+        try:
+            cov, ious = stage_project_hybrid(spec, nano_p)
+            stage_verify_glb(spec)
+            stage_render_compare(spec)
+            results.append({
+                "char_id": spec.char_id,
+                "nano_file": nano_p.name,
+                "coverage_pct": round(cov * 100.0, 2),
+                "ious": {k: round(float(v), 4) for k, v in ious.items()},
+                "min_iou": round(min(float(v) for v in ious.values()), 4),
+                "verify_ok": True,
+            })
+        except Exception as exc:
+            failed.append({"char_id": spec.char_id, "nano_file": nano_p.name, "error": str(exc)})
+            print(f"[batch-project {idx}/{len(specs)}] FAILED {spec.char_id}: {exc}", flush=True)
+
+    summary = {"succeeded": results, "failed": failed}
+    OUT_ROOT.mkdir(parents=True, exist_ok=True)
+    (OUT_ROOT / "batch_project_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print(f"[batch-project] DONE ok={len(results)}, failed={len(failed)}", flush=True)
+    for r in results:
+        print(f"  OK {r['char_id']:18s} cov={r['coverage_pct']:5.1f}% min_iou={r['min_iou']:.3f} ious={r['ious']}", flush=True)
+    for f in failed:
+        print(f"  FAIL {f['char_id']}: {f['error']}", flush=True)
 
 
 def stage_export_prompts(specs: list[CharacterSpec]) -> None:
@@ -1839,6 +1960,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--list", action="store_true", help="List supported characters and exit")
     ap.add_argument("--char", choices=sorted(CHARACTER_REGISTRY.keys()), default="daxter")
+    ap.add_argument("--chars", default=None, help="Comma-separated character IDs for batch-ortho or batch-project")
     ap.add_argument("--category", choices=("all", "hero", "npc", "boss", "mob"), default="all")
     ap.add_argument("--skip-existing", action="store_true", help="For batch-ortho: skip entries that already have 02_ortho_turnaround_input.png")
     ap.add_argument(
@@ -1846,6 +1968,7 @@ def main() -> None:
         choices=(
             "ortho-input",
             "batch-ortho",
+            "batch-project",
             "export-prompts",
             "project-hybrid",
             "verify-glb",
@@ -1866,13 +1989,20 @@ def main() -> None:
     if not args.stage:
         ap.error("--stage is required unless --list is used.")
 
-    specs_filtered = [
-        sp for sp in CHARACTER_REGISTRY.values()
-        if args.category == "all" or sp.category == args.category
-    ]
+    if args.chars:
+        wanted = [c.strip() for c in args.chars.split(",") if c.strip()]
+        specs_filtered = [CHARACTER_REGISTRY[c] for c in wanted]
+    else:
+        specs_filtered = [
+            sp for sp in CHARACTER_REGISTRY.values()
+            if args.category == "all" or sp.category == args.category
+        ]
 
     if args.stage == "batch-ortho":
         stage_batch_ortho(specs_filtered, skip_existing=args.skip_existing)
+        return
+    if args.stage == "batch-project":
+        stage_batch_project(specs_filtered)
         return
     if args.stage == "export-prompts":
         stage_export_prompts(specs_filtered)

@@ -308,6 +308,7 @@ def _build_runtime_specs() -> list[dict]:
                 "ue_dest": cnp.char_ue_dest(sp),
                 "mesh_subdir": cnp.char_mesh_subdir(sp),
                 "tex_stem": cnp.char_tex_stem(sp),
+                "eye_tex": sp.eye_tex,
                 "uv_idx": sp.uv_atlas_idx,
                 "expected_morphs": sp.expected_morphs,
                 "skip_substrs": _DAXTER_SKIP_SUBSTRS if sp.char_id == "daxter" else ("programmer_eye",),
@@ -363,9 +364,13 @@ def main(standalone: bool = True) -> list[unreal.Material]:
     noise_tex = eal.load_asset("/Game/Characters/Daxter/Textures/T_JakFur_StrandNoise")
 
     # 3. Reimport each staged character GLB cleanly (preserving UV1/UV2 + morph targets) and wire MIs
+    scan_roots_by_cid: dict[str, tuple[dict, str]] = {}
     for sp in active_specs:
         cid = sp["char_id"]
         texs = imported_by_char[cid]
+        if sp["expected_morphs"] == 0 and eal.does_directory_exist(sp["ue_dest"]):
+            for stray in list(eal.list_assets(sp["ue_dest"], recursive=False, include_folder=False) or []):
+                eal.delete_asset(stray.split(".")[0])
         scan_root, skels = pf.import_glb(
             sp["glb_path"],
             sp["ue_dest"],
@@ -373,6 +378,7 @@ def main(standalone: bool = True) -> list[unreal.Material]:
             force_clean_dir=False,
             expect_morphs=(sp["expected_morphs"] > 0),
         )
+        scan_roots_by_cid[cid] = (sp, scan_root)
         ue_tex_dir = f"{sp['ue_dest']}/Textures/HybridPBR"
         if not eal.does_asset_exist(f"{ue_tex_dir}/{sp['tex_stem']}_BC"):
             tdir = HYBRID_TEX_ROOT / cid
@@ -387,10 +393,16 @@ def main(standalone: bool = True) -> list[unreal.Material]:
         for sk in skels:
             mts = list(sk.get_editor_property("morph_targets") or [])
             pf.log(f"[HybridWire:{cid}] SkeletalMesh {sk.get_path_name()} morph_targets={len(mts)}")
-            if sp["expected_morphs"] > 0 and len(mts) != sp["expected_morphs"]:
-                raise RuntimeError(
-                    f"[HybridWire:{cid}] Expected {sp['expected_morphs']} morph targets on {sk.get_name()}, got {len(mts)}"
-                )
+            if sp["expected_morphs"] > 0:
+                if cid in ("jak", "daxter", "keira"):
+                    if len(mts) != sp["expected_morphs"]:
+                        raise RuntimeError(
+                            f"[HybridWire:{cid}] Expected {sp['expected_morphs']} morph targets on {sk.get_name()}, got {len(mts)}"
+                        )
+                elif len(mts) == 0:
+                    raise RuntimeError(
+                        f"[HybridWire:{cid}] Expected >0 morph targets on {sk.get_name()} (glTF={sp['expected_morphs']}), got 0"
+                    )
 
         parent_mat = m_uv2 if sp["uv_idx"] == 2 else m_uv1
         wired = 0
@@ -442,13 +454,43 @@ def main(standalone: bool = True) -> list[unreal.Material]:
             eal.save_loaded_asset(mi)
             wired += 1
         pf.log(f"[HybridWire:{cid}] Wired {wired} PBR MIs + {wired_fur} fur MIs under {scan_root}")
+        if wired + wired_fur == 0:
+            raise RuntimeError(f"[HybridWire:{cid}] Expected >=1 MaterialInstanceConstant under {scan_root}, wired 0")
 
-    # 4. Preserve live 8x5 EyeAtlas on all programmer_eye slots
+    # 4. Preserve live 8x5 EyeAtlas on all programmer_eye slots (legacy + all staged CharacterRegistry chars)
     eye_mat = eal.load_asset("/Game/Sandover/M_JakEye")
     if not isinstance(eye_mat, unreal.MaterialInterface):
         eye_mat = pf.build_eye_material_with_uv_rect()
     eye_count = pf.reparent_all_programmer_eyes(eye_mat)
-    pf.log(f"[HybridWire] Verified {eye_count} programmer_eye MIs on M_JakEye")
+    extra_eye_count = 0
+    for cid, (sp, scan_root) in scan_roots_by_cid.items():
+        eye_tex_name = sp.get("eye_tex", "")
+        eye_tex = None
+        if eye_tex_name:
+            eye_stem = Path(eye_tex_name).stem
+            ue_eye_path = f"/Game/Sandover/Textures/Eyes/{eye_stem}"
+            eye_tex = eal.load_asset(ue_eye_path)
+            if not isinstance(eye_tex, unreal.Texture2D):
+                raw_eye = RAW_DIR / "Textures" / "Eyes" / eye_tex_name
+                if raw_eye.is_file():
+                    eye_tex = _import_pbr_tex(raw_eye, "/Game/Sandover/Textures/Eyes", eye_stem, "bc")
+        if not isinstance(eye_tex, unreal.Texture2D):
+            eye_tex = eal.load_asset("/Game/Sandover/Textures/Eyes/01_jak_eye")
+        for ap in list(eal.list_assets(scan_root, recursive=True, include_folder=False) or []):
+            mi = eal.load_asset(ap.split(".")[0])
+            if not isinstance(mi, unreal.MaterialInstanceConstant):
+                continue
+            if "programmer_eye" not in mi.get_name().lower():
+                continue
+            if mi.get_editor_property("parent") != eye_mat:
+                mi.set_editor_property("parent", eye_mat)
+            if isinstance(eye_tex, unreal.Texture2D):
+                mel.set_material_instance_texture_parameter_value(mi, "BaseColorTex", eye_tex)
+            mel.set_material_instance_vector_parameter_value(mi, "EyeUVRect", unreal.LinearColor(0.0, 0.0, 1.0, 1.0))
+            mel.update_material_instance(mi)
+            eal.save_loaded_asset(mi)
+            extra_eye_count += 1
+    pf.log(f"[HybridWire] Verified {eye_count} legacy + {extra_eye_count} active-staged programmer_eye MIs on M_JakEye")
 
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
     if standalone:

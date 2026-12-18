@@ -278,8 +278,8 @@ def import_glb(glb_path: Path, dest_dir: str, delete_subdir: str | None = None, 
         if isinstance(obj, unreal.SkeletalMesh):
             skels.append(obj)
 
-    # If skeletal mesh has 0 morph targets, retry explicitly via InterchangeManager with morph pipeline
-    if skels and all(len(list(sk.get_editor_property("morph_targets") or [])) == 0 for sk in skels):
+    # If skeletal mesh has 0 morph targets (and morphs are expected), retry explicitly via InterchangeManager with morph pipeline
+    if expect_morphs and skels and all(len(list(sk.get_editor_property("morph_targets") or [])) == 0 for sk in skels):
         pipe = _make_interchange_morph_pipeline()
         if pipe is not None and hasattr(unreal, "InterchangeManager"):
             try:
