@@ -1,31 +1,43 @@
 {
-    "version":  "0.1.5-alpha",
+    "version":  "0.1.6-alpha",
     "released":  "2026-12-18",
     "changed_zips":  [
-                         "00_Hotfix_Code_Binaries.zip (Lobby World Switcher + pipeline fix - run Update.cmd)",
-                         "01_Core_Project_Code_Binaries_Jak1World.zip (Fixed Daxter .uasset + 68/71 Hybrid PBR characters + Lobby Switcher)"
+                         "00_Hotfix_Code_Binaries.zip (Sharpness config, upgraded Jak in cutscenes, Dark Eco pools in gk.exe, Dark/Light Eco runtime bridge - run Update.cmd)",
+                         "01_Core_Project_Code_Binaries_Jak1World.zip (4-octave POM M_JakWorldOpaque, 4K cliffs, Area 1 PBR surfaces \u0026 5 delit characters - or developers run tools/import_remaster_assets.py)"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.5-alpha",
-    "notes":  "Fix Daxter Hybrid PBR fur-shell UV seam stretching (all 21,390 fur-shell triangles now project cleanly from single parent solid triangles with 0.0% UV stretch) + includes v0.1.4-alpha Live Trilogy Lobby World Switcher \u0026 68/71 Hybrid PBR characters.",
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.6-alpha",
+    "notes":  "Full-res 100% sharpness fix (6 GB texture pool + 16x anisotropy), 4-octave multiscale PBR + binary-refined HLSL POM 3D relief on world surfaces \u0026 4K cliffs, 5 delit main characters (Jak, Daxter, Human Daxter, Samos, Keira), upgraded Jak kept active in opening cutscenes, fixed missing Misty Island \u0026 Jak 1 Dark Eco pools (Generic2 ripple bridge export), and Jak II/III Dark \u0026 Light Eco state + 3D PBR world pipeline.",
     "screenshots":  [
                         {
-                            "src":  "assets/releases/v0.1.5-alpha/shot_01.jpg",
-                            "caption":  "marketing_01_lobby_jak1"
+                            "src":  "assets/releases/v0.1.6-alpha/shot_01.jpg",
+                            "caption":  "pom_proof_cliff"
                         },
                         {
-                            "src":  "assets/releases/v0.1.5-alpha/shot_02.jpg",
-                            "caption":  "marketing_02_lobby_jak2_haven"
+                            "src":  "assets/releases/v0.1.6-alpha/shot_02.jpg",
+                            "caption":  "verify_delit_lobby"
                         },
                         {
-                            "src":  "assets/releases/v0.1.5-alpha/shot_03.jpg",
-                            "caption":  "marketing_03_lobby_jak3_spargus"
+                            "src":  "assets/releases/v0.1.6-alpha/shot_03.jpg",
+                            "caption":  "verify_opening_dark_eco_surface"
                         },
                         {
-                            "src":  "assets/releases/v0.1.5-alpha/shot_04.jpg",
-                            "caption":  "marketing_04_sandover_hybrid_pbr"
+                            "src":  "assets/releases/v0.1.6-alpha/shot_04.jpg",
+                            "caption":  "verify_jak2_pbr_ready"
                         }
                     ],
     "recent_fixes":  [
+                         {
+                             "sha":  "7201f8b",
+                             "date":  "2026-12-18",
+                             "summary":  "Upgrade 3D PBR/POM world surfaces, 4K cliffs, 5 delit characters, Jak 1 cutscene \u0026 Dark Eco pool fixes, and Jak 2/3 Eco state support",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/7201f8b"
+                         },
+                         {
+                             "sha":  "3a04a33",
+                             "date":  "2026-12-18",
+                             "summary":  "Release v0.1.5-alpha",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/3a04a33"
+                         },
                          {
                              "sha":  "0b83bb8",
                              "date":  "2026-12-18",
@@ -61,21 +73,9 @@
                              "date":  "2026-12-18",
                              "summary":  "characters: clear remaining prop overlaps on fisher, bully, bluesage, flying-lurker turnarounds",
                              "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/7f2b0a6"
-                         },
-                         {
-                             "sha":  "19cca66",
-                             "date":  "2026-12-18",
-                             "summary":  "characters: wire 19 Hybrid PBR characters in UE 5.9 and fix 9 Jak 1 turnarounds",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/19cca66"
-                         },
-                         {
-                             "sha":  "41a7109",
-                             "date":  "2026-12-18",
-                             "summary":  "Add Hybrid 4-View PBR textures for Jak, Keira, Daxter \u0026 71-entry Jak 1 pipeline",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/41a7109"
                          }
                      ],
-    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.5-alpha/00_Hotfix_Code_Binaries.zip",
-    "hotfix_sha256":  "d674e320ec25b9172bd3c9ebba4a395f9aebb55fe315a4fe0fea9710ae133f7a",
-    "hotfix_size_mb":  14.88
+    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.6-alpha/00_Hotfix_Code_Binaries.zip",
+    "hotfix_sha256":  "4be368ac8aab20f811546ce7fe97bc7826f04089402def07cbddfd534aaa4e3a",
+    "hotfix_size_mb":  14.94
 }

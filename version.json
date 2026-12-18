@@ -1,10 +1,10 @@
 {
-    "version":  "0.1.5-alpha",
+    "version":  "0.1.6-alpha",
     "released":  "2026-12-18",
     "changed_zips":  [
-                         "00_Hotfix_Code_Binaries.zip (Lobby World Switcher + pipeline fix - run Update.cmd)",
-                         "01_Core_Project_Code_Binaries_Jak1World.zip (Fixed Daxter .uasset + 68/71 Hybrid PBR characters + Lobby Switcher)"
+                         "00_Hotfix_Code_Binaries.zip (Sharpness config, upgraded Jak in cutscenes, Dark Eco pools in gk.exe, Dark/Light Eco runtime bridge - run Update.cmd)",
+                         "01_Core_Project_Code_Binaries_Jak1World.zip (4-octave POM M_JakWorldOpaque, 4K cliffs, Area 1 PBR surfaces \u0026 5 delit characters - or developers run tools/import_remaster_assets.py)"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.5-alpha",
-    "notes":  "Fix Daxter Hybrid PBR fur-shell UV seam stretching (all 21,390 fur-shell triangles now project cleanly from single parent solid triangles with 0.0% UV stretch) + includes v0.1.4-alpha Live Trilogy Lobby World Switcher \u0026 68/71 Hybrid PBR characters."
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.6-alpha",
+    "notes":  "Full-res 100% sharpness fix (6 GB texture pool + 16x anisotropy), 4-octave multiscale PBR + binary-refined HLSL POM 3D relief on world surfaces \u0026 4K cliffs, 5 delit main characters (Jak, Daxter, Human Daxter, Samos, Keira), upgraded Jak kept active in opening cutscenes, fixed missing Misty Island \u0026 Jak 1 Dark Eco pools (Generic2 ripple bridge export), and Jak II/III Dark \u0026 Light Eco state + 3D PBR world pipeline."
 }
