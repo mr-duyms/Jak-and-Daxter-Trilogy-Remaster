@@ -1,31 +1,43 @@
 {
-    "version":  "0.1.4-alpha",
+    "version":  "0.1.5-alpha",
     "released":  "2026-12-18",
     "changed_zips":  [
-                         "00_Hotfix_Code_Binaries.zip (Lobby World Switcher + code/binary patch - run Update.cmd)",
-                         "01_Core_Project_Code_Binaries_Jak1World.zip (68/71 Hybrid PBR characters + Lobby Switcher)"
+                         "00_Hotfix_Code_Binaries.zip (Lobby World Switcher + pipeline fix - run Update.cmd)",
+                         "01_Core_Project_Code_Binaries_Jak1World.zip (Fixed Daxter .uasset + 68/71 Hybrid PBR characters + Lobby Switcher)"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.4-alpha",
-    "notes":  "Live Trilogy Lobby World Switcher (switch live 3D lobby backdrop between Jak 1 Sandover Village, Jak II Haven City Port, and Jak 3 Spargus City automatically on chapter change or via dedicated lobby buttons / [B] hotkey) + 68/71 Jak 1 Hybrid PBR remastered characters (fixed Samos, Green Eco Lurker, Seagull, Swamp Rat, Yeti).",
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.5-alpha",
+    "notes":  "Fix Daxter Hybrid PBR fur-shell UV seam stretching (all 21,390 fur-shell triangles now project cleanly from single parent solid triangles with 0.0% UV stretch) + includes v0.1.4-alpha Live Trilogy Lobby World Switcher \u0026 68/71 Hybrid PBR characters.",
     "screenshots":  [
                         {
-                            "src":  "assets/releases/v0.1.4-alpha/shot_01.jpg",
+                            "src":  "assets/releases/v0.1.5-alpha/shot_01.jpg",
                             "caption":  "marketing_01_lobby_jak1"
                         },
                         {
-                            "src":  "assets/releases/v0.1.4-alpha/shot_02.jpg",
+                            "src":  "assets/releases/v0.1.5-alpha/shot_02.jpg",
                             "caption":  "marketing_02_lobby_jak2_haven"
                         },
                         {
-                            "src":  "assets/releases/v0.1.4-alpha/shot_03.jpg",
+                            "src":  "assets/releases/v0.1.5-alpha/shot_03.jpg",
                             "caption":  "marketing_03_lobby_jak3_spargus"
                         },
                         {
-                            "src":  "assets/releases/v0.1.4-alpha/shot_04.jpg",
+                            "src":  "assets/releases/v0.1.5-alpha/shot_04.jpg",
                             "caption":  "marketing_04_sandover_hybrid_pbr"
                         }
                     ],
     "recent_fixes":  [
+                         {
+                             "sha":  "0b83bb8",
+                             "date":  "2026-12-18",
+                             "summary":  "Fix Daxter fur-shell UV_Atlas seam stretching (per-face parent triangle lookup + verify-glb guard)",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/0b83bb8"
+                         },
+                         {
+                             "sha":  "6628b85",
+                             "date":  "2026-12-18",
+                             "summary":  "Release v0.1.4-alpha",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/6628b85"
+                         },
                          {
                              "sha":  "3c65e05",
                              "date":  "2026-12-18",
@@ -61,21 +73,9 @@
                              "date":  "2026-12-18",
                              "summary":  "Add Hybrid 4-View PBR textures for Jak, Keira, Daxter \u0026 71-entry Jak 1 pipeline",
                              "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/41a7109"
-                         },
-                         {
-                             "sha":  "3e0a3ef",
-                             "date":  "2026-12-18",
-                             "summary":  "ci: add event-driven GitHub Actions playtest waitlist invite workflow",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/3e0a3ef"
-                         },
-                         {
-                             "sha":  "61c98b3",
-                             "date":  "2026-12-18",
-                             "summary":  "feat(automation): add zero-token event-driven Discord and GitHub playtest bot",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/61c98b3"
                          }
                      ],
-    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.4-alpha/00_Hotfix_Code_Binaries.zip",
-    "hotfix_sha256":  "f17b944d57846f28e598d264f44bc68c62a1775d61e05356a7d759f2e46488d4",
+    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.5-alpha/00_Hotfix_Code_Binaries.zip",
+    "hotfix_sha256":  "d674e320ec25b9172bd3c9ebba4a395f9aebb55fe315a4fe0fea9710ae133f7a",
     "hotfix_size_mb":  14.88
 }

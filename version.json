@@ -1,10 +1,10 @@
 {
-    "version":  "0.1.4-alpha",
+    "version":  "0.1.5-alpha",
     "released":  "2026-12-18",
     "changed_zips":  [
-                         "00_Hotfix_Code_Binaries.zip (Lobby World Switcher + code/binary patch - run Update.cmd)",
-                         "01_Core_Project_Code_Binaries_Jak1World.zip (68/71 Hybrid PBR characters + Lobby Switcher)"
+                         "00_Hotfix_Code_Binaries.zip (Lobby World Switcher + pipeline fix - run Update.cmd)",
+                         "01_Core_Project_Code_Binaries_Jak1World.zip (Fixed Daxter .uasset + 68/71 Hybrid PBR characters + Lobby Switcher)"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.4-alpha",
-    "notes":  "Live Trilogy Lobby World Switcher (switch live 3D lobby backdrop between Jak 1 Sandover Village, Jak II Haven City Port, and Jak 3 Spargus City automatically on chapter change or via dedicated lobby buttons / [B] hotkey) + 68/71 Jak 1 Hybrid PBR remastered characters (fixed Samos, Green Eco Lurker, Seagull, Swamp Rat, Yeti)."
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.5-alpha",
+    "notes":  "Fix Daxter Hybrid PBR fur-shell UV seam stretching (all 21,390 fur-shell triangles now project cleanly from single parent solid triangles with 0.0% UV stretch) + includes v0.1.4-alpha Live Trilogy Lobby World Switcher \u0026 68/71 Hybrid PBR characters."
 }
