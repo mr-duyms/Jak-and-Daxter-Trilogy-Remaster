@@ -212,11 +212,16 @@ def _ensure_daxter_fur_materials(noise_tex: unreal.Texture2D, force: bool = Fals
     eal.make_directory(pkg)
 
     white = eal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
-    def_nrm = (
-        eal.load_asset("/Engine/EngineMaterials/DefaultNormal")
-        if eal.does_asset_exist("/Engine/EngineMaterials/DefaultNormal")
-        else white
-    )
+    def_nrm = None
+    for cand_n in (
+        "/Engine/EngineMaterials/DefaultNormal",
+        "/Game/Characters/Jak/Textures/HybridPBR/T_Jak_Hybrid_N",
+    ):
+        if eal.does_asset_exist(cand_n):
+            def_nrm = eal.load_asset(cand_n)
+            break
+    if def_nrm is None:
+        def_nrm = white
 
     if force or not eal.does_asset_exist(under_path):
         mat = (
@@ -575,6 +580,14 @@ def main() -> None:
         log("9b/9 UserUpscaled textures wired")
     except Exception as exc:
         log(f"WARN: wire_user_upscaled_batch skipped/partial: {exc}")
+
+    try:
+        import wire_hybrid_character_pbr_ue as hybrid_wire
+
+        hybrid_wire.main(standalone=False)
+        log("9c/9 CharacterHybrid PBR textures wired")
+    except Exception as exc:
+        log(f"WARN: wire_hybrid_character_pbr_ue skipped/partial: {exc}")
 
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
     log("Remaster asset import complete.")

@@ -149,6 +149,8 @@ JakTextureTool/01_Original_Jak_Textures/
 JakTextureTool/02_UV_Guides/
 JakTextureTool/03_Reference_Jak_V3/
 JakTextureTool/04_Put_Reimagined_Textures_Here/
+JakTextureTool/05_Nano_Pipeline/
+JakTextureTool/CharacterNanoPipeline/
 
 # ---------- Included Remaster Meshes & AI-Upscaled / HD Textures ----------
 !JakHybridUE/RawAssets/Characters/
@@ -193,6 +195,11 @@ JakHybridUE/RawAssets/Textures/UpscaledHero/*
 JakHybridUE/RawAssets/Textures/UserUpscaled/*
 !JakHybridUE/RawAssets/Textures/UserUpscaled/*.png
 !JakHybridUE/RawAssets/Textures/UserUpscaled/*.json
+!JakHybridUE/RawAssets/Textures/CharacterHybrid/
+JakHybridUE/RawAssets/Textures/CharacterHybrid/*
+!JakHybridUE/RawAssets/Textures/CharacterHybrid/*/
+JakHybridUE/RawAssets/Textures/CharacterHybrid/*/*
+!JakHybridUE/RawAssets/Textures/CharacterHybrid/*/*.png
 !JakHybridUE/RawAssets/UI/
 JakHybridUE/RawAssets/UI/*
 !JakHybridUE/RawAssets/UI/OGHud/
