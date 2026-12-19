@@ -1025,7 +1025,13 @@ static bool IsInvisibleCollisionName(const FString& InName)
 {
 	const FString L = InName.ToLower();
 	return L.Contains(TEXT("col-driving")) || L.Contains(TEXT("col_driving")) ||
-		L.Contains(TEXT("col-regular")) || L.Contains(TEXT("col_regular"));
+		L.Contains(TEXT("col-regular")) || L.Contains(TEXT("col_regular")) ||
+		L.Contains(TEXT("common-transparent")) || L.Contains(TEXT("common_transparent")) ||
+		L.Contains(TEXT("coli-stand-frame")) || L.Contains(TEXT("coli_stand_frame")) ||
+		L.Contains(TEXT("anim-slot-")) || L.Contains(TEXT("anim_slot_")) ||
+		L.Contains(TEXT("kras-sign-h1")) || L.Contains(TEXT("kras_sign_h1")) ||
+		L.Contains(TEXT("kras-sign-h2")) || L.Contains(TEXT("kras_sign_h2")) ||
+		L.Contains(TEXT("kras-sign-h3")) || L.Contains(TEXT("kras_sign_h3"));
 }
 
 static void HideInvisibleCollisionMeshesInLevel(ULevel* LoadedLevel, const FString& LevelKey)

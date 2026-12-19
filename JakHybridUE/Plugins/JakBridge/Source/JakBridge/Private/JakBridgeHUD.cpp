@@ -256,17 +256,18 @@ constexpr FContinueWarpPreset kContinueWarpsJak3[] = {
 
 constexpr FContinueWarpPreset kContinueWarpsJakX[] = {
 	{ TEXT("Main Garage (menu2)"),            TEXT("menu2-start") },
-	{ TEXT("Kras City Garage (garageb)"),     TEXT("garageb-start") },
-	{ TEXT("Kras City Circuit (kras)"),       TEXT("kras-wide-start") },
-	{ TEXT("Spargus Circuit (spargusx)"),     TEXT("spargusx-start") },
-	{ TEXT("Desert Arena (desarena)"),        TEXT("desarena-start") },
+	{ TEXT("Kras City Bridge (krasw)"),       TEXT("kras-wide-start") },
+	{ TEXT("Kras City District (krasb/c)"),   TEXT("kras-wide-3") },
+	{ TEXT("Kras City Dome (krasw)"),         TEXT("kras-wide-2") },
+	{ TEXT("Dock Kras Harbor (dockkrax)"),    TEXT("dockkrax-start") },
 	{ TEXT("Frozen Speedway (snow)"),         TEXT("snow-start") },
-	{ TEXT("Atoll Circuit (atollx)"),         TEXT("atollx-start") },
-	{ TEXT("Sewer Circuit (sewerx)"),         TEXT("sewerx-start") },
-	{ TEXT("Coliseum (coliseum)"),            TEXT("coliseum-start") },
-	{ TEXT("Cliffs (cliffs)"),                TEXT("cliffs-start") },
-	{ TEXT("Haven City (haven-wide)"),        TEXT("haven-wide-start") },
-	{ TEXT("Kras City Cross (kcross)"),       TEXT("kcross-start") }
+	{ TEXT("Snow Bowl Bridge (snobowl)"),     TEXT("snobowl-1") },
+	{ TEXT("Atoll Circuit (atoll)"),          TEXT("atoll-1") },
+	{ TEXT("Coastal Cliffs (cliffs)"),        TEXT("cliffs-start") },
+	{ TEXT("Desert Arena (desarena)"),        TEXT("desarena-start") },
+	{ TEXT("Coliseum Arena (coliseum)"),      TEXT("coliseum-spawn-1") },
+	{ TEXT("Kras City Cross (kcross)"),       TEXT("kcross-start") },
+	{ TEXT("Sewer Circuit (sewerx)"),         TEXT("sewerx-start") }
 };
 
 const TCHAR* kLevelTaskNames[16] = {

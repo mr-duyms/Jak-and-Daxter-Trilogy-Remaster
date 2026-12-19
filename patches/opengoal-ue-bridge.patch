@@ -1957,6 +1957,28 @@ index 2f2e5e5a..18dc497c 100644
        std::unique_lock<std::mutex> lock(g_gfx_data->sync_mutex);
        MasterExit = RuntimeExitStatus::EXIT;
        g_gfx_data->sync_cv.notify_all();
+diff --git a/game/kernel/common/kmachine.cpp b/game/kernel/common/kmachine.cpp
+index c9088a8d..1dbff11a 100644
+--- a/game/kernel/common/kmachine.cpp
++++ b/game/kernel/common/kmachine.cpp
+@@ -11,6 +11,7 @@
+ #include "common/util/string_util.h"
+ #include "common/versions/versions.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/external/discord.h"
+ #include "game/graphics/display.h"
+ #include "game/graphics/gfx.h"
+@@ -491,6 +492,9 @@ inline u64 bool_to_symbol(const bool val) {
+ }
+ 
+ u64 pc_filter_debug_string(u32 str_ptr, u32 dist_ptr) {
++  if (g_ue_bridge_enabled && !ue_bridge_is_dev_mode()) {
++    return bool_to_symbol(true);
++  }
+   auto str = std::string(Ptr<String>(str_ptr).c()->data());
+   float dist;
+   memcpy(&dist, &dist_ptr, 4);
 diff --git a/game/kernel/jak1/kmachine.cpp b/game/kernel/jak1/kmachine.cpp
 index a258c8ba..e21e50be 100644
 --- a/game/kernel/jak1/kmachine.cpp

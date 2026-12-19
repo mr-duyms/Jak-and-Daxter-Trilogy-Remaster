@@ -115,6 +115,16 @@ MASKED_KEYWORDS = (
     "chain",
     "wire",
     "mesh",
+    "grass",
+    "twig",
+    "weed",
+    "canopy",
+    "treetop",
+    "banner",
+    "grill",
+    "lilly",
+    "fray",
+    "palm",
 )
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -640,7 +650,16 @@ def build_streaming_level(game: str, lvl: str, src_glb: Path, opaque_mat, masked
     reset_or_create_level(sub_path)
     placed = 0
     skipped_col = 0
-    col_tokens = ("col-driving", "col_driving", "col-regular", "col_regular")
+    col_tokens = (
+        "col-driving", "col_driving",
+        "col-regular", "col_regular",
+        "common-transparent", "common_transparent",
+        "coli-stand-frame", "coli_stand_frame",
+        "anim-slot-", "anim_slot_",
+        "kras-sign-h1", "kras_sign_h1",
+        "kras-sign-h2", "kras_sign_h2",
+        "kras-sign-h3", "kras_sign_h3",
+    )
     for sm in meshes:
         sm_name_low = sm.get_name().lower()
         is_col = any(tok in sm_name_low for tok in col_tokens)
