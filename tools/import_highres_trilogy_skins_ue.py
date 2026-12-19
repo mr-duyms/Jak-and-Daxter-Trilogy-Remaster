@@ -73,15 +73,15 @@ IMPORT_TARGETS: list[tuple[str, str, str, str, str]] = [
     ("jakx", "keira.glb", "/Game/JakX/MercActors/keira", "04_keira_eye", "04_keira_eye"),
     ("jakx", "ashelin.glb", "/Game/JakX/MercActors/ashelin", "ashelin_eye", "ashelin_eye"),
     ("jakx", "klever.glb", "/Game/JakX/MercActors/klever", "kleever_eye", "kleever_eye"),
-    ("jakx", "raceblitz.glb", "/Game/JakX/MercActors/raceblitz", "", ""),
-    ("jakx", "racerayn.glb", "/Game/JakX/MercActors/racerayn", "", ""),
-    ("jakx", "razer.glb", "/Game/JakX/MercActors/razer", "", ""),
+    ("jakx", "raceblitz.glb", "/Game/JakX/MercActors/raceblitz", "gtblitz_eye", "gtblitz_eye"),
+    ("jakx", "racerayn.glb", "/Game/JakX/MercActors/racerayn", "rayn_eye", "rayn_eye"),
+    ("jakx", "razer.glb", "/Game/JakX/MercActors/razer", "razer_eye", "razer_eye"),
     ("jakx", "racesig.glb", "/Game/JakX/MercActors/racesig", "sig_eye", "sig_eye"),
     ("jakx", "racetorn.glb", "/Game/JakX/MercActors/racetorn", "torn_eye", "torn_eye"),
     ("jakx", "pecker-driver.glb", "/Game/JakX/MercActors/pecker-driver", "pecker_eye", "pecker_eye"),
-    ("jakx", "thuga-low.glb", "/Game/JakX/MercActors/thuga-low", "", ""),
-    ("jakx", "thugb-low.glb", "/Game/JakX/MercActors/thugb-low", "", ""),
-    ("jakx", "thugc-low.glb", "/Game/JakX/MercActors/thugc-low", "", ""),
+    ("jakx", "thuga-low.glb", "/Game/JakX/MercActors/thuga-low", "thuga_eye", "thuga_eye"),
+    ("jakx", "thugb-low.glb", "/Game/JakX/MercActors/thugb-low", "thuga_eye", "thuga_eye"),
+    ("jakx", "thugc-low.glb", "/Game/JakX/MercActors/thugc-low", "thugc_eye", "thugc_eye"),
     ("jakx", "ur-86-low.glb", "/Game/JakX/MercActors/ur-86-low", "", ""),
     ("jakx", "jak.glb", "/Game/JakX/MercActors/jak", "01_jak_eye", "01_jak_eye"),
     ("jakx", "jakb.glb", "/Game/JakX/MercActors/jakb", "01_jak_eye", "01_jak_eye"),
@@ -270,6 +270,60 @@ def import_and_wire_one(
     return skel_cnt > 0
 
 
+# Existing Jak X UE folders whose programmer_eye MIs need static eye texture wiring
+# (covers both the 6 re-bound high-res drivers and the 5 unique drivers without *-hr-cred models)
+JAKX_EXISTING_EYE_FIXUPS: dict[str, tuple[str, str]] = {
+    "/Game/JakX/MercActors/raceblitz": ("gtblitz_eye", "gtblitz_eye"),
+    "/Game/JakX/MercActors/racerayn": ("rayn_eye", "rayn_eye"),
+    "/Game/JakX/MercActors/razer": ("razer_eye", "razer_eye"),
+    "/Game/JakX/MercActors/thuga-low": ("thuga_eye", "thuga_eye"),
+    "/Game/JakX/MercActors/thugb-low": ("thuga_eye", "thuga_eye"),
+    "/Game/JakX/MercActors/thugc-low": ("thugc_eye", "thugc_eye"),
+    "/Game/JakX/MercActors/ratchet": ("ratchet_eye", "ratchet_eye"),
+    "/Game/JakX/MercActors/osmo": ("osmo_eye", "osmo_eye"),
+    "/Game/JakX/MercActors/taryn": ("taryn_eye", "taryn_eye"),
+    "/Game/JakX/MercActors/ximon": ("ximon_eye", "ximon_eye"),
+    "/Game/JakX/MercActors/kaeden": ("kaeden_eye", "kaeden_eye"),
+}
+
+
+def apply_existing_eye_fixups(
+    fixups: dict[str, tuple[str, str]],
+    eye_mat,
+    eye_tex_map: dict[str, unreal.Texture2D],
+) -> int:
+    total_wired = 0
+    for dest_dir, (eye_l, eye_r) in fixups.items():
+        if not eal.does_directory_exist(dest_dir):
+            log(f"WARN: Eye fixup dir missing: {dest_dir}")
+            continue
+        wired = 0
+        for ap in list(eal.list_assets(dest_dir, recursive=True, include_folder=False) or []):
+            obj = eal.load_asset(ap.split(".")[0])
+            if not isinstance(obj, unreal.MaterialInstanceConstant):
+                continue
+            low = obj.get_name().lower()
+            if "programmer_eye" not in low:
+                continue
+            is_right = "right" in low
+            eye_key = (eye_r if is_right else eye_l).lower()
+            eye_tex = eye_tex_map.get(eye_key)
+            if eye_tex is None:
+                log(f"WARN: Missing eye tex {eye_key!r} for {obj.get_path_name()}")
+                continue
+            obj.set_editor_property("parent", eye_mat)
+            mel.set_material_instance_texture_parameter_value(obj, "BaseColorTex", eye_tex)
+            mel.set_material_instance_vector_parameter_value(
+                obj, "EyeUVRect", unreal.LinearColor(0.0, 0.0, 1.0, 1.0)
+            )
+            mel.update_material_instance(obj)
+            eal.save_loaded_asset(obj)
+            wired += 1
+        total_wired += wired
+        log(f"EYES {dest_dir:44s} | wired={wired} ({eye_l})")
+    return total_wired
+
+
 def main() -> int:
     opaque_mat = eal.load_asset("/Game/Sandover/M_JakWorldOpaque")
     masked_mat = eal.load_asset("/Game/Sandover/M_JakWorldMasked")
@@ -283,6 +337,13 @@ def main() -> int:
     eye_tex_map = import_eye_textures()
 
     only_game = os.environ.get("JAK_IMPORT_GAME", "").strip().lower()
+    eyes_only = os.environ.get("JAK_EYES_ONLY", "0").strip() == "1"
+    if eyes_only:
+        wired = apply_existing_eye_fixups(JAKX_EXISTING_EYE_FIXUPS, eye_mat, eye_tex_map)
+        unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+        log(f"=== EYES-ONLY FIXUP COMPLETE: {wired} eye MIs wired across {len(JAKX_EXISTING_EYE_FIXUPS)} dirs ===")
+        return 0 if wired > 0 else 1
+
     only_names_raw = os.environ.get("JAK_IMPORT_ONLY", "").strip().lower()
     only_names = {x.strip() for x in only_names_raw.split(",") if x.strip()}
     targets = [
@@ -297,6 +358,13 @@ def main() -> int:
     for game, glb_name, dest_dir, eye_l, eye_r in targets:
         if import_and_wire_one(game, glb_name, dest_dir, eye_l, eye_r, opaque_mat, masked_mat, eye_mat, eye_tex_map):
             ok_cnt += 1
+
+    if not only_names and only_game in ("", "jakx"):
+        apply_existing_eye_fixups(
+            {k: v for k, v in JAKX_EXISTING_EYE_FIXUPS.items() if k.endswith(("/ratchet", "/osmo", "/taryn", "/ximon", "/kaeden"))},
+            eye_mat,
+            eye_tex_map,
+        )
 
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
     log(f"=== HIGHRES IMPORT COMPLETE: {ok_cnt}/{len(targets)} imported & wired (filter={only_game or 'all'}) ===")

@@ -76,7 +76,7 @@ def build_jakx_registry() -> tuple[dict[str, cnp.CharacterSpec], dict[str, tcp.T
     add(tcp._spec(
         GAME_KEY, "ratchet", "Guest Lombax Racer",
         "stylized golden-tan fur with warm tiger stripes along the tall pointed ears and head, crisp aviator pilot cap with dark goggles, rugged slate-and-amber armored racing harness, and fingerless pilot gloves",
-        model_key="ratchet", category="hero", eye_tex="", front_cam_dist=3.0,
+        model_key="ratchet", category="hero", eye_tex="ratchet_eye.png", front_cam_dist=3.0,
     ))
 
     # --- Main Cast & Allies (9) ---
@@ -112,34 +112,34 @@ def build_jakx_registry() -> tuple[dict[str, cnp.CharacterSpec], dict[str, tcp.T
     add(tcp._spec(
         GAME_KEY, "ray-hr-cred", "Crime Boss Heir Racer",
         "stylized fair skin, dark olive aviator cap and goggles, tailored sage-green cropped jacket with high collar, light olive riding trousers, leather belt, and tall brown lace-up boots",
-        model_key="ray-hr-cred", category="npc", eye_tex="",
+        model_key="ray-hr-cred", category="npc", eye_tex="rayn_eye.png",
     ))
     add(tcp._spec(
         GAME_KEY, "osmo", "Desert Outpost Racer",
         "stout elder mechanic with weathered fair skin, full white beard and swept white hair, emerald-green collared shirt under olive denim overalls with brass buttons, and sturdy brown boots",
-        model_key="osmo", category="npc", eye_tex="", front_cam_dist=3.0,
+        model_key="osmo", category="npc", eye_tex="osmo_eye.png", front_cam_dist=3.0,
     ))
     add(tcp._spec(
         GAME_KEY, "taryn", "City Resistance Racer",
         "warm stylized skin, swept slate-blue hair, fitted crimson sleeveless crop top, charcoal utility trousers with strapped knee guards, leather gloves, and crimson-trimmed boots",
-        model_key="taryn", category="npc", eye_tex="", front_cam_dist=3.0,
+        model_key="taryn", category="npc", eye_tex="taryn_eye.png", front_cam_dist=3.0,
     ))
     add(tcp._spec(
         GAME_KEY, "ximon", "Kras City Racer",
         "stylized fair skin, blonde ponytail under a crimson-and-tan cap, fitted teal short-sleeved racing tee, olive cargo shorts with utility belt, and dark strapped sandals",
-        model_key="ximon", category="npc", eye_tex="", front_cam_dist=3.0,
+        model_key="ximon", category="npc", eye_tex="ximon_eye.png", front_cam_dist=3.0,
     ))
 
     # --- Antagonists & Rival Racers (7) ---
     add(tcp._spec(
         GAME_KEY, "gtb-hr-cred", "Championship Host & Rival",
         "polished stylized skin, neatly combed blonde hair, flamboyant violet-purple pinstripe racing suit jacket with golden lapel trim, matching tailored trousers, orange necktie, and brown dress boots",
-        model_key="gtb-hr-cred", category="boss", eye_tex="",
+        model_key="gtb-hr-cred", category="boss", eye_tex="gtblitz_eye.png",
     ))
     add(tcp._spec(
         GAME_KEY, "raz-hr-cred", "Crimson-Coated Rival",
         "pale stylized skin, swept jet-black hair, tailored crimson long coat with dark collar and gold crest lapel, black fitted trousers, strapped gauntlets, and brown leather boots",
-        model_key="raz-hr-cred", category="boss", eye_tex="",
+        model_key="raz-hr-cred", category="boss", eye_tex="razer_eye.png",
     ))
     add(tcp._spec(
         GAME_KEY, "ur8-hr-cred", "Heavy Battle Drone Racer",
@@ -149,22 +149,22 @@ def build_jakx_registry() -> tuple[dict[str, cnp.CharacterSpec], dict[str, tcp.T
     add(tcp._spec(
         GAME_KEY, "kaeden", "Rival Syndicate Racer",
         "stern pale stylized skin, tall pointed ears, dark swept hood over flowing floor-length slate-blue draped robe revealing warm orange inner sleeves",
-        model_key="kaeden", category="boss", eye_tex="", front_cam_dist=3.0,
+        model_key="kaeden", category="boss", eye_tex="kaeden_eye.png", front_cam_dist=3.0,
     ))
     add(tcp._spec(
         GAME_KEY, "tha-hr-cred", "Syndicate Enforcer A",
         "rugged stylized skin, stitched dark leather mask and metal brow strap, heavy matte-charcoal armored vest, brass buckles, cargo trousers, and heavy treaded boots",
-        model_key="tha-hr-cred", category="boss", eye_tex="",
+        model_key="tha-hr-cred", category="boss", eye_tex="thuga_eye.png",
     ))
     add(tcp._spec(
         GAME_KEY, "thb-hr-cred", "Syndicate Enforcer B",
         "rugged stylized skin, riveted dark leather face mask with metallic straps, broad olive-and-iron plated jacket, leather utility harness, and sturdy boots",
-        model_key="thb-hr-cred", category="boss", eye_tex="",
+        model_key="thb-hr-cred", category="boss", eye_tex="thuga_eye.png",
     ))
     add(tcp._spec(
         GAME_KEY, "thc-hr-cred", "Syndicate Enforcer C",
         "rugged stylized skin, scarred brow above dark leather mask and metallic clasps, layered slate-and-brown racing armor, stitched leather straps, and reinforced boots",
-        model_key="thc-hr-cred", category="boss", eye_tex="",
+        model_key="thc-hr-cred", category="boss", eye_tex="thugc_eye.png",
     ))
 
     # --- City Cast (2) ---
