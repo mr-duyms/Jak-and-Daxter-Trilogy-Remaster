@@ -225,18 +225,23 @@ def reparent_directory_materials(root_dir: str, opaque_mat, masked_mat, eye_mat=
             continue
         low = obj.get_name().lower()
         base_tex = _extract_mi_base_texture(obj)
-        if base_tex is None:
-            sk_cnt += 1
-            continue
         if "programmer_eye" in low and eye_mat is not None:
             target_parent = eye_mat
         else:
+            if base_tex is None:
+                sk_cnt += 1
+                continue
             is_masked = ("envmap" not in low) and any(kw in low for kw in MASKED_KEYWORDS)
             target_parent = masked_mat if is_masked else opaque_mat
         if obj.get_editor_property("parent") != target_parent:
             obj.set_editor_property("parent", target_parent)
-        mel.set_material_instance_texture_parameter_value(obj, "BaseColorTex", base_tex)
-        if target_parent != eye_mat:
+        if base_tex is not None:
+            mel.set_material_instance_texture_parameter_value(obj, "BaseColorTex", base_tex)
+        if target_parent == eye_mat:
+            mel.set_material_instance_vector_parameter_value(
+                obj, "EyeUVRect", unreal.LinearColor(0.0, 0.0, 1.0, 1.0)
+            )
+        else:
             rough_val = 0.85 if any(k in low for k in ("sand", "ground", "dirt", "grass", "rock", "snow", "desert", "stone")) else 0.70
             mel.set_material_instance_scalar_parameter_value(obj, "Roughness", rough_val)
         if "/authentic/" in root_dir.lower() and isinstance(base_tex, unreal.Texture2D):
@@ -608,6 +613,12 @@ def discover_unique_merc_glbs(game: str) -> dict[str, Path]:
                 continue
             key = p.stem[:-5].lower()
             chosen[key] = p
+    # Prefer pre-bound high-res cutscene swaps (tools/rebind_highres_trilogy_characters.py) when present
+    hr_dir = REPO_ROOT / "JakHybridUE" / "RawAssets" / "HighResTrilogy" / game
+    if hr_dir.is_dir():
+        for p in sorted(hr_dir.glob("*.glb")):
+            if p.stat().st_size >= 512:
+                chosen[p.stem.lower()] = p
     return chosen
 
 

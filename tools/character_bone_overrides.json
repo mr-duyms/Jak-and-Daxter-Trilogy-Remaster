@@ -8,6 +8,69 @@
         "collarR": 0.0,
         "LshoulderPad": 1.0
       }
+    },
+    {
+      "match": "sage_morphs_ue",
+      "bones": {
+        "beard": 0.0,
+        "beard_lip": 0.0,
+        "belly": 0.0,
+        "ponytailBASE": 0.0
+      }
+    },
+    {
+      "match": "sage-bluehut",
+      "bones": {
+        "beard": 0.0,
+        "beard_lip": 0.0,
+        "belly": 0.0,
+        "ponytailBASE": 0.0
+      }
+    },
+    {
+      "match": "sage-village3",
+      "bones": {
+        "beard": 0.0,
+        "beard_lip": 0.0,
+        "belly": 0.0,
+        "ponytailBASE": 0.0
+      }
+    },
+    {
+      "match": "jak2/mercactors/samos",
+      "bones": {
+        "beard": 0.0,
+        "beard_lip": 0.0,
+        "belly": 0.0,
+        "ponytailBASE": 0.0
+      }
+    },
+    {
+      "match": "jak2/mercactors/crimson-guard/",
+      "bones": {
+        "Larmplate": 0.0,
+        "Rarmplate": 0.0
+      }
+    },
+    {
+      "match": "jak2/mercactors/crimson-guard-lowres",
+      "bones": {
+        "Larmplate": 0.0,
+        "Rarmplate": 0.0
+      }
+    },
+    {
+      "match": "jak2/mercactors/kor",
+      "bones": {
+        "bagB": 0.0
+      }
+    },
+    {
+      "match": "jak3/mercactors/crimson-guard",
+      "bones": {
+        "Larmplate": 0.0,
+        "Rarmplate": 0.0
+      }
     }
   ]
 }
