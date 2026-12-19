@@ -22,6 +22,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
 #include "GenericPlatform/GenericPlatformMisc.h"
 #include "HAL/IConsoleManager.h"
@@ -1020,6 +1021,76 @@ static void GatherHubHorizonNeighbors(EJakGameId GameId, const FString& PrimaryL
 	}
 }
 
+static bool IsInvisibleCollisionName(const FString& InName)
+{
+	const FString L = InName.ToLower();
+	return L.Contains(TEXT("col-driving")) || L.Contains(TEXT("col_driving")) ||
+		L.Contains(TEXT("col-regular")) || L.Contains(TEXT("col_regular"));
+}
+
+static void HideInvisibleCollisionMeshesInLevel(ULevel* LoadedLevel, const FString& LevelKey)
+{
+	if (!LoadedLevel)
+	{
+		return;
+	}
+	int32 HiddenCount = 0;
+	for (AActor* Act : LoadedLevel->Actors)
+	{
+		AStaticMeshActor* SMA = Cast<AStaticMeshActor>(Act);
+		if (!SMA)
+		{
+			continue;
+		}
+		UStaticMeshComponent* SMC = SMA->GetStaticMeshComponent();
+		if (!SMC)
+		{
+			continue;
+		}
+		bool bShouldHide = IsInvisibleCollisionName(SMA->GetName()) || IsInvisibleCollisionName(SMA->GetActorNameOrLabel());
+		if (!bShouldHide)
+		{
+			if (UStaticMesh* SM = SMC->GetStaticMesh())
+			{
+				bShouldHide = IsInvisibleCollisionName(SM->GetName());
+			}
+		}
+		if (!bShouldHide)
+		{
+			const int32 NumMats = SMC->GetNumMaterials();
+			int32 CheckedMats = 0;
+			int32 ColMats = 0;
+			for (int32 i = 0; i < NumMats; ++i)
+			{
+				if (UMaterialInterface* Mat = SMC->GetMaterial(i))
+				{
+					++CheckedMats;
+					if (IsInvisibleCollisionName(Mat->GetName()))
+					{
+						++ColMats;
+					}
+				}
+			}
+			if (CheckedMats > 0 && ColMats == CheckedMats)
+			{
+				bShouldHide = true;
+			}
+		}
+		if (bShouldHide)
+		{
+			SMA->SetActorHiddenInGame(true);
+			SMA->SetActorEnableCollision(false);
+			SMC->SetVisibility(false, true);
+			SMC->SetCastShadow(false);
+			++HiddenCount;
+		}
+	}
+	if (HiddenCount > 0)
+	{
+		UE_LOG(LogJakBridge, Log, TEXT("Hid %d invisible collision mesh(es) in L_%s"), HiddenCount, *LevelKey);
+	}
+}
+
 void AJakBridgeWorldManager::SyncStreamingLevels(const JakBridgeFrameSlot& Frame)
 {
 	UWorld* World = GetWorld();
@@ -1153,6 +1224,11 @@ void AJakBridgeWorldManager::SyncStreamingLevels(const JakBridgeFrameSlot& Frame
 			}
 #endif
 			UE_LOG(LogJakBridge, Log, TEXT("Sublevel visible: L_%s"), *Pair.Key);
+			if (ActiveGameId == EJakGameId::JakX)
+			{
+				HideInvisibleCollisionMeshesInLevel(Stream->GetLoadedLevel(), Pair.Key);
+				LastSkyRecaptureHour = -100.0f;
+			}
 			SetFoliageDensityMode(FoliageDensityMode);
 		}
 	}
@@ -1488,25 +1564,25 @@ void AJakBridgeWorldManager::UpdateBiomeAtmosphere(const JakBridgeFrameSlot& Fra
 	{
 		if (Primary.StartsWith(TEXT("snow")) || Primary.StartsWith(TEXT("snobowl")) || Primary.StartsWith(TEXT("ice")))
 		{
-			SunInt = 6.2f; SunCol = FLinearColor(0.92f, 0.96f, 1.0f); SkyInt = 1.75f;
-			FogDen = 0.00060f; FogFalloff = 0.14f; FogStartDist = 4200.0f;
-			FogCol = FLinearColor(0.68f, 0.78f, 0.92f); DirInscatterCol = FLinearColor(0.84f, 0.92f, 1.00f);
-			ExpBias = 0.20f;
+			SunInt = 7.4f; SunCol = FLinearColor(0.94f, 0.97f, 1.0f); SkyInt = 2.15f;
+			FogDen = 0.00052f; FogFalloff = 0.14f; FogStartDist = 4200.0f;
+			FogCol = FLinearColor(0.72f, 0.82f, 0.96f); DirInscatterCol = FLinearColor(0.88f, 0.94f, 1.00f);
+			ExpBias = 0.55f;
 		}
 		else if (Primary.StartsWith(TEXT("des")) || Primary.StartsWith(TEXT("spargus")) || Primary.StartsWith(TEXT("canyon")))
 		{
-			SunInt = 7.5f; SunCol = FLinearColor(1.0f, 0.90f, 0.74f); SkyInt = 1.65f;
-			FogDen = 0.00052f; FogFalloff = 0.13f; FogStartDist = 4600.0f;
-			FogCol = FLinearColor(0.80f, 0.60f, 0.38f); DirInscatterCol = FLinearColor(1.00f, 0.82f, 0.52f);
-			ExpBias = 0.20f;
+			SunInt = 8.0f; SunCol = FLinearColor(1.0f, 0.91f, 0.76f); SkyInt = 2.00f;
+			FogDen = 0.00048f; FogFalloff = 0.13f; FogStartDist = 4600.0f;
+			FogCol = FLinearColor(0.82f, 0.64f, 0.42f); DirInscatterCol = FLinearColor(1.00f, 0.84f, 0.56f);
+			ExpBias = 0.48f;
 		}
 		else
 		{
-			// Kras City / Garage / Neon combat circuits
-			SunInt = 4.8f; SunCol = FLinearColor(1.0f, 0.86f, 0.76f); SkyInt = 1.45f;
-			FogDen = 0.00065f; FogFalloff = 0.15f; FogStartDist = 3600.0f;
-			FogCol = FLinearColor(0.32f, 0.36f, 0.48f); DirInscatterCol = FLinearColor(0.96f, 0.48f, 0.36f);
-			ExpBias = 0.32f;
+			// Kras City / Garage / Neon combat circuits (lifted to compensate for dark PS2 COLOR_0 vertex colors)
+			SunInt = 6.8f; SunCol = FLinearColor(1.0f, 0.90f, 0.80f); SkyInt = 2.10f;
+			FogDen = 0.00055f; FogFalloff = 0.15f; FogStartDist = 3800.0f;
+			FogCol = FLinearColor(0.46f, 0.50f, 0.62f); DirInscatterCol = FLinearColor(1.00f, 0.64f, 0.44f);
+			ExpBias = 0.68f;
 		}
 	}
 
@@ -1531,7 +1607,14 @@ void AJakBridgeWorldManager::UpdateBiomeAtmosphere(const JakBridgeFrameSlot& Fra
 			FC->SetDirectionalInscatteringColor(DirInscatterCol);
 		}
 	}
-	UE_LOG(LogJakBridge, Log, TEXT("[Biome] Switched atmosphere for primary level '%s' (Ocean=%d)"), *Primary, bHasCoastalLevel ? 1 : 0);
+	if (ActiveGameId == EJakGameId::JakX)
+	{
+		UE_LOG(LogJakBridge, Log, TEXT("[Biome] Switched atmosphere for primary level '%s' (Ocean=%d, ToD=%.2f)"), *Primary, bHasCoastalLevel ? 1 : 0, Frame.world.time_of_day);
+	}
+	else
+	{
+		UE_LOG(LogJakBridge, Log, TEXT("[Biome] Switched atmosphere for primary level '%s' (Ocean=%d)"), *Primary, bHasCoastalLevel ? 1 : 0);
+	}
 }
 
 void AJakBridgeWorldManager::UpdateSunFromTimeOfDay(float TimeOfDayHours)
@@ -1580,16 +1663,24 @@ void AJakBridgeWorldManager::UpdateSunFromTimeOfDay(float TimeOfDayHours)
 		GoldenW = FMath::Sin(FMath::Clamp((Hour - 17.0f) / 2.75f, 0.0f, 1.0f) * PI);
 	}
 
+	// Jak X: never let the sun drop below the horizon into a pitch-black sky void or crush
+	// the dark PS2 vertex colors into muddy darkness (keep Jak 1–3 behavior unchanged).
+	const bool bIsJakX = (ActiveGameId == EJakGameId::JakX);
+	const float EffDayW = bIsJakX ? FMath::Max(DayW, 0.52f) : DayW;
+	const float EffGoldenW = bIsJakX ? FMath::Max(GoldenW, (1.0f - DayW) * 0.65f) : GoldenW;
+
 	// Cross horizon cleanly: at night SunPitch goes positive (+18 deg) so SkyAtmosphere renders dark night sky!
 	const float DayArcFrac = FMath::Clamp((Hour - 5.5f) / 14.0f, 0.0f, 1.0f);
 	const float HighDayPitch = -(20.0f + FMath::Sin(DayArcFrac * PI) * 38.0f);
-	const float SunPitch = FMath::Lerp(18.0f, HighDayPitch, DayW);
+	const float SunPitch = bIsJakX
+		? FMath::Lerp(-10.0f, HighDayPitch, EffDayW)
+		: FMath::Lerp(18.0f, HighDayPitch, DayW);
 	const float SunYaw = (Hour / 24.0f) * 360.0f - 135.0f;
 	CachedSunLight->SetActorRotation(FRotator(SunPitch, SunYaw, 0.0f));
 
 	const FLinearColor DuskCol(1.0f, 0.56f, 0.28f);
-	const FLinearColor DayWarmCol = FMath::Lerp(BiomeSunCol, DuskCol, GoldenW * 0.72f);
-	LightComp->SetIntensity(BiomeSunInt * DayW);
+	const FLinearColor DayWarmCol = FMath::Lerp(BiomeSunCol, DuskCol, EffGoldenW * 0.72f);
+	LightComp->SetIntensity(BiomeSunInt * EffDayW);
 	LightComp->SetLightColor(DayWarmCol);
 
 	const float NightW = 1.0f - DayW;
@@ -1597,7 +1688,7 @@ void AJakBridgeWorldManager::UpdateSunFromTimeOfDay(float TimeOfDayHours)
 	{
 		if (UDirectionalLightComponent* MC = Cast<UDirectionalLightComponent>(Moon->GetLightComponent()))
 		{
-			MC->SetIntensity(1.45f * NightW);
+			MC->SetIntensity((bIsJakX ? 1.60f : 1.45f) * NightW);
 			Moon->SetActorRotation(FRotator(-42.0f, SunYaw + 170.0f, 0.0f));
 		}
 	}
@@ -1606,7 +1697,9 @@ void AJakBridgeWorldManager::UpdateSunFromTimeOfDay(float TimeOfDayHours)
 	{
 		if (USkyLightComponent* SLC = Sky->GetLightComponent())
 		{
-			const float TargetSkyInt = FMath::Lerp(FMath::Max(0.26f, BiomeSkyInt * 0.22f), BiomeSkyInt, DayW);
+			const float TargetSkyInt = bIsJakX
+				? FMath::Lerp(FMath::Max(1.20f, BiomeSkyInt * 0.62f), BiomeSkyInt, EffDayW)
+				: FMath::Lerp(FMath::Max(0.26f, BiomeSkyInt * 0.22f), BiomeSkyInt, DayW);
 			SLC->SetIntensity(TargetSkyInt);
 			if (FMath::Abs(Hour - LastSkyRecaptureHour) > 0.35f)
 			{
@@ -1622,8 +1715,8 @@ void AJakBridgeWorldManager::UpdateSunFromTimeOfDay(float TimeOfDayHours)
 		{
 			const FLinearColor NightFog(0.015f, 0.028f, 0.075f);
 			const FLinearColor NightDir(0.10f, 0.18f, 0.42f);
-			FLinearColor OutFog = FMath::Lerp(NightFog, FMath::Lerp(BiomeFogCol, FLinearColor(0.86f, 0.54f, 0.36f), GoldenW * 0.55f), DayW);
-			FLinearColor OutDir = FMath::Lerp(NightDir, FMath::Lerp(BiomeDirInscatterCol, DuskCol, GoldenW * 0.65f), DayW);
+			FLinearColor OutFog = FMath::Lerp(NightFog, FMath::Lerp(BiomeFogCol, FLinearColor(0.86f, 0.54f, 0.36f), EffGoldenW * 0.55f), EffDayW);
+			FLinearColor OutDir = FMath::Lerp(NightDir, FMath::Lerp(BiomeDirInscatterCol, DuskCol, EffGoldenW * 0.65f), EffDayW);
 			FC->SetFogInscatteringColor(OutFog);
 			FC->SetDirectionalInscatteringColor(OutDir);
 		}
@@ -1633,7 +1726,9 @@ void AJakBridgeWorldManager::UpdateSunFromTimeOfDay(float TimeOfDayHours)
 	{
 		PPV->Settings.bOverride_AutoExposureBias = true;
 		const float UserDelta = bHasUserPostOverrides ? (UserExposureBias - 0.25f) : 0.0f;
-		const float TargetExp = FMath::Lerp(BiomeExpBias - 0.35f, BiomeExpBias, DayW) + UserDelta;
+		const float TargetExp = (bIsJakX
+			? FMath::Lerp(BiomeExpBias - 0.05f, BiomeExpBias, EffDayW)
+			: FMath::Lerp(BiomeExpBias - 0.35f, BiomeExpBias, DayW)) + UserDelta;
 		PPV->Settings.AutoExposureBias = TargetExp;
 		if (VisualGradePreset != 0)
 		{

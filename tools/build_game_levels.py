@@ -639,7 +639,18 @@ def build_streaming_level(game: str, lvl: str, src_glb: Path, opaque_mat, masked
     sub_path = f"/Game/{ue_ns}/Maps/Levels/L_{lvl}"
     reset_or_create_level(sub_path)
     placed = 0
+    skipped_col = 0
+    col_tokens = ("col-driving", "col_driving", "col-regular", "col_regular")
     for sm in meshes:
+        sm_name_low = sm.get_name().lower()
+        is_col = any(tok in sm_name_low for tok in col_tokens)
+        if not is_col:
+            sm_mats = [m for m in (sm.static_materials or []) if m and m.material_interface]
+            if sm_mats and all(any(tok in m.material_interface.get_name().lower() for tok in col_tokens) for m in sm_mats):
+                is_col = True
+        if is_col:
+            skipped_col += 1
+            continue
         act = actor_sub.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0.0, 0.0, 0.0), unreal.Rotator(0.0, 0.0, 0.0))
         if act:
             comp = act.static_mesh_component
@@ -650,7 +661,7 @@ def build_streaming_level(game: str, lvl: str, src_glb: Path, opaque_mat, masked
             act.set_folder_path(f"{ue_ns}/Authentic/{lvl}")
             placed += 1
     save_current_level_and_dirty()
-    print(f"=== Saved {sub_path} (placed={placed}) ===")
+    print(f"=== Saved {sub_path} (placed={placed}, skipped_col={skipped_col}) ===")
 
 
 def import_merc_actors(game: str, items: list[tuple[str, Path]], opaque_mat, masked_mat, eye_mat, force: bool = False):
