@@ -1,9 +1,12 @@
 {
-    "version":  "0.1.8-alpha",
+    "version":  "0.1.9-alpha",
     "released":  "2026-12-20",
     "changed_zips":  [
-                         "Git pull + Setup.ps1 / wire_hybrid_character_pbr_ue.py (4K Character PBR textures updated in Git; no C++ binary hotfix)"
+                         "00_Hotfix_Code_Binaries.zip",
+                         "07_Content_Patch_v0.1.9-alpha.zip",
+                         "06_Content_JakX.zip"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.8-alpha",
-    "notes":  "Fixed UV atlas packing \u0026 4K/8K projection pipeline (welded proxy CONCAVE packing, 4K PBR atlases, dynamic 8K align_scale, lightweight zero-duplicate GLBs, 4-worker parallel batch runner); re-baked \u0026 wired 65 Jak 1 characters/mobs at 4K (33.3x avg texel gain, median ~2913px, up to 424.5x on Robot Boss) plus 8 new 8K-sourced Jak II \u0026 Jak 3 character upgrades (HighResTrilogy gameplay Jak II, Dark Jak, Keira, Jak II Prison/Young Jak, Jak III Daxter \u0026 Classic Jak)."
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.9-alpha",
+    "notes":  "Playtester Content \u0026 Code Sync: uploads 07_Content_Patch_v0.1.9-alpha.zip (4,762 updated .uasset files: 65 4K Jak 1 characters/mobs, V15 Jak, high-res Daxter/Samos swaps, 8K-sourced Jak II/3 characters, updated Sandover/Jak2/Jak3 \u0026 4-chapter LobbyScenes) + optional 06_Content_JakX.zip to #playtest-downloads; ships fresh 00_Hotfix_Code_Binaries.zip (lobby launch crash fix, OpenGOAL shaders, Jak 2/3 eyes fix, sprite atlas \u0026 cutscene text fixes); adds dual Code + Content Pack version checks to Update.cmd and missing-.git guard to Setup.ps1.",
+    "content_version":  "0.1.9-alpha"
 }
