@@ -87,6 +87,8 @@ u8 g_sdl_lx = 127;
 u8 g_sdl_ly = 127;
 u8 g_sdl_rx = 127;
 u8 g_sdl_ry = 127;
+u8 g_sdl_l2_pressure = 0;
+u8 g_sdl_r2_pressure = 0;
 std::string g_sdl_name;
 uint32_t g_last_cmd_seq = 0;
 std::string g_pending_continue_warp;
@@ -1491,9 +1493,12 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
   }
 
   // *level* (level-group is basic: ptr points 4 bytes past type tag)
-  const s32 max_lvl_slots = is_j1 ? 3 : (is_j2 ? 7 : (is_jx ? 19 : 11));
-  const u32 lvl_base_off = is_j1 ? 92u : (is_j2 ? 252u : (is_jx ? 540u : 316u));
-  const u32 lvl_stride = is_j1 ? 0xa30u : (is_j2 ? 0x1470u : (is_jx ? 0x594u : 0x1530u));
+  // Jak X level-group: level0 name at +548 (+544 from lvl_grp), level1 at +1988 (stride 0x5A0).
+  // Slots 0..5 are world levels; slots 6..17 are car0..5 / driver0..5 (skip those so they never
+  // pollute active_levels or unload world sublevels like L_menu2).
+  const s32 max_lvl_slots = is_j1 ? 3 : (is_j2 ? 7 : (is_jx ? 6 : 11));
+  const u32 lvl_base_off = is_j1 ? 92u : (is_j2 ? 252u : (is_jx ? 544u : 316u));
+  const u32 lvl_stride = is_j1 ? 0xa30u : (is_j2 ? 0x1470u : (is_jx ? 0x5a0u : 0x1530u));
   u8 active_cnt = 0;
   u32 cached_lvl_grp = 0;
   if (const u32 sym_off = resolve_cached_sym(g_sym_cache.level, "*level*");
@@ -1505,6 +1510,9 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
       ee_read(lvl_grp + 0, len);
       if (len <= 0 || len > max_lvl_slots) {
         len = max_lvl_slots;
+      }
+      if (is_jx && len > 6) {
+        len = 6;
       }
       for (s32 i = 0; i < len && active_cnt < JAK_BRIDGE_MAX_LEVELS; i++) {
         u32 lvl_base = lvl_grp + lvl_base_off + static_cast<u32>(i) * lvl_stride;
@@ -2599,7 +2607,9 @@ void ue_bridge_update_sdl_pad(bool connected,
                               u8 lx,
                               u8 ly,
                               u8 rx,
-                              u8 ry) {
+                              u8 ry,
+                              u8 l2_pressure,
+                              u8 r2_pressure) {
   std::lock_guard<std::mutex> lk(g_hint_mtx);
   g_sdl_connected = connected;
   g_sdl_buttons = buttons;
@@ -2607,6 +2617,8 @@ void ue_bridge_update_sdl_pad(bool connected,
   g_sdl_ly = ly;
   g_sdl_rx = rx;
   g_sdl_ry = ry;
+  g_sdl_l2_pressure = connected ? l2_pressure : 0;
+  g_sdl_r2_pressure = connected ? r2_pressure : 0;
   g_sdl_name = (connected && name) ? name : "";
 }
 
@@ -2643,6 +2655,7 @@ bool ue_bridge_read_pad(int port, CPadInfo* out_cpad) {
   bool in_cutscene = false;
   u16 sdl_btns = 0;
   u8 sdl_lx = 127, sdl_ly = 127, sdl_rx = 127, sdl_ry = 127;
+  u8 sdl_l2_p = 0, sdl_r2_p = 0;
   {
     std::lock_guard<std::mutex> lk(g_hint_mtx);
     sdl_conn = g_sdl_connected;
@@ -2652,6 +2665,8 @@ bool ue_bridge_read_pad(int port, CPadInfo* out_cpad) {
     sdl_ly = g_sdl_ly;
     sdl_rx = g_sdl_rx;
     sdl_ry = g_sdl_ry;
+    sdl_l2_p = g_sdl_l2_pressure;
+    sdl_r2_p = g_sdl_r2_pressure;
   }
 
   const bool ue_conn = (ue_flags & JAK_INPUT_UE_CONNECTED) != 0;
@@ -2688,10 +2703,35 @@ bool ue_bridge_read_pad(int port, CPadInfo* out_cpad) {
   }
   out_cpad->rightx = pick_axis(ue_conn ? g_shm->input.right_x : 127, sdl_conn ? sdl_rx : 127);
   out_cpad->righty = pick_axis(ue_conn ? g_shm->input.right_y : 127, sdl_conn ? sdl_ry : 127);
-  if (ue_conn) {
-    memcpy(out_cpad->abutton, g_shm->input.pressure, sizeof(out_cpad->abutton));
-  } else {
-    memset(out_cpad->abutton, 0, sizeof(out_cpad->abutton));
+  // Populate DualShock 2 analog pressure bytes (pad.gc abutton-idx: 0=R,1=L,2=U,3=D,
+  // 4=Tri,5=Cir,6=X,7=Sq,8=L1,9=R1,10=L2,11=R2). Jak X vehicles read abutton[] directly
+  // for throttle/brake/handbrake because status=0x7a bypasses pad.gc's digital fallback.
+  static constexpr u16 kAbuttonBits[10] = {
+      JAK_BTN_DRIGHT, JAK_BTN_DLEFT, JAK_BTN_DUP,   JAK_BTN_DDOWN, JAK_BTN_TRIANGLE,
+      JAK_BTN_CIRCLE, JAK_BTN_CROSS, JAK_BTN_SQUARE, JAK_BTN_L1,   JAK_BTN_R1,
+  };
+  for (int i = 0; i < 10; ++i) {
+    const u8 ue_p = ue_conn ? g_shm->input.pressure[i] : 0;
+    const u8 btn_p = (filtered_btns & kAbuttonBits[i]) ? 255u : 0u;
+    out_cpad->abutton[i] = std::max<u8>(ue_p, btn_p);
+  }
+  {
+    u8 p10 = std::max<u8>(ue_conn ? g_shm->input.pressure[10] : 0, sdl_conn ? sdl_l2_p : 0);
+    if ((filtered_btns & JAK_BTN_L2) && p10 == 0) {
+      p10 = 255u;
+    }
+    out_cpad->abutton[10] = p10;
+  }
+  {
+    if (g_game_version == GameVersion::Jak1 && (blocked_btns & JAK_BTN_R2) != 0) {
+      out_cpad->abutton[11] = 0;
+    } else {
+      u8 p11 = std::max<u8>(ue_conn ? g_shm->input.pressure[11] : 0, sdl_conn ? sdl_r2_p : 0);
+      if ((filtered_btns & JAK_BTN_R2) && p11 == 0) {
+        p11 = 255u;
+      }
+      out_cpad->abutton[11] = p11;
+    }
   }
   return true;
 }
@@ -2765,6 +2805,8 @@ bool ue_bridge_is_dev_mode() {
 
 void ue_bridge_poll_sdl_gamepad(u64 frame_idx) {
   if (!g_sdl_init_ok) {
+    // Allow SDL3 to read PS4/DualShock/gamepad inputs on Windows while UE5 holds foreground focus.
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK)) {
       g_sdl_init_ok = true;
     } else {
@@ -2800,7 +2842,7 @@ void ue_bridge_poll_sdl_gamepad(u64 frame_idx) {
   }
 
   if (!pad) {
-    ue_bridge_update_sdl_pad(false, "", 0, 127, 127, 127, 127);
+    ue_bridge_update_sdl_pad(false, "", 0, 127, 127, 127, 127, 0, 0);
     return;
   }
 
@@ -2819,8 +2861,18 @@ void ue_bridge_poll_sdl_gamepad(u64 frame_idx) {
   if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT))     btns |= JAK_BTN_DRIGHT;
   if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN))      btns |= JAK_BTN_DDOWN;
   if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT))      btns |= JAK_BTN_DLEFT;
-  if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000)  btns |= JAK_BTN_L2;
-  if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) btns |= JAK_BTN_R2;
+  auto map_trigger = [](Sint16 v) -> u8 {
+    if (v <= 0) {
+      return 0;
+    }
+    return static_cast<u8>(std::clamp(static_cast<int>(v) * 255 / 32767, 0, 255));
+  };
+  const Sint16 raw_l2 = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+  const Sint16 raw_r2 = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+  const u8 l2_p = map_trigger(raw_l2);
+  const u8 r2_p = map_trigger(raw_r2);
+  if (raw_l2 > 8000) btns |= JAK_BTN_L2;
+  if (raw_r2 > 8000) btns |= JAK_BTN_R2;
 
   auto map_stick = [](Sint16 v) -> u8 {
     if (std::abs(static_cast<int>(v)) < 3000) {
@@ -2835,7 +2887,7 @@ void ue_bridge_poll_sdl_gamepad(u64 frame_idx) {
   const u8 rx = map_stick(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX));
   const u8 ry = map_stick(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY));
 
-  ue_bridge_update_sdl_pad(true, SDL_GetGamepadName(pad), btns, lx, ly, rx, ry);
+  ue_bridge_update_sdl_pad(true, SDL_GetGamepadName(pad), btns, lx, ly, rx, ry, l2_p, r2_p);
 
   u8 rumble_low = 0, rumble_high = 0;
   ue_bridge_get_rumble(rumble_low, rumble_high);

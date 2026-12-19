@@ -49,7 +49,9 @@ void ue_bridge_update_sdl_pad(bool connected,
                               u8 lx,
                               u8 ly,
                               u8 rx,
-                              u8 ry);
+                              u8 ry,
+                              u8 l2_pressure = 0,
+                              u8 r2_pressure = 0);
 
 bool ue_bridge_read_pad(int port, CPadInfo* out_cpad);
 bool ue_bridge_check_shutdown_requested();

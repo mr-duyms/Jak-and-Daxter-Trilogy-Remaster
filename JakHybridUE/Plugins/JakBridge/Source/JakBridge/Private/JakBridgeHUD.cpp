@@ -1516,9 +1516,12 @@ void AJakBridgeHUD::DrawInGameHUD(
 		HudCurrentAlpha = 0.0f;
 	}
 
-	if (HudCurrentAlpha > 0.01f)
+	const EJakGameId ActiveGidForHud = Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1;
+	const bool bPureOgJakXHud = (ActiveGidForHud == EJakGameId::JakX && OgOverlayModeIdx != 2);
+
+	if (HudCurrentAlpha > 0.01f && !bPureOgJakXHud)
 	{
-		const EJakGameId GameId = Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1;
+		const EJakGameId GameId = ActiveGidForHud;
 		if (GameId != EJakGameId::Jak1)
 		{
 			DrawTrilogyHud(Frame, GameId, CanvasW, CanvasH, HudCurrentAlpha);
@@ -1615,13 +1618,16 @@ void AJakBridgeHUD::DrawInGameHUD(
 	if (!bInCutscene && !bHideGameplayHud && HudModeIdx != 3)
 	{
 		const bool bDevMode = (Bridge && Bridge->IsDevModeEnabled());
-		const FString CtrlTag = (Frame.world.sdl_connected != 0) ? UTF8_TO_TCHAR(Frame.world.controller_name) : TEXT("Keyboard/Mouse");
-		const FString Prompt = bDevMode
-			? FString::Printf(TEXT("DEV MODE  |  F8 / L3+R3: Bug Snap  |  [ESC] PS2 Menu  |  [F1 / TAB] Settings  |  %s"), *CtrlTag)
-			: FString::Printf(TEXT("[H / L2] HUD  |  [ESC] PS2 Menu  |  [F1 / TAB] Settings  |  [F9] Dev  |  %s"), *CtrlTag);
-		const float Pw = bDevMode ? 760.0f : 720.0f;
-		DrawRect(kColObsidian, CanvasW - Pw - 24.0f, CanvasH - 46.0f, Pw, 28.0f);
-		DrawText(Prompt, bDevMode ? kColGold : kColMuted, CanvasW - Pw - 12.0f, CanvasH - 40.0f, GEngine->GetSmallFont(), 0.88f);
+		if (!bPureOgJakXHud || bDevMode)
+		{
+			const FString CtrlTag = (Frame.world.sdl_connected != 0) ? UTF8_TO_TCHAR(Frame.world.controller_name) : TEXT("Keyboard/Mouse");
+			const FString Prompt = bDevMode
+				? FString::Printf(TEXT("DEV MODE  |  F8 / L3+R3: Bug Snap  |  [ESC] PS2 Menu  |  [F1 / TAB] Settings  |  %s"), *CtrlTag)
+				: FString::Printf(TEXT("[H / L2] HUD  |  [ESC] PS2 Menu  |  [F1 / TAB] Settings  |  [F9] Dev  |  %s"), *CtrlTag);
+			const float Pw = bDevMode ? 760.0f : 720.0f;
+			DrawRect(kColObsidian, CanvasW - Pw - 24.0f, CanvasH - 46.0f, Pw, 28.0f);
+			DrawText(Prompt, bDevMode ? kColGold : kColMuted, CanvasW - Pw - 12.0f, CanvasH - 40.0f, GEngine->GetSmallFont(), 0.88f);
+		}
 	}
 
 	if (bDevCoordsOverlay)
@@ -3251,6 +3257,10 @@ void AJakBridgeHUD::HandleOriginalMenuOverlayUX(APlayerController* PC, UJakBridg
 void AJakBridgeHUD::DrawTrilogyGameplayOverlays(const JakBridgeFrameSlot& Frame, UJakBridgeSubsystem* Bridge)
 {
 	if (!Canvas || bMenuOpen || bOverlayActive || Frame.world.progress_active != 0 || Frame.world.master_mode != JAK_MODE_GAME)
+	{
+		return;
+	}
+	if (Bridge && Bridge->GetActiveGameId() == EJakGameId::JakX && OgOverlayModeIdx != 2)
 	{
 		return;
 	}

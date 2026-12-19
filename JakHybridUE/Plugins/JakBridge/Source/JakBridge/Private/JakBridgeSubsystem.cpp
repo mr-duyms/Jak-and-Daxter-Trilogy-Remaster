@@ -1004,6 +1004,27 @@ void UJakBridgeSubsystem::PollAndWriteInput(float DeltaTime)
 	ShmPtr->input.left_y  = ToAxisByte(LY, true);  // PS2: 0=up, 255=down
 	ShmPtr->input.right_x = ToAxisByte(RX, false);
 	ShmPtr->input.right_y = ToAxisByte(RY, true);
+	// DualShock 2 analog pressure bytes (pad.gc abutton-idx: 0=R,1=L,2=U,3=D,4=Tri,5=Cir,6=X,7=Sq,8=L1,9=R1,10=L2,11=R2)
+	ShmPtr->input.pressure[0] = (Buttons & JAK_BTN_DRIGHT)   ? 255u : 0u;
+	ShmPtr->input.pressure[1] = (Buttons & JAK_BTN_DLEFT)    ? 255u : 0u;
+	ShmPtr->input.pressure[2] = (Buttons & JAK_BTN_DUP)      ? 255u : 0u;
+	ShmPtr->input.pressure[3] = (Buttons & JAK_BTN_DDOWN)    ? 255u : 0u;
+	ShmPtr->input.pressure[4] = (Buttons & JAK_BTN_TRIANGLE) ? 255u : 0u;
+	ShmPtr->input.pressure[5] = (Buttons & JAK_BTN_CIRCLE)   ? 255u : 0u;
+	ShmPtr->input.pressure[6] = (Buttons & JAK_BTN_CROSS)    ? 255u : 0u;
+	ShmPtr->input.pressure[7] = (Buttons & JAK_BTN_SQUARE)   ? 255u : 0u;
+	ShmPtr->input.pressure[8] = (Buttons & JAK_BTN_L1)       ? 255u : 0u;
+	ShmPtr->input.pressure[9] = (Buttons & JAK_BTN_R1)       ? 255u : 0u;
+	const uint8 TrigL = (PC && !bGoalMenuOpen)
+		? static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis) * 255.0f), 0, 255))
+		: 0u;
+	const uint8 TrigR = (PC && !bGoalMenuOpen && ActiveGameId != EJakGameId::Jak1)
+		? static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis) * 255.0f), 0, 255))
+		: 0u;
+	ShmPtr->input.pressure[10] = FMath::Max<uint8>(TrigL, (Buttons & JAK_BTN_L2) ? 255u : 0u);
+	ShmPtr->input.pressure[11] = (ActiveGameId == EJakGameId::Jak1)
+		? 0u
+		: FMath::Max<uint8>(TrigR, (Buttons & JAK_BTN_R2) ? 255u : 0u);
 	std::atomic_thread_fence(std::memory_order_release);
 	ShmPtr->input.input_seq.fetch_add(1, std::memory_order_release);
 }
