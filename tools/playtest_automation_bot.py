@@ -86,13 +86,14 @@ def setup_logging(log_path: Path = DEFAULT_LOG_PATH) -> None:
     LOGGER.setLevel(logging.INFO)
     if LOGGER.handlers:
         return
-    stream_handler = logging.StreamHandler(sys.stdout)
-    stream_handler.setFormatter(formatter)
+    if sys.stdout is not None:
+        stream_handler = logging.StreamHandler(sys.stdout)
+        stream_handler.setFormatter(formatter)
+        LOGGER.addHandler(stream_handler)
     file_handler = RotatingFileHandler(
         log_path, maxBytes=1_000_000, backupCount=3, encoding="utf-8"
     )
     file_handler.setFormatter(formatter)
-    LOGGER.addHandler(stream_handler)
     LOGGER.addHandler(file_handler)
 
 
@@ -220,6 +221,7 @@ def run_gh(args: list[str], dry_run: bool = False) -> str:
         capture_output=True,
         text=True,
         encoding="utf-8",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         check=True,
     )
     return res.stdout.strip()
@@ -313,26 +315,74 @@ def check_github_waitlist(cfg: dict[str, Any], dry_run: bool = False) -> int:
     return invited_count
 
 
-def match_waitlist_issue(
+def normalize_handle(value: str) -> str:
+    """Normalize a Discord/GitHub handle for case-insensitive matching."""
+    return (value or "").strip("@. ").lower()
+
+
+def select_waitlist_matches(
+    open_issues: list[dict[str, Any]],
+    combined_text: str,
+    author_names: list[str],
+) -> list[dict[str, Any]]:
+    """Select matching open waitlist issues, preferring handle matches over mistyped #N."""
+    norm_handles = {normalize_handle(n) for n in author_names if normalize_handle(n)}
+    handle_matches: list[dict[str, Any]] = []
+    if norm_handles:
+        for issue in open_issues:
+            login = normalize_handle((issue.get("author") or {}).get("login", ""))
+            body = (issue.get("body") or "").lower()
+            if login in norm_handles or any(len(h) >= 3 and h in body for h in norm_handles):
+                handle_matches.append(issue)
+
+    if handle_matches:
+        matched_logins = {
+            normalize_handle((it.get("author") or {}).get("login", ""))
+            for it in handle_matches
+            if (it.get("author") or {}).get("login")
+        }
+        seen_nums = {int(it["number"]) for it in handle_matches}
+        for issue in open_issues:
+            login = normalize_handle((issue.get("author") or {}).get("login", ""))
+            num = int(issue["number"])
+            if login and login in matched_logins and num not in seen_nums:
+                handle_matches.append(issue)
+                seen_nums.add(num)
+        return sorted(handle_matches, key=lambda it: int(it["number"]))
+
+    ref_nums = set(extract_issue_numbers(combined_text))
+    if not ref_nums:
+        return []
+    return sorted(
+        [it for it in open_issues if int(it["number"]) in ref_nums],
+        key=lambda it: int(it["number"]),
+    )
+
+
+def match_waitlist_issues(
     repo_slug: str, combined_text: str, author_names: list[str]
-) -> dict[str, Any] | None:
-    """Match an applicant's message to a GitHub playtest-waitlist issue."""
+) -> list[dict[str, Any]]:
+    """Match an applicant's message to one or more GitHub playtest-waitlist issues."""
+    open_issues = fetch_waitlist_issues(repo_slug, state="open")
+    matches = select_waitlist_matches(open_issues, combined_text, author_names)
+    if matches:
+        return matches
+
     for num in extract_issue_numbers(combined_text):
         issue = fetch_issue(repo_slug, num)
         if issue:
             labels = {lbl["name"].lower() for lbl in issue.get("labels", [])}
             if "playtest-waitlist" in labels:
-                return issue
+                return [issue]
+    return []
 
-    lower_handles = {name.lstrip("@").lower() for name in author_names if name}
-    if not lower_handles:
-        return None
-    for issue in fetch_waitlist_issues(repo_slug, state="open"):
-        login = (issue.get("author") or {}).get("login", "").lower()
-        body = (issue.get("body") or "").lower()
-        if login in lower_handles or any(h in body for h in lower_handles):
-            return issue
-    return None
+
+def match_waitlist_issue(
+    repo_slug: str, combined_text: str, author_names: list[str]
+) -> dict[str, Any] | None:
+    """Return the primary matching GitHub playtest-waitlist issue, if any."""
+    matches = match_waitlist_issues(repo_slug, combined_text, author_names)
+    return matches[0] if matches else None
 
 
 def sync_feedback_log(dry_run: bool = False) -> None:
@@ -346,6 +396,7 @@ def sync_feedback_log(dry_run: bool = False) -> None:
         capture_output=True,
         text=True,
         encoding="utf-8",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         check=True,
     )
 
@@ -429,6 +480,23 @@ def run_self_test() -> int:
 
     title = build_issue_title("Bug", "Camera freezes after warp gate\nMore info", "tester1")
     assert title == "[Bug] Camera freezes after warp gate"
+
+    # Handle normalization & mistyped issue number safety
+    assert normalize_handle("jak2565.") == "jak2565"
+    sample_open = [
+        {"number": 21, "author": {"login": "asome0verlord"}, "body": "Handle: Memeulesrift"},
+        {"number": 14, "author": {"login": "DarkEcoDemon"}, "body": "https://github.com/DarkEcoDemon"},
+        {"number": 13, "author": {"login": "DarkEcoDemon"}, "body": "https://github.com/DarkEcoDemon"},
+        {"number": 11, "author": {"login": "Jak2565"}, "body": "Handle: Jak2565."},
+    ]
+    dark_matches = select_waitlist_matches(
+        sample_open, "DarkEcoDemon issue #21 I agree to the Playtester Agreement", ["darkecodemon", "DarkEcoDemon"]
+    )
+    assert [m["number"] for m in dark_matches] == [13, 14]
+    jak_matches = select_waitlist_matches(
+        sample_open, "Jak2565 issue #11 I agree to the Playtester Agreement", ["jak2565.", "Jak2565"]
+    )
+    assert [m["number"] for m in jak_matches] == [11]
     print("SELF_TEST_OK")
     return 0
 
@@ -538,17 +606,17 @@ def build_discord_client(cfg: dict[str, Any], dry_run: bool = False):
             user_msgs = [m for m in history if m.author.id == member.id and not m.pinned]
             combined_text = "\n".join(m.content for m in user_msgs if m.content)
             repo_slug = str(cfg["repo_slug"])
-            matched_issue = await asyncio.to_thread(
-                match_waitlist_issue,
+            matched_issues = await asyncio.to_thread(
+                match_waitlist_issues,
                 repo_slug,
                 combined_text,
                 [member.name, member.display_name],
             )
+            matched_issue = matched_issues[0] if matched_issues else None
 
-            hardware_ok = has_valid_hardware_info(combined_text) or (matched_issue is not None)
-            agreement_ok = has_explicit_agreement(combined_text) or (
-                matched_issue is not None
-                and has_explicit_agreement(matched_issue.get("body") or "")
+            hardware_ok = has_valid_hardware_info(combined_text) or bool(matched_issues)
+            agreement_ok = has_explicit_agreement(combined_text) or any(
+                has_explicit_agreement(it.get("body") or "") for it in matched_issues
             )
 
             if not hardware_ok and not agreement_ok:
@@ -588,17 +656,22 @@ def build_discord_client(cfg: dict[str, Any], dry_run: bool = False):
             await member.add_roles(
                 playtester_role, reason="Verified hardware/issue & Playtester Agreement"
             )
+            downloads_ch_id = 1582949196648947762
+            feedback_ch_id = int(cfg["playtest_feedback_channel_id"])
             welcome_reply = (
                 f"Welcome {member.mention}! You now have the `{role_name}` role — "
-                "head over to `#playtest-downloads` for build access and `#playtest-feedback` "
+                f"head over to <#{downloads_ch_id}> for build access and <#{feedback_ch_id}> "
                 "to share notes or bug reports."
             )
             await message.reply(welcome_reply, mention_author=False)
             state["approved_discord_users"][str(member.id)] = member.name
             save_state(state)
 
-            if matched_issue and (matched_issue.get("state") or "").upper() == "OPEN":
-                issue_num = int(matched_issue["number"])
+            closed_nums: list[int] = []
+            for issue_item in matched_issues:
+                if (issue_item.get("state") or "").upper() != "OPEN":
+                    continue
+                issue_num = int(issue_item["number"])
                 await asyncio.to_thread(
                     run_gh,
                     [
@@ -627,7 +700,13 @@ def build_discord_client(cfg: dict[str, Any], dry_run: bool = False):
                     run_gh,
                     ["issue", "close", str(issue_num), "--repo", repo_slug],
                 )
-                LOGGER.info("Approved %s and closed waitlist issue #%d.", member.name, issue_num)
+                closed_nums.append(issue_num)
+            LOGGER.info(
+                "Approved %s (id=%s); closed waitlist issue(s)=%s.",
+                member.name,
+                member.id,
+                closed_nums,
+            )
 
         async def _handle_bug_or_feedback(
             self, message: discord.Message, history: list[discord.Message]

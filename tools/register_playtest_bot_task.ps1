@@ -34,9 +34,11 @@ $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
 if (-not $pythonCmd) {
     throw "Python was not found in PATH."
 }
+$pythonwPath = Join-Path (Split-Path $pythonCmd.Source -Parent) "pythonw.exe"
+$botExe = if (Test-Path $pythonwPath) { $pythonwPath } else { $pythonCmd.Source }
 
 $action = New-ScheduledTaskAction `
-    -Execute $pythonCmd.Source `
+    -Execute $botExe `
     -Argument "`"$scriptPath`"" `
     -WorkingDirectory $repoRoot
 
