@@ -157,6 +157,7 @@ JakTextureTool/05_Nano_Pipeline/
 JakTextureTool/CharacterNanoPipeline/
 JakTextureTool/CharacterNanoPipeline_Jak2/
 JakTextureTool/CharacterNanoPipeline_Jak3/
+JakTextureTool/CharacterNanoPipeline_JakX/
 
 # ---------- Included Remaster Meshes & AI-Upscaled / HD Textures ----------
 !JakHybridUE/RawAssets/Characters/
@@ -267,6 +268,26 @@ JakHybridUE/RawAssets/Textures/CharacterHybrid/*
 !JakHybridUE/RawAssets/Textures/CharacterHybrid/*/
 JakHybridUE/RawAssets/Textures/CharacterHybrid/*/*
 !JakHybridUE/RawAssets/Textures/CharacterHybrid/*/*.png
+!JakHybridUE/RawAssets/Jak2/
+JakHybridUE/RawAssets/Jak2/*
+!JakHybridUE/RawAssets/Jak2/MercActors/
+JakHybridUE/RawAssets/Jak2/MercActors/*
+!JakHybridUE/RawAssets/Jak2/MercActors/*.glb
+!JakHybridUE/RawAssets/Jak3/
+JakHybridUE/RawAssets/Jak3/*
+!JakHybridUE/RawAssets/Jak3/MercActors/
+JakHybridUE/RawAssets/Jak3/MercActors/*
+!JakHybridUE/RawAssets/Jak3/MercActors/*.glb
+!JakHybridUE/RawAssets/Textures/CharacterHybrid_Jak2/
+JakHybridUE/RawAssets/Textures/CharacterHybrid_Jak2/*
+!JakHybridUE/RawAssets/Textures/CharacterHybrid_Jak2/*/
+JakHybridUE/RawAssets/Textures/CharacterHybrid_Jak2/*/*
+!JakHybridUE/RawAssets/Textures/CharacterHybrid_Jak2/*/*.png
+!JakHybridUE/RawAssets/Textures/CharacterHybrid_Jak3/
+JakHybridUE/RawAssets/Textures/CharacterHybrid_Jak3/*
+!JakHybridUE/RawAssets/Textures/CharacterHybrid_Jak3/*/
+JakHybridUE/RawAssets/Textures/CharacterHybrid_Jak3/*/*
+!JakHybridUE/RawAssets/Textures/CharacterHybrid_Jak3/*/*.png
 !JakHybridUE/RawAssets/UI/
 JakHybridUE/RawAssets/UI/*
 !JakHybridUE/RawAssets/UI/OGHud/

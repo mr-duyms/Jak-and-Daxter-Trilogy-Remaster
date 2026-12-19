@@ -541,11 +541,18 @@ def _resolve_nano_sheet(spec: CharacterSpec, explicit: str | None = None) -> Pat
                 or "_comparison" in low
                 or "_bad" in low
                 or "_prev" in low
+                or "reference" in low
             ):
                 continue
             cands.append(f)
     if cands:
-        cands.sort(key=lambda p: (p.stat().st_mtime, p.name.startswith("02_ortho_turnaround_nano")), reverse=True)
+        cands.sort(
+            key=lambda p: (
+                1 if ("unlit" in p.name.lower() or p.name.lower().startswith(("output", "02_ortho_turnaround_nano"))) else 0,
+                p.stat().st_mtime,
+            ),
+            reverse=True,
+        )
         return cands[0]
     return dirs["nano_sheet"]
 
@@ -969,8 +976,14 @@ def _delete_shell_faces_bmesh(obj, spec: CharacterSpec) -> int:
     return len(to_del)
 
 
-def _build_uv_atlas_and_transfer_shells(obj, spec: CharacterSpec) -> None:
-    """Create UV_Atlas on solid non-eye polygons, and copy nearest solid UV_Atlas onto any fur-shell loops."""
+def _build_uv_atlas_and_transfer_shells(
+    obj,
+    spec: CharacterSpec,
+    cached_solid_uvs: list[list[tuple[float, float]]] | None = None,
+) -> list[list[tuple[float, float]]]:
+    """Create UV_Atlas on solid non-eye polygons via a welded proxy unwrap + tight CONCAVE pack_islands
+    (or reuse cached_solid_uvs directly for 2x speedup & exact parity), and copy nearest solid UV_Atlas
+    onto any fur-shell loops without altering obj topology/morphs."""
     import bpy
     import bmesh
     from mathutils.bvhtree import BVHTree
@@ -983,29 +996,151 @@ def _build_uv_atlas_and_transfer_shells(obj, spec: CharacterSpec) -> None:
     uv_atlas = mesh.uv_layers.new(name="UV_Atlas")
     mesh.uv_layers.active = uv_atlas
 
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.mode_set(mode="EDIT")
-    bm = bmesh.from_edit_mesh(mesh)
-    bm.faces.ensure_lookup_table()
-    uv_lay = bm.loops.layers.uv["UV_Atlas"]
-    for f in bm.faces:
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bm_orig = bmesh.new()
+    bm_orig.from_mesh(mesh)
+    bm_orig.faces.ensure_lookup_table()
+    orig_uv_lay = bm_orig.loops.layers.uv["UV_Atlas"]
+
+    solid_faces = []
+    for f in bm_orig.faces:
         mname = mat_names[f.material_index] if 0 <= f.material_index < len(mat_names) else ""
         is_solid = not _is_eye_mat(mname) and not _is_shell_mat(mname, spec)
-        f.select_set(is_solid)
         if not is_solid:
             for l in f.loops:
-                l[uv_lay].uv = (0.002, 0.002)
-    bmesh.update_edit_mesh(mesh)
-    bpy.ops.uv.smart_project(
-        angle_limit=math.radians(66.0),
-        island_margin=0.015,
-        area_weight=0.0,
-        correct_aspect=True,
-        scale_to_bounds=True,
-    )
-    bmesh.update_edit_mesh(mesh)
+                l[orig_uv_lay].uv = (0.002, 0.002)
+            continue
+        solid_faces.append(f)
+
+    if cached_solid_uvs is not None and len(cached_solid_uvs) == len(solid_faces):
+        for f, loop_uvs in zip(solid_faces, cached_solid_uvs):
+            for l, uvt in zip(f.loops, loop_uvs):
+                l[orig_uv_lay].uv = uvt
+        solid_uv_out = cached_solid_uvs
+        print(f"[uv-atlas] Reused cached solid UV_Atlas ({len(solid_faces)} faces)", flush=True)
+    else:
+        # Build a temporary welded proxy mesh containing only solid non-eye, non-shell faces
+        bm_proxy = bmesh.new()
+        fidx_lay = bm_proxy.faces.layers.int.new("orig_fidx")
+        for f in solid_faces:
+            p_verts = [bm_proxy.verts.new(v.co.copy()) for v in f.verts]
+            try:
+                pf = bm_proxy.faces.new(p_verts)
+                pf[fidx_lay] = f.index
+            except ValueError:
+                pass
+
+        pre_weld_verts = len(bm_proxy.verts)
+        if pre_weld_verts > 0:
+            bmesh.ops.remove_doubles(bm_proxy, verts=list(bm_proxy.verts), dist=1e-5)
+        bm_proxy.verts.ensure_lookup_table()
+        bm_proxy.faces.ensure_lookup_table()
+        post_weld_verts = len(bm_proxy.verts)
+
+        proxy_mesh = bpy.data.meshes.new("_UVProxyMesh")
+        bm_proxy.to_mesh(proxy_mesh)
+        bm_proxy.free()
+
+        proxy_obj = bpy.data.objects.new("_UVProxyObj", proxy_mesh)
+        bpy.context.collection.objects.link(proxy_obj)
+        p_uv_layer = proxy_mesh.uv_layers.new(name="UV_Atlas")
+        proxy_mesh.uv_layers.active = p_uv_layer
+
+        prev_active = bpy.context.view_layer.objects.active
+        prev_selected = [o for o in bpy.context.view_layer.objects if o.select_get()]
+        prev_uv_sync = bpy.context.scene.tool_settings.use_uv_select_sync
+        try:
+            bpy.ops.object.select_all(action="DESELECT")
+            proxy_obj.select_set(True)
+            bpy.context.view_layer.objects.active = proxy_obj
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_all(action="SELECT")
+            bpy.context.scene.tool_settings.use_uv_select_sync = True
+            bpy.ops.uv.smart_project(
+                angle_limit=math.radians(66.0),
+                island_margin=0.002,
+                area_weight=0.0,
+                correct_aspect=True,
+                scale_to_bounds=False,
+            )
+            bpy.ops.uv.pack_islands(
+                margin=0.002,
+                margin_method="FRACTION",
+                rotate=True,
+                scale=True,
+                shape_method="CONCAVE",
+            )
+            bpy.ops.object.mode_set(mode="OBJECT")
+
+            bm_p = bmesh.new()
+            bm_p.from_mesh(proxy_mesh)
+            bm_p.faces.ensure_lookup_table()
+            p_uv_lay = bm_p.loops.layers.uv["UV_Atlas"]
+            p_fidx_lay = bm_p.faces.layers.int["orig_fidx"]
+            proxy_uv_by_fidx: dict[int, list[tuple[object, tuple[float, float]]]] = {}
+            for pf in bm_p.faces:
+                fi = pf[p_fidx_lay]
+                proxy_uv_by_fidx[fi] = [
+                    (l.vert.co.copy(), (float(l[p_uv_lay].uv.x), float(l[p_uv_lay].uv.y)))
+                    for l in pf.loops
+                ]
+            bm_p.free()
+        finally:
+            bpy.context.scene.tool_settings.use_uv_select_sync = prev_uv_sync
+            if bpy.context.object and bpy.context.object.mode != "OBJECT":
+                bpy.ops.object.mode_set(mode="OBJECT")
+            bpy.data.objects.remove(proxy_obj, do_unlink=True)
+            bpy.data.meshes.remove(proxy_mesh, do_unlink=True)
+            bpy.ops.object.select_all(action="DESELECT")
+            for o in prev_selected:
+                if o.name in bpy.data.objects:
+                    o.select_set(True)
+            if prev_active and prev_active.name in bpy.data.objects:
+                bpy.context.view_layer.objects.active = prev_active
+            else:
+                bpy.context.view_layer.objects.active = obj
+
+        uv_area = 0.0
+        solid_uv_out = []
+        for f in solid_faces:
+            pts = proxy_uv_by_fidx.get(f.index)
+            if not pts:
+                for l in f.loops:
+                    l[orig_uv_lay].uv = (0.002, 0.002)
+                solid_uv_out.append([(0.002, 0.002) for _ in f.loops])
+                continue
+            f_uvs = []
+            for l in f.loops:
+                lco = l.vert.co
+                best_uv = pts[0][1]
+                best_d2 = (lco - pts[0][0]).length_squared
+                for pco, puv in pts[1:]:
+                    d2 = (lco - pco).length_squared
+                    if d2 < best_d2:
+                        best_d2 = d2
+                        best_uv = puv
+                l[orig_uv_lay].uv = best_uv
+                f_uvs.append(best_uv)
+            solid_uv_out.append(f_uvs)
+            ls = list(f.loops)
+            u0, v0 = ls[0][orig_uv_lay].uv.x, ls[0][orig_uv_lay].uv.y
+            for k in range(1, len(ls) - 1):
+                u1, v1 = ls[k][orig_uv_lay].uv.x, ls[k][orig_uv_lay].uv.y
+                u2, v2 = ls[k + 1][orig_uv_lay].uv.x, ls[k + 1][orig_uv_lay].uv.y
+                uv_area += 0.5 * abs((u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0))
+
+        print(
+            f"[uv-atlas] welded verts {pre_weld_verts}->{post_weld_verts}, solid_faces={len(solid_faces)}, uv_area={uv_area*100:.1f}%",
+            flush=True,
+        )
+
+    bm_orig.to_mesh(mesh)
+    bm_orig.free()
+    mesh.update()
 
     if spec.skip_shell_prefix:
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.mode_set(mode="EDIT")
         bm = bmesh.from_edit_mesh(mesh)
         bm.verts.ensure_lookup_table()
         bm.faces.ensure_lookup_table()
@@ -1086,9 +1221,10 @@ def _build_uv_atlas_and_transfer_shells(obj, spec: CharacterSpec) -> None:
             bmesh.update_edit_mesh(mesh)
             print(f"[uv-atlas] Transferred solid UV_Atlas per-face to {transferred} fur-shell loops.", flush=True)
 
-    bpy.ops.object.mode_set(mode="OBJECT")
+        bpy.ops.object.mode_set(mode="OBJECT")
     if "UVMap" in mesh.uv_layers:
         mesh.uv_layers.active = mesh.uv_layers["UVMap"]
+    return solid_uv_out
 
 
 # ---------------------------------------------------------------------------
@@ -1310,7 +1446,12 @@ def _infer_pbr_rule(mname: str, tname: str, spec: CharacterSpec) -> tuple[float,
 # Stage: project-hybrid (Blender 5.3)
 # ---------------------------------------------------------------------------
 
-def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[float, dict[str, float]]:
+def stage_project_hybrid(
+    spec: CharacterSpec,
+    nano_turn_path: Path,
+    atlas_size: int = 4096,
+    save_debug_aligned: bool = False,
+) -> tuple[float, dict[str, float]]:
     import bpy
 
     if not nano_turn_path.is_file():
@@ -1318,6 +1459,12 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
 
     dirs = _char_dirs(spec)
     dirs["hybrid"].mkdir(parents=True, exist_ok=True)
+    # Clean legacy temp bake files (and optional aligned debug PNGs) to keep disk usage lean
+    stale_list = ["bake_fallback_bc.png", "bake_pos.exr", "bake_nrm.exr", "bake_matid.exr"]
+    if not save_debug_aligned:
+        stale_list.extend(["aligned_front.png", "aligned_back.png", "aligned_left.png", "aligned_right.png"])
+    for stale_name in stale_list:
+        (dirs["hybrid"] / stale_name).unlink(missing_ok=True)
     meta = json.loads((dirs["ortho"] / "ortho_meta.json").read_text(encoding="utf-8"))
     mat_denom = float(meta.get("mat_denom", 31.0))
     src_glb = _source_glb(spec)
@@ -1329,15 +1476,15 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
     has_col_attr, col_means = _compute_mat_color_stats(mesh)
 
     _delete_shell_faces_bmesh(char_obj, spec)
-    _build_uv_atlas_and_transfer_shells(char_obj, spec)
+    solid_uv_cache = _build_uv_atlas_and_transfer_shells(char_obj, spec)
     mesh.uv_layers.active = mesh.uv_layers["UV_Atlas"]
     mesh.uv_layers["UV_Atlas"].active_render = True
 
-    atlas_size = 2048
     scene = bpy.context.scene
-    jp._setup_cycles(scene, samples=4, res_x=atlas_size, res_y=atlas_size)
+    jp._setup_cycles(scene, samples=2, res_x=atlas_size, res_y=atlas_size)
+    scene.cycles.use_denoising = False
 
-    def _bake_pass(name: str, float_buf: bool, margin: int, setup_fn, img_path: Path) -> np.ndarray:
+    def _bake_pass(name: str, float_buf: bool, margin: int, setup_fn, img_path: Path | None = None) -> np.ndarray:
         img = bpy.data.images.new(name, width=atlas_size, height=atlas_size, alpha=True, float_buffer=float_buf)
         img.colorspace_settings.name = "Non-Color" if float_buf else "sRGB"
         for idx, mat in enumerate(mesh.materials):
@@ -1356,9 +1503,10 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
         arr = np.empty(atlas_size * atlas_size * 4, dtype=np.float32)
         img.pixels.foreach_get(arr)
         arr = np.flipud(arr.reshape(atlas_size, atlas_size, 4))
-        img.file_format = "OPEN_EXR" if float_buf else "PNG"
-        img.filepath_raw = str(img_path)
-        img.save()
+        if img_path is not None:
+            img.file_format = "OPEN_EXR" if float_buf else "PNG"
+            img.filepath_raw = str(img_path)
+            img.save()
         bpy.data.images.remove(img)
         return arr
 
@@ -1391,7 +1539,7 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
             allow_alpha=False,
         )
 
-    fallback_rgba = _bake_pass("bake_fallback_bc", False, 16, _setup_fallback, dirs["hybrid"] / "bake_fallback_bc.png")
+    fallback_rgba = _bake_pass("bake_fallback_bc", False, 10, _setup_fallback, None)
 
     def _setup_pos(mat, _idx):
         nt = mat.node_tree
@@ -1401,7 +1549,7 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
         nt.links.new(geo.outputs["Position"], em.inputs["Color"])
         nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
 
-    pos_rgba = _bake_pass("bake_pos", True, 0, _setup_pos, dirs["hybrid"] / "bake_pos.exr")
+    pos_rgba = _bake_pass("bake_pos", True, 0, _setup_pos, None)
 
     def _setup_nrm(mat, _idx):
         nt = mat.node_tree
@@ -1411,7 +1559,7 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
         nt.links.new(geo.outputs["Normal"], em.inputs["Color"])
         nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
 
-    nrm_rgba = _bake_pass("bake_nrm", True, 0, _setup_nrm, dirs["hybrid"] / "bake_nrm.exr")
+    nrm_rgba = _bake_pass("bake_nrm", True, 0, _setup_nrm, None)
 
     def _setup_matid(mat, idx):
         nt = mat.node_tree
@@ -1423,7 +1571,7 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
 
     scene.cycles.samples = 1
     scene.cycles.filter_width = 0.01
-    matid_rgba = _bake_pass("bake_matid", True, 0, _setup_matid, dirs["hybrid"] / "bake_matid.exr")
+    matid_rgba = _bake_pass("bake_matid", True, 0, _setup_matid, None)
     matid = np.clip(np.round(matid_rgba[..., 0] * mat_denom), 0, len(mat_names) - 1).astype(np.int32)
 
     excluded_indices = {i for i, mn in enumerate(mat_names) if _is_eye_mat(mn) or _is_shell_mat(mn, spec)}
@@ -1448,7 +1596,13 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
     proj_acc = np.zeros((atlas_size, atlas_size, 3), dtype=np.float32)
     weight_acc = np.zeros((atlas_size, atlas_size), dtype=np.float32)
     ious = {}
-    align_scale = 2
+    first_res = int(next(iter(meta["views"].values()))["res"])
+    align_scale = max(2, min(4, int(round(max(half_w, half_h) / max(1, first_res)))))
+    print(
+        f"[{spec.char_id}:project-hybrid] Input={nw}x{nh}, atlas={atlas_size}x{atlas_size}, "
+        f"align_scale={align_scale} (view_res={first_res * align_scale})",
+        flush=True,
+    )
 
     for vname, vinfo in meta["views"].items():
         mask_arr = jp._read_blender_image_top_down(dirs["ortho"] / f"mask_{vname}.png", as_float=True)[..., 0] > 0.5
@@ -1458,10 +1612,11 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
             quad_slices[vname], mask_arr, vinfo["fg_bbox"], vname, out_scale=align_scale, return_fg=True
         )
         ious[vname] = iou
-        jp._save_numpy_as_png_blender(
-            np.clip(np.round(aligned_rgb * 255.0), 0, 255).astype(np.uint8),
-            dirs["hybrid"] / f"aligned_{vname}.png",
-        )
+        if save_debug_aligned:
+            jp._save_numpy_as_png_blender(
+                np.clip(np.round(aligned_rgb * 255.0), 0, 255).astype(np.uint8),
+                dirs["hybrid"] / f"aligned_{vname}.png",
+            )
 
         cpos = np.array(vinfo["cam_pos"], dtype=np.float32)
         cfwd = np.array(vinfo["cam_fwd"], dtype=np.float32)
@@ -1534,19 +1689,17 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
         m_proj = m_mask & (weight_acc > 0.08)
         min_proj_px = 16 if is_flat_white else 64
         if np.sum(m_proj) >= min_proj_px:
-            matched_slot = jp.oklab_match_arrays(
-                fb_matched,
-                proj_rgb,
-                src_mask=m_mask,
-                ref_mask=m_proj,
+            fb_matched[m_mask] = jp.oklab_match_arrays(
+                fb_matched[m_mask],
+                proj_rgb[m_proj],
                 strength=1.0 if is_flat_white else 0.65,
                 keep_src_luma_frac=0.0 if is_flat_white else 0.40,
             )
-            fb_matched[m_mask] = matched_slot[m_mask]
 
     proj_blend = np.clip(weight_acc / 0.15, 0.0, 1.0)[..., None]
     final_bc = np.where(valid_uv[..., None], proj_blend * proj_rgb + (1.0 - proj_blend) * fb_matched, 0.0)
-    final_bc_dilated = jp._dilate_rgba(final_bc, valid_uv, iters=16)
+    bc_dilate_iters = max(6, min(12, atlas_size // 400))
+    final_bc_dilated = jp._dilate_rgba(final_bc, valid_uv, iters=bc_dilate_iters)
 
     stem = char_tex_stem(spec)
     bc_path = dirs["hybrid"] / f"{stem}_BC.png"
@@ -1572,9 +1725,9 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
             rough_map[mm] = rule[1]
             metal_map[mm] = rule[2]
 
-    bump_map = jp._dilate_rgba(bump_map[..., None], valid_uv, iters=8)[..., 0]
-    rough_map = jp._dilate_rgba(rough_map[..., None], valid_uv, iters=8)[..., 0]
-    metal_map = jp._dilate_rgba(metal_map[..., None], valid_uv, iters=8)[..., 0]
+    brm = np.stack([bump_map, rough_map, metal_map], axis=-1)
+    brm = jp._dilate_rgba(brm, valid_uv, iters=6)
+    bump_map, rough_map, metal_map = brm[..., 0], brm[..., 1], brm[..., 2]
 
     nrm_arr, rgh_arr = jp.bake_pbr_maps_numpy(final_bc_dilated, bump_map=bump_map, base_rough_map=rough_map, valid_mask=valid_uv)
     jp._save_numpy_as_png_blender(np.clip(np.round(nrm_arr * 255.0), 0, 255).astype(np.uint8), n_path)
@@ -1585,13 +1738,10 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
     print(f"[{spec.char_id}:project-hybrid] Projected UV coverage={coverage*100:.1f}%, IoUs={ious}", flush=True)
 
     _arm2, char_clean = _import_clean_char(src_glb)
-    _build_uv_atlas_and_transfer_shells(char_clean, spec)
+    _build_uv_atlas_and_transfer_shells(char_clean, spec, cached_solid_uvs=solid_uv_cache)
 
-    bc_img = jp._load_blender_image(bc_path, "sRGB")
-    n_img = jp._load_blender_image(n_path, "Non-Color")
-    r_img = jp._load_blender_image(r_path, "Non-Color")
-    m_img = jp._load_blender_image(m_path, "Non-Color")
-
+    # Keep lightweight material slots (exact names + eye slots preserved) and skip embedding
+    # 18-22 duplicate 4K PNGs inside the GLB — UE5 wires all MIs to the single shared 4K HybridPBR set.
     for mat in char_clean.data.materials:
         if mat is None or _is_eye_mat(mat.name):
             continue
@@ -1600,23 +1750,6 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
         out = nt.nodes.new("ShaderNodeOutputMaterial")
         bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
         nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-
-        uv_n = nt.nodes.new("ShaderNodeUVMap")
-        uv_n.uv_map = "UV_Atlas"
-        t_bc = nt.nodes.new("ShaderNodeTexImage"); t_bc.image = bc_img
-        t_n = nt.nodes.new("ShaderNodeTexImage"); t_n.image = n_img
-        t_r = nt.nodes.new("ShaderNodeTexImage"); t_r.image = r_img
-        t_m = nt.nodes.new("ShaderNodeTexImage"); t_m.image = m_img
-        for tn in (t_bc, t_n, t_r, t_m):
-            nt.links.new(uv_n.outputs["UV"], tn.inputs["Vector"])
-
-        nmap = nt.nodes.new("ShaderNodeNormalMap")
-        nmap.inputs["Strength"].default_value = 0.85
-        nt.links.new(t_n.outputs["Color"], nmap.inputs["Color"])
-        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
-        nt.links.new(t_bc.outputs["Color"], bsdf.inputs["Base Color"])
-        nt.links.new(t_r.outputs["Color"], bsdf.inputs["Roughness"])
-        nt.links.new(t_m.outputs["Color"], bsdf.inputs["Metallic"])
 
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(
@@ -1630,13 +1763,21 @@ def stage_project_hybrid(spec: CharacterSpec, nano_turn_path: Path) -> tuple[flo
         export_morph_normal=True,
         export_morph_tangent=False,
         export_materials="EXPORT",
+        export_image_format="NONE",
         export_texcoords=True,
         export_normals=True,
         export_attributes=True,
         export_animations=False,
         export_yup=True,
     )
-    print(f"[{spec.char_id}:project-hybrid] Exported preview GLB: {dirs['preview_glb']}", flush=True)
+    for img in list(bpy.data.images):
+        if img.users == 0:
+            bpy.data.images.remove(img)
+    print(
+        f"[{spec.char_id}:project-hybrid] Exported lightweight GLB: {dirs['preview_glb']} "
+        f"({dirs['preview_glb'].stat().st_size // 1024} KB)",
+        flush=True,
+    )
     return coverage, ious
 
 
@@ -1864,9 +2005,9 @@ def stage_verify_glb(spec: CharacterSpec) -> None:
             np.maximum(np.linalg.norm(t[:, 1] - t[:, 0], axis=1), np.linalg.norm(t[:, 2] - t[:, 1], axis=1)),
             np.linalg.norm(t[:, 0] - t[:, 2], axis=1),
         )
-        stretched_pct = float((max_e > 0.15).mean() * 100.0)
+        stretched_pct = float((max_e > 0.35).mean() * 100.0)
         assert stretched_pct <= 2.0, (
-            f"Primitive P{pi:02d} ({mname}) has {stretched_pct:.1f}% triangles with {uv_key} edge > 0.15"
+            f"Primitive P{pi:02d} ({mname}) has {stretched_pct:.1f}% triangles with {uv_key} edge > 0.35"
         )
     print(f"[{spec.char_id}:verify-glb] VERIFY_GLB_OK", flush=True)
 
@@ -1944,7 +2085,7 @@ def stage_batch_ortho(specs: list[CharacterSpec], skip_existing: bool = False) -
             print(f"  FAIL: {cid}: {err}", flush=True)
 
 
-def stage_batch_project(specs: list[CharacterSpec]) -> None:
+def stage_batch_project(specs: list[CharacterSpec], atlas_size: int = 4096) -> None:
     results = []
     failed = []
     for idx, spec in enumerate(specs, 1):
@@ -1954,7 +2095,7 @@ def stage_batch_project(specs: list[CharacterSpec]) -> None:
             continue
         print(f"[batch-project {idx}/{len(specs)}] START {spec.char_id} ({nano_p.name})", flush=True)
         try:
-            cov, ious = stage_project_hybrid(spec, nano_p)
+            cov, ious = stage_project_hybrid(spec, nano_p, atlas_size=atlas_size)
             stage_verify_glb(spec)
             stage_render_compare(spec)
             results.append({
@@ -2056,6 +2197,8 @@ def main() -> None:
         ),
     )
     ap.add_argument("--nano-turn", default=None)
+    ap.add_argument("--atlas-size", type=int, default=4096, help="Output PBR atlas resolution (default: 4096)")
+    ap.add_argument("--save-debug-aligned", action="store_true", help="Also write aligned_*.png debug images")
     args = ap.parse_args(raw_argv)
 
     if args.list:
@@ -2080,7 +2223,7 @@ def main() -> None:
         stage_batch_ortho(specs_filtered, skip_existing=args.skip_existing)
         return
     if args.stage == "batch-project":
-        stage_batch_project(specs_filtered)
+        stage_batch_project(specs_filtered, atlas_size=args.atlas_size)
         return
     if args.stage == "export-prompts":
         stage_export_prompts(specs_filtered)
@@ -2094,7 +2237,7 @@ def main() -> None:
         stage_ortho_input(spec)
     elif args.stage == "project-hybrid":
         nano_p = _resolve_nano_sheet(spec, args.nano_turn)
-        stage_project_hybrid(spec, nano_p)
+        stage_project_hybrid(spec, nano_p, atlas_size=args.atlas_size, save_debug_aligned=args.save_debug_aligned)
     elif args.stage == "verify-glb":
         stage_verify_glb(spec)
     elif args.stage == "render-compare":

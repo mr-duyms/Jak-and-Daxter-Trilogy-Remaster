@@ -739,22 +739,43 @@ def _erode_mask(mask: np.ndarray, iters: int = 2) -> np.ndarray:
 
 
 def _dilate_rgba(rgb: np.ndarray, valid: np.ndarray, iters: int = 16) -> np.ndarray:
+    """Fast frontier-only 4-neighbor dilation (zero np.roll full-image copies)."""
     out = rgb.copy()
     cur = valid.copy()
+    h, w = cur.shape
     for _ in range(iters):
-        nxt = cur.copy()
-        acc = np.zeros_like(out)
-        cnt = np.zeros(cur.shape, dtype=np.float32)
-        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            sv = np.roll(cur, (dy, dx), axis=(0, 1))
-            sr = np.roll(out, (dy, dx), axis=(0, 1))
-            add = sv & (~cur)
-            acc += np.where(add[..., None], sr, 0.0)
-            cnt += add.astype(np.float32)
-            nxt |= sv
-        fill = (~cur) & (cnt > 0)
-        out[fill] = acc[fill] / cnt[fill, None]
-        cur = nxt
+        n_up = np.zeros((h, w), dtype=bool)
+        n_up[1:, :] = cur[:-1, :]
+        n_dn = np.zeros((h, w), dtype=bool)
+        n_dn[:-1, :] = cur[1:, :]
+        n_lt = np.zeros((h, w), dtype=bool)
+        n_lt[:, 1:] = cur[:, :-1]
+        n_rt = np.zeros((h, w), dtype=bool)
+        n_rt[:, :-1] = cur[:, 1:]
+        frontier = (~cur) & (n_up | n_dn | n_lt | n_rt)
+        ys, xs = np.nonzero(frontier)
+        if len(ys) == 0:
+            break
+        acc = np.zeros((len(ys), out.shape[2]), dtype=np.float32)
+        cnt = np.zeros(len(ys), dtype=np.float32)
+        m = n_up[ys, xs]
+        if np.any(m):
+            acc[m] += out[ys[m] - 1, xs[m]]
+            cnt[m] += 1.0
+        m = n_dn[ys, xs]
+        if np.any(m):
+            acc[m] += out[ys[m] + 1, xs[m]]
+            cnt[m] += 1.0
+        m = n_lt[ys, xs]
+        if np.any(m):
+            acc[m] += out[ys[m], xs[m] - 1]
+            cnt[m] += 1.0
+        m = n_rt[ys, xs]
+        if np.any(m):
+            acc[m] += out[ys[m], xs[m] + 1]
+            cnt[m] += 1.0
+        out[ys, xs] = acc / cnt[:, None]
+        cur[ys, xs] = True
     return out
 
 
