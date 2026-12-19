@@ -10,7 +10,7 @@ labels: playtest-waitlist
 - **GPU & Windows Version:** (e.g. RTX 3070 / Windows 11)
 - **Unreal Engine 5.9 Installed?** [ ] Yes   [ ] Will install free via Epic Games Launcher
 - **Controller / Input:** (e.g. DualSense, PS4, Xbox, Keyboard + Mouse)
-- **Games You Want to Test:** [ ] Jak 1   [ ] Jak II   [ ] Jak 3
+- **Games You Want to Test:** [ ] Jak 1   [ ] Jak II   [ ] Jak 3   [ ] Jak X
 
 ## Notes
 What would you like to help test (controller feel, performance, levels, cutscenes)?

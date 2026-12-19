@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Jak and Daxter Trilogy Remaster — OpenGOAL × Unreal Engine 5.9</title>
-  <meta name="description" content="An unofficial, non-commercial fan project unifying Jak and Daxter: The Precursor Legacy, Jak II, and Jak 3 inside Unreal Engine 5.9 driven by OpenGOAL's authentic 60 Hz simulation." />
+  <title>Jak and Daxter Trilogy Remaster + Jak X — OpenGOAL × Unreal Engine 5.9</title>
+  <meta name="description" content="An unofficial, non-commercial fan project unifying Jak and Daxter: The Precursor Legacy, Jak II, Jak 3, and Jak X: Combat Racing inside Unreal Engine 5.9 driven by OpenGOAL's authentic 60 Hz simulation." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -62,6 +62,21 @@
       --era-glow-2: rgba(34, 211, 238, 0.11);
       --era-glow-3: rgba(245, 158, 11, 0.12);
       --hero-grad: linear-gradient(125deg, #ffffff 0%, #fef08a 38%, #f59e0b 72%, #22d3ee 100%);
+    }
+
+    body[data-era="jakx"] {
+      --bg: #0c0709;
+      --bg-elevated: #170d11;
+      --card: rgba(28, 14, 19, 0.86);
+      --inset: #10080b;
+      --border-gold: rgba(249, 115, 22, 0.5);
+      --era-primary: #f97316;
+      --era-secondary: #ef4444;
+      --era-accent: #facc15;
+      --era-glow-1: rgba(239, 68, 68, 0.15);
+      --era-glow-2: rgba(249, 115, 22, 0.13);
+      --era-glow-3: rgba(250, 204, 21, 0.10);
+      --hero-grad: linear-gradient(125deg, #fff7ed 0%, #facc15 34%, #f97316 66%, #ef4444 100%);
     }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -283,6 +298,10 @@
       background: linear-gradient(135deg, #fef08a, #f59e0b);
       color: #271705;
     }
+    .era-btn.active[data-era-btn="jakx"] {
+      background: linear-gradient(135deg, #f97316, #dc2626);
+      color: #ffffff;
+    }
 
     .icon-btn {
       display: inline-flex;
@@ -373,7 +392,7 @@
       color: var(--gold-bright);
     }
 
-    @media (max-width: 1024px) {
+    @media (max-width: 1120px) {
       .nav-links,
       .nav-actions .era-switcher,
       .nav-actions .nav-cta {
@@ -384,7 +403,7 @@
       }
     }
 
-    @media (min-width: 1025px) {
+    @media (min-width: 1121px) {
       .mobile-drawer,
       .mobile-drawer.open {
         display: none;
@@ -417,6 +436,11 @@
 
     body[data-era="jak3"] .hero-bg {
       filter: saturate(1.15) contrast(1.08) sepia(0.18);
+    }
+
+    body[data-era="jakx"] .hero-bg {
+      background-image: url("assets/shots/jakx_kras_bridge.jpg");
+      filter: saturate(1.12) contrast(1.06);
     }
 
     .hero-scrim {
@@ -467,6 +491,12 @@
       background: rgba(250, 204, 21, 0.16);
       border-color: rgba(250, 204, 21, 0.5);
       color: #fef08a;
+    }
+
+    body[data-era="jakx"] .pill-tag {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(249, 115, 22, 0.55);
+      color: #fdba74;
     }
 
     .pill-dot {
@@ -771,6 +801,7 @@
     .eco-yellow { border-top: 3px solid var(--yellow-eco); }
     .eco-dark { border-top: 3px solid var(--dark-eco); }
     .eco-gold { border-top: 3px solid var(--gold); }
+    .eco-red { border-top: 3px solid #f97316; }
 
     .eco-badge {
       display: inline-block;
@@ -788,6 +819,7 @@
     .badge-yellow { background: rgba(250, 204, 21, 0.15); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.4); }
     .badge-dark { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.4); }
     .badge-gold { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .badge-red { background: rgba(249, 115, 22, 0.16); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.45); }
 
     .eco-card h3 {
       margin: 0 0 0.5rem;
@@ -845,11 +877,12 @@
     }
 
     .shot-span-4 { grid-column: span 4; min-height: 22rem; }
+    .shot-span-3 { grid-column: span 3; min-height: 18.5rem; }
     .shot-span-2 { grid-column: span 2; min-height: 22rem; }
 
     @media (max-width: 860px) {
       .bento { grid-template-columns: 1fr; }
-      .shot-span-4, .shot-span-2 { grid-column: span 1; min-height: 15rem; }
+      .shot-span-4, .shot-span-3, .shot-span-2 { grid-column: span 1; min-height: 15rem; }
     }
 
     .shot-card img {
@@ -1280,10 +1313,11 @@
       </nav>
 
       <div class="nav-actions">
-        <div class="era-switcher" role="group" aria-label="Trilogy Era Theme">
+        <div class="era-switcher" role="group" aria-label="Game Era Theme">
           <button class="era-btn active" type="button" data-era-btn="jak1">Jak 1</button>
           <button class="era-btn" type="button" data-era-btn="jak2">Jak II</button>
           <button class="era-btn" type="button" data-era-btn="jak3">Jak 3</button>
+          <button class="era-btn" type="button" data-era-btn="jakx">Jak X</button>
         </div>
         <button id="audio-toggle" class="icon-btn" type="button" title="Toggle Precursor UI sounds" aria-label="Toggle Precursor UI sounds">🔇</button>
         <a class="nav-cta" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster" target="_blank" rel="noopener noreferrer">
@@ -1309,10 +1343,11 @@
         <a href="#contribute" style="grid-column: 1 / -1;">Contribute</a>
       </div>
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
-        <div class="era-switcher" role="group" aria-label="Trilogy Era Theme Mobile">
+        <div class="era-switcher" role="group" aria-label="Game Era Theme Mobile">
           <button class="era-btn active" type="button" data-era-btn="jak1">Jak 1</button>
           <button class="era-btn" type="button" data-era-btn="jak2">Jak II</button>
           <button class="era-btn" type="button" data-era-btn="jak3">Jak 3</button>
+          <button class="era-btn" type="button" data-era-btn="jakx">Jak X</button>
         </div>
         <a class="nav-cta" style="flex:1;justify-content:center;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster" target="_blank" rel="noopener noreferrer">
           <span>GitHub Repo ↗</span>
@@ -1333,11 +1368,11 @@
         <span id="era-pill-text">Chapter I: Sandover Village • UE 5.9</span>
       </div>
       <h1>
-        The Precursor Trilogy,<br />
+        The Precursor Trilogy &amp; Jak X,<br />
         <span class="hero-grad">Reborn in Unreal Engine 5.9.</span>
       </h1>
       <p class="hero-lead">
-        Experience <em>Jak and Daxter: The Precursor Legacy</em>, <em>Jak II</em>, and <em>Jak 3</em> inside one continuous Unreal Engine 5.9 world—powered live at 60 Hz by OpenGOAL's authentic PS2 gameplay, physics, saves, and audio, paired with Lumen, SingleLayerWater, remastered meshes, and AI-upscaled PBR textures.
+        Experience <em>Jak and Daxter: The Precursor Legacy</em>, <em>Jak II</em>, <em>Jak 3</em>, and <em>Jak X: Combat Racing</em> inside one unified Unreal Engine 5.9 hub—powered live at 60 Hz by OpenGOAL's authentic PS2 gameplay, combat racing physics, saves, and audio, paired with Lumen, <code>SingleLayerWater</code>, 4K PBR character &amp; world remasters, and live dynamic car paint streaming.
       </p>
 
       <div class="btn-row">
@@ -1365,15 +1400,15 @@
         <div class="stat-chip">
           <img class="stat-icon" src="assets/hud/orb.png" alt="Precursor Orb" />
           <div>
-            <div class="stat-num">327 Assets</div>
-            <div class="stat-lbl">Remaster Meshes &amp; HD/PBR</div>
+            <div class="stat-num">730+ Assets</div>
+            <div class="stat-lbl">4K PBR &amp; Remaster Meshes</div>
           </div>
         </div>
         <div class="stat-chip">
           <img class="stat-icon" src="assets/hud/buzzer.png" alt="Scout Fly" />
           <div>
-            <div class="stat-num">3-in-1</div>
-            <div class="stat-lbl">Unified Trilogy Lobby</div>
+            <div class="stat-num">4-in-1</div>
+            <div class="stat-lbl">Jak 1, II, 3 &amp; Jak X Hub</div>
           </div>
         </div>
       </div>
@@ -1404,43 +1439,43 @@
         </button>
       </div>
       <p class="sec-lead">
-        Anyone who has ever played <em>Jak and Daxter</em> knows the magic is in the feel: Jak's spin-kick momentum, roll-jump timing, eco physics, enemy AI, seamless world streaming, and original PS2 menus. Rewriting three PS2 games in C++ loses that soul. So we built a lock-free bridge instead.
+        Anyone who has ever played <em>Jak and Daxter</em> knows the magic is in the feel: Jak's spin-kick momentum, roll-jump timing, eco physics, combat racing handling, enemy AI, seamless world streaming, and original PS2 menus. Rewriting four PS2 classics in C++ loses that soul. So we built a lock-free bridge instead.
       </p>
 
       <div class="story-box reveal">
         <strong style="color:#fcd34d;font-family:'Space Grotesk',sans-serif;">The Idea:</strong>
-        OpenGOAL's compiled GOAL engine runs headless in the background at a rock-solid 60 Hz—handling every jump, punch, checkpoint, dialogue line, cutscene, and VAG/SPU audio track. Every frame, it publishes world state, actor transforms, bone/morph weights, particle sprites, and a live 1280×720 2D HUD overlay through Windows shared memory directly into Unreal Engine 5.9.
+        OpenGOAL's compiled GOAL engine runs headless in the background at a rock-solid 60 Hz—handling every jump, punch, turbo drift, checkpoint, dialogue line, cutscene, FMV, and VAG/SPU audio track. Every frame, it publishes world state, actor transforms, bone/morph weights, particle sprites, live dynamic car paint &amp; <code>TextureAnimator</code> surfaces, and a 1280×720 2D HUD overlay through Windows shared memory directly into Unreal Engine 5.9.
       </div>
 
       <div class="grid-2">
         <article class="eco-card eco-green reveal">
-          <span class="eco-badge badge-green">Green Eco • Unified Trilogy</span>
-          <h3>One Trilogy Hub &amp; Continuous Campaign</h3>
-          <p>All three eras live inside a single UE 5.9 project with a live 3D Sandover backdrop, full SDL3 + XInput controller navigation, and shared progression.</p>
+          <span class="eco-badge badge-green">Green Eco • Unified 4-Game Hub</span>
+          <h3>One 4-Game Hub &amp; Continuous Campaign</h3>
+          <p>All four eras—Jak 1, Jak II, Jak 3, and Jak X: Combat Racing—live inside a single UE 5.9 project with live 3D backdrops, full SDL3 + XInput controller navigation, and shared campaign tracking.</p>
           <ul>
-            <li><strong>Continue Trilogy:</strong> Automatically tracks your active game and latest checkpoint in <code>JakTrilogyCampaign.json</code>.</li>
+            <li><strong>Continue Campaign:</strong> Automatically tracks your active game and latest checkpoint in <code>JakTrilogyCampaign.json</code>.</li>
             <li><strong>Precursor Rift Gates (<code>[F]</code> / Triangle):</strong> Step through in-world portals connecting Sandover Village, Haven City, and Spargus City.</li>
-            <li><strong>Two Launch Modes:</strong> Jump straight into <em>Fast World</em> or experience the <em>Full OG Title &amp; Intro</em> cutscenes.</li>
+            <li><strong>Two Launch Modes:</strong> Jump straight into <em>Fast World</em> or experience the <em>Full OG Title &amp; Intro</em> cutscenes and 16:9 FMVs.</li>
           </ul>
         </article>
 
         <article class="eco-card eco-blue reveal">
-          <span class="eco-badge badge-blue">Blue Eco • Authentic Overlay &amp; Zoomer</span>
-          <h3>PS2 2D Overlay + Zoomer-Physics Boat</h3>
-          <p>Original Naughty Dog menus, progress rings, subtitles, and title screens composite straight onto Unreal without losing PS2 authenticity.</p>
+          <span class="eco-badge badge-blue">Blue Eco • Authentic Overlay &amp; Vehicles</span>
+          <h3>PS2 2D Overlay, Zoomer Boat &amp; Combat Racing</h3>
+          <p>Original Naughty Dog menus, progress rings, race minimaps, subtitles, and 16:9 FMVs composite straight onto Unreal without losing PS2 authenticity.</p>
           <ul>
-            <li><strong><code>--ue-overlay</code> Compositor:</strong> Skips OpenGL 3D world buckets and streams crisp 1280×720 UI/cutscene frames via shared memory.</li>
-            <li><strong>Zoomer Boat Mode (<code>[B]</code>):</strong> Replaces the spooled Fisherman's Boat ride with a responsive 60 Hz hover racer featuring boost (<code>Shift</code> / <code>L1</code>) and carving roll banking.</li>
+            <li><strong><code>--ue-overlay</code> Compositor:</strong> Skips OpenGL 3D world buckets and streams crisp 1280×720 UI/cutscene/FMV frames via shared memory.</li>
+            <li><strong>Zoomer Boat &amp; Analog Racing:</strong> Hover-boost boat mode (<code>[B]</code> / <code>Shift</code> / <code>L1</code>) in Jak 1, plus full DualShock 2 analog throttle &amp; trigger synthesis for Jak X combat racing.</li>
           </ul>
         </article>
 
         <article class="eco-card eco-yellow reveal">
           <span class="eco-badge badge-yellow">Yellow Eco • Remastered Visuals</span>
-          <h3>Furry Daxter, Live Eye Atlas &amp; HD PBR</h3>
-          <p>Our Git repo ships 327 remastered source meshes and AI-upscaled/HD textures alongside turnkey UE5 shader builders.</p>
+          <h3>4K PBR Cast, Furry Daxter &amp; Live Eye Atlas</h3>
+          <p>Our Git repo ships 730+ remastered source meshes and 4K/HD PBR textures alongside turnkey UE5 shader builders across all four games.</p>
           <ul>
-            <li><strong>Characters &amp; NPCs:</strong> Morph-preserving OG cast, 5-shell Furry Ottsel Daxter, Babak V2, and a live 8×5 Eye Atlas shader with blinking and gaze tracking.</li>
-            <li><strong>Environments &amp; Props:</strong> Remastered PBR crates &amp; Precursor Orbs, AI-upscaled Hero 10 + User Batch 1 PBR maps, 167 HD replacement textures, and <code>SingleLayerWater</code> oceans.</li>
+            <li><strong>Characters &amp; NPCs:</strong> 65+ re-baked 4K Jak 1 cast/mobs, cross-game High-Res cutscene swaps (including 19 Jak X drivers with authentic PS2 iris textures), 5-shell Furry Ottsel Daxter, and a live 8×5 Eye Atlas shader.</li>
+            <li><strong>Environments &amp; Props:</strong> Remastered PBR crates &amp; Precursor Orbs, AI-upscaled Hero &amp; world PBR maps, alpha-cutout foliage, and <code>SingleLayerWater</code> oceans.</li>
           </ul>
         </article>
 
@@ -1455,6 +1490,22 @@
           </ul>
         </article>
       </div>
+
+      <article class="eco-card eco-red reveal" style="margin-top:1.25rem;">
+        <span class="eco-badge badge-red">Red Eco • Chapter IV — Combat Racing</span>
+        <h3>Chapter IV: Jak X: Combat Racing — Now Included</h3>
+        <p style="margin-bottom:0.85rem;">The fourth Naughty Dog classic joins the same OpenGOAL × Unreal Engine 5.9 pipeline—with live custom car paint, sunlit Kras City circuits, full vehicle combat, and high-res drivers.</p>
+        <div class="grid-2" style="gap:0.75rem 1.5rem;">
+          <ul style="margin:0;">
+            <li><strong>29+ Circuits, Arenas &amp; Kras City Garage:</strong> Kras City bridges &amp; districts, Dock-Kras Harbor, Frozen Speedway, Coastal Cliffs, Atoll, Coliseum, and Sewer Circuit with multi-chunk streaming, sunlit Lumen lighting, and alpha-cutout foliage.</li>
+            <li><strong>Live Dynamic Car Paint Bridge (<code>CarTextureRenderer</code>):</strong> Streams customized vehicle paint jobs, decals, rims, treads, and animated textures live from OpenGOAL into UE 5.9 over shared memory.</li>
+          </ul>
+          <ul style="margin:0;">
+            <li><strong>827 MercActors &amp; 19 High-Res Drivers:</strong> All unique vehicles, weapons, props, high-res driver swaps, unlockable classic Jak 1/2/3 skins, and authentic PS2 iris textures.</li>
+            <li><strong>Authentic Race HUD, Analog Input &amp; 16:9 FMVs:</strong> Original PS2 minimap/eco/weapon HUD, DualShock 2 analog throttle/brake/boost synthesis, full-frame 16:9 <code>.M2V</code> FMVs, and direct launch via <code>Play.cmd</code> (Chapter IV) or <code>Play_JakX_UE5.cmd</code>.</li>
+          </ul>
+        </div>
+      </article>
     </div>
   </section>
 
@@ -1496,9 +1547,9 @@
         <figure class="shot-card shot-span-2 reveal" data-index="1">
           <img src="assets/shots/trilogy_hub.jpg" alt="Trilogy Hub menu over live 3D Sandover Village with upgraded Jak and Daxter" loading="lazy" />
           <figcaption class="shot-overlay">
-            <span class="shot-tag">Trilogy Hub</span>
-            <div class="shot-title">Unified 3-Game Lobby</div>
-            <div class="shot-desc">Jak 1, Jak II, and Jak 3 launched from a single Slate overlay over live 3D Sandover.</div>
+            <span class="shot-tag">4-Game Hub</span>
+            <div class="shot-title">Unified 4-Game Lobby</div>
+            <div class="shot-desc">Jak 1, Jak II, Jak 3, and Jak X launched from a single Slate overlay over live 3D backdrops.</div>
           </figcaption>
         </figure>
 
@@ -1526,6 +1577,42 @@
             <span class="shot-tag">Biome Foliage</span>
             <div class="shot-title">Dense Biome Grass &amp; Props</div>
             <div class="shot-desc">Instanced grass blades, wildflowers, and crisp shadows driven live by OpenGOAL transforms.</div>
+          </figcaption>
+        </figure>
+
+        <figure class="shot-card shot-span-4 reveal" data-index="5">
+          <img src="assets/shots/jakx_kras_bridge.jpg" alt="Jak X: Combat Racing Falcon driving across Kras City Bridge in Unreal Engine 5.9" loading="lazy" />
+          <figcaption class="shot-overlay">
+            <span class="shot-tag">Jak X • Kras City</span>
+            <div class="shot-title">Kras City Bridge &amp; Live Painted Falcon</div>
+            <div class="shot-desc">Multi-chunk Kras City streaming with live CarTextureRenderer paint, Lumen lighting, and authentic PS2 race HUD.</div>
+          </figcaption>
+        </figure>
+
+        <figure class="shot-card shot-span-2 reveal" data-index="6">
+          <img src="assets/shots/jakx_garage.jpg" alt="Jak X: Combat Racing classic title menu over live 3D Kras City Garage" loading="lazy" />
+          <figcaption class="shot-overlay">
+            <span class="shot-tag">Jak X • Garage &amp; OG Menu</span>
+            <div class="shot-title">Kras City Garage &amp; Classic Title</div>
+            <div class="shot-desc">Authentic Jak X: Combat Racing menu overlay over the live 3D garage turntable in UE 5.9.</div>
+          </figcaption>
+        </figure>
+
+        <figure class="shot-card shot-span-3 reveal" data-index="7">
+          <img src="assets/shots/jakx_frozen_speedway.jpg" alt="Jak X: Combat Racing Frozen Speedway snowy cavern circuit in UE 5.9" loading="lazy" />
+          <figcaption class="shot-overlay">
+            <span class="shot-tag">Jak X • Frozen Speedway</span>
+            <div class="shot-title">Frozen Speedway Combat Circuit</div>
+            <div class="shot-desc">Sunlit mountain cavern, icy track surface, and full 60 Hz OpenGOAL vehicle physics.</div>
+          </figcaption>
+        </figure>
+
+        <figure class="shot-card shot-span-3 reveal" data-index="8">
+          <img src="assets/shots/jakx_coastal_cliffs.jpg" alt="Jak X: Combat Racing Coastal Cliffs circuit with sunlit alpha-cutout foliage" loading="lazy" />
+          <figcaption class="shot-overlay">
+            <span class="shot-tag">Jak X • Coastal Cliffs</span>
+            <div class="shot-title">Coastal Cliffs &amp; Alpha-Cutout Foliage</div>
+            <div class="shot-desc">Golden Lumen sunlight, masked grass &amp; cliffside foliage, and full DualShock 2 analog racing controls.</div>
           </figcaption>
         </figure>
       </div>
@@ -1559,9 +1646,9 @@
 
       <div class="pipeline reveal">
         <div class="pipe-step">
-          <div class="pipe-num">01 • Your Disc</div>
-          <div class="pipe-name">Legal Jak ISO</div>
-          <div class="pipe-sub">Stays 100% local on your PC; never uploaded or committed.</div>
+          <div class="pipe-num">01 • Your Discs</div>
+          <div class="pipe-name">Legal Jak ISOs</div>
+          <div class="pipe-sub">Your own Jak 1 / II / 3 / X PS2 ISOs stay 100% local on your PC; never uploaded or committed.</div>
         </div>
         <div class="pipe-step">
           <div class="pipe-num">02 • 60 Hz Sim</div>
@@ -1571,17 +1658,17 @@
         <div class="pipe-step">
           <div class="pipe-num">03 • IPC Bridge</div>
           <div class="pipe-name">Shared Memory</div>
-          <div class="pipe-sub">Lock-free snapshots: camera, actors, bones, morphs &amp; sprites.</div>
+          <div class="pipe-sub">Lock-free snapshots: camera, actors, bones, morphs, sprites &amp; live dynamic car paint.</div>
         </div>
         <div class="pipe-step">
           <div class="pipe-num">04 • Visuals</div>
           <div class="pipe-name">UE 5.9 + Remaster</div>
-          <div class="pipe-sub">Combines ISO geometry with our 327 remastered meshes &amp; HD PBR sets.</div>
+          <div class="pipe-sub">Combines ISO geometry with our 730+ remastered meshes &amp; 4K/HD PBR sets.</div>
         </div>
         <div class="pipe-step">
           <div class="pipe-num">05 • Play</div>
-          <div class="pipe-name">Trilogy Hub</div>
-          <div class="pipe-sub">Seamless Jak 1 / II / 3 launcher with controller &amp; F8 bug capture.</div>
+          <div class="pipe-name">4-Game Hub</div>
+          <div class="pipe-sub">Seamless Jak 1 / II / 3 / X launcher with controller &amp; F8 bug capture.</div>
         </div>
       </div>
 
@@ -1604,6 +1691,7 @@
                 <tr><td>Jump / Spin / Punch / Crouch</td><td><kbd>Space</kbd> / <kbd>J</kbd> / <kbd>K</kbd> / <kbd>Ctrl</kbd></td><td><kbd>Cross</kbd> / <kbd>Circle</kbd> / <kbd>Square</kbd> / <kbd>L1</kbd></td></tr>
                 <tr><td>Enter Precursor Rift Gate</td><td><kbd>F</kbd></td><td><kbd>Triangle</kbd></td></tr>
                 <tr><td>Zoomer Boat Mode &amp; Boost</td><td><kbd>B</kbd> toggle, <kbd>Shift</kbd> boost</td><td><kbd>L1</kbd> boost (in boat)</td></tr>
+                <tr><td>Jak X Racing (Throttle / Brake / Boost / Weapons)</td><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> / combat keys</td><td><kbd>Cross</kbd> / <kbd>R2</kbd> / <kbd>L2</kbd> / <kbd>Square</kbd> / <kbd>Circle</kbd> (analog pressure)</td></tr>
                 <tr><td>Dark Jak Surge / Light Glide / Freeze</td><td><kbd>Z</kbd> / <kbd>G</kbd> (or hold <kbd>Space</kbd>) / <kbd>X</kbd></td><td>Backported Eco power triggers</td></tr>
               </tbody>
             </table>
@@ -1662,13 +1750,13 @@
 
       <div class="grid-2">
         <div class="eco-card eco-gold reveal">
-          <span id="rel-badge" class="eco-badge badge-gold">v0.1.0-alpha • Latest</span>
-          <h3 id="rel-title">v0.1.0-alpha — UE 5.9 Trilogy Hub &amp; Remaster Assets</h3>
-          <p id="rel-date" style="font-size:0.8rem;color:var(--muted);margin-top:-0.25rem;">Released 2026-12-16</p>
-          <p id="rel-notes">Initial UE 5.9 Trilogy Hub alpha: OpenGOAL 60 Hz bridge, authentic PS2 2D overlay, Zoomer boat, Furry Daxter, live 8x5 Eye Atlas, and 327 remastered meshes &amp; AI-upscaled/HD PBR textures.</p>
+          <span id="rel-badge" class="eco-badge badge-gold">v0.1.8-alpha • Latest</span>
+          <h3 id="rel-title">v0.1.8-alpha</h3>
+          <p id="rel-date" style="font-size:0.8rem;color:var(--muted);margin-top:-0.25rem;">Released 2026-12-20</p>
+          <p id="rel-notes">Fixed UV atlas packing &amp; 4K/8K projection pipeline; re-baked &amp; wired 65 Jak 1 characters/mobs at 4K (33.3× avg texel gain) plus 8 new 8K-sourced Jak II &amp; Jak 3 character upgrades, following the v0.1.7-alpha Jak X: Combat Racing playable milestone.</p>
           <div style="margin-top:0.85rem;padding:0.75rem 0.9rem;border-radius:0.65rem;background:var(--inset);border:1px solid var(--border);font-size:0.83rem;">
             <strong style="color:#67e8f9;">Changed Playtester Zip(s):</strong>
-            <span id="rel-zips" style="color:#e2e8f0;">01_Core_Project_Code_Binaries_Jak1World.zip</span>
+            <span id="rel-zips" style="color:#e2e8f0;">Git pull + Setup.ps1 / wire_hybrid_character_pbr_ue.py</span>
           </div>
           <div id="rel-shots" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.55rem;margin-top:0.85rem;"></div>
           <div id="rel-list" style="margin-top:0.9rem;font-size:0.82rem;color:var(--muted);"></div>
@@ -1743,7 +1831,7 @@
         </button>
       </div>
       <p class="sec-lead">
-        Playable pre-compiled UE 5.9 test builds are shared privately in small waves while we polish Sandover, Haven City, and Spargus. Request access on the waitlist below—no personal email is needed on GitHub.
+        Playable pre-compiled UE 5.9 test builds are shared privately in small waves while we polish Sandover, Haven City, Spargus, and Kras City. Request access on the waitlist below—no personal email is needed on GitHub.
       </p>
 
       <div class="grid-2">
@@ -1785,6 +1873,7 @@
                 <label class="chk-pill"><input type="checkbox" class="wl-game" value="Jak 1" checked /> Jak 1</label>
                 <label class="chk-pill"><input type="checkbox" class="wl-game" value="Jak II" checked /> Jak II</label>
                 <label class="chk-pill"><input type="checkbox" class="wl-game" value="Jak 3" checked /> Jak 3</label>
+                <label class="chk-pill"><input type="checkbox" class="wl-game" value="Jak X" checked /> Jak X: Combat Racing</label>
               </div>
             </div>
 
@@ -1832,7 +1921,7 @@
               <li><strong>1. Install Unreal Engine 5.9</strong> via the free Epic Games Launcher (uncheck mobile/Linux platforms under Options to keep it compact).</li>
               <li><strong>2. Download all 5 build zips</strong> from your invite folder.</li>
               <li><strong>3. Extract &amp; merge all 5 zips into ONE folder</strong> (e.g. <code>C:\JakAndDaxterTrilogyRemaster\</code>), clicking <em>Yes / Merge</em> if Windows asks.</li>
-              <li><strong>4. Double-click <code>Play.cmd</code></strong> to launch the Trilogy Hub! PlayStation &amp; Xbox controllers work out of the box.</li>
+              <li><strong>4. Double-click <code>Play.cmd</code></strong> to launch the 4-Game Hub (or <code>Play_JakX_UE5.cmd</code> to jump straight into Jak X)! PlayStation &amp; Xbox controllers work out of the box.</li>
             </ul>
           </div>
 
@@ -1840,7 +1929,7 @@
             <span class="eco-badge badge-blue">Developers &amp; Contributors</span>
             <h3>Don't Need to Wait — Build From GitHub</h3>
             <p>
-              Want to jump straight into C++, shaders, OpenGOAL, or custom meshes/textures? Everything you need (including our 327 remastered meshes &amp; AI-upscaled textures) is already public in the GitHub repo—just supply your own Jak 1 PS2 ISO via <code>Setup.cmd</code>.
+              Want to jump straight into C++, shaders, OpenGOAL, or custom meshes/textures? Everything you need (including our 730+ remastered meshes &amp; 4K/HD PBR textures) is already public in the GitHub repo—just supply your own Jak 1–3 and/or Jak X PS2 ISOs via <code>Setup.cmd</code>.
             </p>
             <div style="margin-top:0.85rem;">
               <a href="#contribute" class="btn-secondary" style="padding:0.6rem 1rem;font-size:0.84rem;">See Developer Build Guide ↓</a>
@@ -1874,7 +1963,7 @@
         <article class="eco-card eco-gold reveal">
           <span class="eco-badge badge-gold">Step 2 • GitHub or Discord</span>
           <h3>Open Bug Report or Feedback Form</h3>
-          <p>Use our GitHub Bug Report or Playtest Feedback forms below (check off Jak 1 / II / 3, UE 5.9, and your controller). Reports posted in Discord <code>#bug-reports</code> or <code>#playtest-feedback</code> are also logged automatically into our tracker.</p>
+          <p>Use our GitHub Bug Report or Playtest Feedback forms below (check off Jak 1 / II / 3 / Jak X, UE 5.9, and your controller). Reports posted in Discord <code>#bug-reports</code> or <code>#playtest-feedback</code> are also logged automatically into our tracker.</p>
           <div style="margin-top:1rem;display:flex;flex-wrap:wrap;gap:0.6rem;align-items:center;">
             <a class="btn-primary" style="padding:0.65rem 1.05rem;font-size:0.84rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new?template=bug_report.md" target="_blank" rel="noopener noreferrer">
               Open Bug Report Form ↗
@@ -1930,7 +2019,7 @@
         </button>
       </div>
       <p class="sec-lead">
-        The public GitHub repo contains all Unreal C++ bridge code, OpenGOAL patches, Python UE5 importers, shaders, and our 327 remastered meshes &amp; AI-upscaled/HD textures (~400 MB). Supply your own Jak 1 PS2 ISO and <code>Setup.cmd</code> handles the rest.
+        The public GitHub repo contains all Unreal C++ bridge code, OpenGOAL patches, Python UE5 importers, shaders, and our 730+ remastered meshes &amp; 4K/HD PBR textures. Supply your own Jak 1–3 and/or Jak X PS2 ISOs and <code>Setup.cmd</code> handles the rest.
       </p>
 
       <div class="grid-2">
@@ -1947,13 +2036,13 @@
             <button class="copy-mini" type="button" data-copy="Setup.cmd">Copy</button>
             <pre>Setup.cmd</pre>
           </div>
-          <p><strong>3. Launch the Trilogy Hub:</strong></p>
+          <p><strong>3. Launch the 4-Game Hub (or direct Jak X shortcut <code>Play_JakX_UE5.cmd</code>):</strong></p>
           <div class="code-box">
             <button class="copy-mini" type="button" data-copy="Play.cmd">Copy</button>
             <pre>Play.cmd</pre>
           </div>
           <p style="font-size:0.82rem;color:var(--muted);margin-top:0.75rem;">
-            Prerequisites: Windows 10/11 64-bit, Unreal Engine 5.9 (or 5.8), VS 2022 Build Tools (MSVC, CMake, Ninja), NASM, Python 3.10+, Git, and your own Jak 1 PS2 ISO.
+            Prerequisites: Windows 10/11 64-bit, Unreal Engine 5.9 (or 5.8), VS 2022 Build Tools (MSVC, CMake, Ninja), NASM, Python 3.10+, Git, and your own Jak 1–3 / Jak X PS2 ISOs.
           </p>
         </div>
 
@@ -1980,7 +2069,7 @@
   <footer>
     <div class="container" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;align-items:center;">
       <div>
-        <strong style="color:#e2e8f0;">Jak and Daxter Trilogy Remaster</strong> — Unofficial, non-commercial fan project.<br />
+        <strong style="color:#e2e8f0;">Jak and Daxter Trilogy Remaster</strong> (including <em>Jak X: Combat Racing</em>) — Unofficial, non-commercial fan project.<br />
         Not affiliated with, endorsed by, or sponsored by Naughty Dog or Sony Interactive Entertainment. Built on <a href="https://opengoal.dev/" target="_blank" rel="noopener noreferrer" style="color:#6ee7b7;text-decoration:underline;">OpenGOAL</a> (ISC) &amp; Unreal Engine 5.9; UI display font <a href="https://chriskirknielsen.com/fonts/ottselesque/" target="_blank" rel="noopener noreferrer" style="color:#fcd34d;text-decoration:underline;">Ottselesque</a> by Christopher Kirk-Nielsen.
       </div>
       <div style="display:flex;gap:1.1rem;flex-wrap:wrap;">
@@ -2121,6 +2210,10 @@
       jak3: {
         pill: 'Chapter III: Spargus & The Wasteland • Light Eco',
         colors: ['rgba(254,240,138,0.65)', 'rgba(245,158,11,0.58)', 'rgba(34,211,238,0.52)', 'rgba(250,204,21,0.55)']
+      },
+      jakx: {
+        pill: 'Chapter IV: Kras City Circuit • Jak X: Combat Racing',
+        colors: ['rgba(249,115,22,0.68)', 'rgba(239,68,68,0.62)', 'rgba(250,204,21,0.55)', 'rgba(251,146,60,0.55)']
       }
     };
     let currentColors = eraMeta.jak1.colors;
@@ -2252,10 +2345,14 @@
     // Gallery Lightbox
     const shots = [
       { src: 'assets/shots/sandover_overlook.jpg', title: 'Sandover Village Overlook (UE 5.9)', desc: 'Lumen GI, SingleLayerWater ocean, upgraded foliage, and upscaled cliff PBR textures.' },
-      { src: 'assets/shots/trilogy_hub.jpg', title: 'Unified Trilogy Hub', desc: 'Single Slate launcher over live 3D Sandover connecting Jak 1, Jak II, and Jak 3.' },
+      { src: 'assets/shots/trilogy_hub.jpg', title: 'Unified 4-Game Hub', desc: 'Single Slate launcher over live 3D backdrops connecting Jak 1, Jak II, Jak 3, and Jak X.' },
       { src: 'assets/shots/crates_and_orbs.jpg', title: 'Remastered Collectables & PBR Crates', desc: 'Custom Wood/Iron Eco Crates, clean Precursor Orbs, and upscaled terrain normals.' },
       { src: 'assets/shots/sandover_palms.jpg', title: 'Sandover Shoreline & Palms', desc: 'AI-upscaled bark, leaf, and roof textures paired with dense foliage scatter.' },
-      { src: 'assets/shots/meadow_iron_crates.jpg', title: 'Sentinel Beach Biome Grass & Props', desc: 'Instanced grass blades, wildflowers, and real-time shadows synced from OpenGOAL.' }
+      { src: 'assets/shots/meadow_iron_crates.jpg', title: 'Sentinel Beach Biome Grass & Props', desc: 'Instanced grass blades, wildflowers, and real-time shadows synced from OpenGOAL.' },
+      { src: 'assets/shots/jakx_kras_bridge.jpg', title: 'Kras City Bridge & Live Painted Falcon (Jak X)', desc: 'Multi-chunk Kras City streaming with live CarTextureRenderer paint, Lumen lighting, and authentic PS2 race HUD.' },
+      { src: 'assets/shots/jakx_garage.jpg', title: 'Kras City Garage & Classic Title (Jak X)', desc: 'Authentic Jak X: Combat Racing menu overlay over the live 3D garage turntable in UE 5.9.' },
+      { src: 'assets/shots/jakx_frozen_speedway.jpg', title: 'Frozen Speedway Combat Circuit (Jak X)', desc: 'Sunlit mountain cavern, icy track surface, and full 60 Hz OpenGOAL vehicle physics.' },
+      { src: 'assets/shots/jakx_coastal_cliffs.jpg', title: 'Coastal Cliffs & Alpha-Cutout Foliage (Jak X)', desc: 'Golden Lumen sunlight, masked grass & cliffside foliage, and full DualShock 2 analog racing controls.' }
     ];
     let curShot = 0;
     const lb = document.getElementById('lightbox');

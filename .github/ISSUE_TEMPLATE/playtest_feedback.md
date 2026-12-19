@@ -6,7 +6,7 @@ labels: playtest-feedback, triage-needed
 ---
 
 ## Environment
-- **Games Tested:** [ ] Jak 1   [ ] Jak II   [ ] Jak 3
+- **Games Tested:** [ ] Jak 1   [ ] Jak II   [ ] Jak 3   [ ] Jak X
 - **Build Version:** (shown when launching `Play.cmd`, e.g. `v0.1.2-alpha`)
 - **GPU / CPU / Resolution:** (e.g. RTX 4080 / 1440p)
 - **Controller / Input:** (e.g. DualSense, Xbox, Keyboard + Mouse)

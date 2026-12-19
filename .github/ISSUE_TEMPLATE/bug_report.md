@@ -9,7 +9,7 @@ labels: bug
 A clear description of what happened.
 
 ## Game & Environment
-- Game: [ ] Jak 1   [ ] Jak II   [ ] Jak 3
+- Game: [ ] Jak 1   [ ] Jak II   [ ] Jak 3   [ ] Jak X
 - Engine: UE 5.9 / UE 5.8
 - Controller / Input: (e.g. DualSense, PS4, Xbox, Keyboard + Mouse)
 - Custom Overrides in `CustomOverrides/`: [ ] None   [ ] Custom (`override_manifest.json`)
