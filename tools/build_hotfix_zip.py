@@ -15,6 +15,7 @@ DEFAULT_OUT = REPO_ROOT / "logs" / "00_Hotfix_Code_Binaries.zip"
 
 ROOT_FILES = [
     "Play.cmd",
+    "Play_JakX_UE5.cmd",
     "Play_JakTrilogy_DevMode.cmd",
     "Setup.cmd",
     "Setup.ps1",
