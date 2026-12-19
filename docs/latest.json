@@ -1,81 +1,60 @@
 {
-    "version":  "0.1.6-alpha",
-    "released":  "2026-12-18",
+    "version":  "0.1.7-alpha",
+    "released":  "2026-12-19",
     "changed_zips":  [
-                         "00_Hotfix_Code_Binaries.zip (Sharpness config, upgraded Jak in cutscenes, Dark Eco pools in gk.exe, Dark/Light Eco runtime bridge - run Update.cmd)",
-                         "01_Core_Project_Code_Binaries_Jak1World.zip (4-octave POM M_JakWorldOpaque, 4K cliffs, Area 1 PBR surfaces \u0026 5 delit characters - or developers run tools/import_remaster_assets.py)"
+                         "00_Hotfix_Code_Binaries.zip (Jak X Chapter IV gk.exe + UE5 JakBridge + Play_JakX_UE5.cmd + controller pressure, Kras City streaming, pure OG HUD \u0026 lighting fixes - run Update.cmd)"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.6-alpha",
-    "notes":  "Full-res 100% sharpness fix (6 GB texture pool + 16x anisotropy), 4-octave multiscale PBR + binary-refined HLSL POM 3D relief on world surfaces \u0026 4K cliffs, 5 delit main characters (Jak, Daxter, Human Daxter, Samos, Keira), upgraded Jak kept active in opening cutscenes, fixed missing Misty Island \u0026 Jak 1 Dark Eco pools (Generic2 ripple bridge export), and Jak II/III Dark \u0026 Light Eco state + 3D PBR world pipeline.",
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.7-alpha",
+    "notes":  "Jak X: Combat Racing (Chapter IV) playable in UE 5.9 with 4-chapter Lobby integration, live CarTextureRenderer \u0026 TextureAnimator dynamic *-dest texture bridge, authentic PS2 OG menus/HUD/16:9 FMV overlay (pure OG HUD with no UE bar), DualShock 2 analog pressure \u0026 SDL3 background controller input fix, Kras City multi-chunk level streaming + 9 new Kras City / Dock-Kras sublevels (29 Jak X sublevels + 827/827 MercActors), invisible Maya collision wall hiding, and sunlit Kras City / Snow lighting fix.",
     "screenshots":  [
                         {
-                            "src":  "assets/releases/v0.1.6-alpha/shot_01.jpg",
-                            "caption":  "pom_proof_cliff"
+                            "src":  "assets/releases/v0.1.7-alpha/shot_01.jpg",
+                            "caption":  "shot_playtest_jakx_kras_fixed"
                         },
                         {
-                            "src":  "assets/releases/v0.1.6-alpha/shot_02.jpg",
-                            "caption":  "verify_delit_lobby"
+                            "src":  "assets/releases/v0.1.7-alpha/shot_02.jpg",
+                            "caption":  "shot_playtest_jakx_snow_fixed"
                         },
                         {
-                            "src":  "assets/releases/v0.1.6-alpha/shot_03.jpg",
-                            "caption":  "verify_opening_dark_eco_surface"
+                            "src":  "assets/releases/v0.1.7-alpha/shot_03.jpg",
+                            "caption":  "shot_playtest_jakx_garage_v2"
                         },
                         {
-                            "src":  "assets/releases/v0.1.6-alpha/shot_04.jpg",
-                            "caption":  "verify_jak2_pbr_ready"
+                            "src":  "assets/releases/v0.1.7-alpha/shot_04.jpg",
+                            "caption":  "shot_playtest_lobby_jakx"
+                        },
+                        {
+                            "src":  "assets/releases/v0.1.7-alpha/shot_05.jpg",
+                            "caption":  "shot_jakx_og_menu"
                         }
                     ],
     "recent_fixes":  [
                          {
-                             "sha":  "7201f8b",
-                             "date":  "2026-12-18",
-                             "summary":  "Upgrade 3D PBR/POM world surfaces, 4K cliffs, 5 delit characters, Jak 1 cutscene \u0026 Dark Eco pool fixes, and Jak 2/3 Eco state support",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/7201f8b"
+                             "sha":  "6b87144",
+                             "date":  "2026-12-19",
+                             "summary":  "Include Play_JakX_UE5.cmd in hotfix zip",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/6b87144"
                          },
                          {
-                             "sha":  "3a04a33",
-                             "date":  "2026-12-18",
-                             "summary":  "Release v0.1.5-alpha",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/3a04a33"
+                             "sha":  "f66ffff",
+                             "date":  "2026-12-19",
+                             "summary":  "Hide Jak X invisible Maya collision walls and fix midnight black sky lighting",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/f66ffff"
                          },
                          {
-                             "sha":  "0b83bb8",
-                             "date":  "2026-12-18",
-                             "summary":  "Fix Daxter fur-shell UV_Atlas seam stretching (per-face parent triangle lookup + verify-glb guard)",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/0b83bb8"
+                             "sha":  "b184191",
+                             "date":  "2026-12-19",
+                             "summary":  "Fix Jak X controller pressure, Kras City multi-chunk streaming, and pure OG HUD",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/b184191"
                          },
                          {
-                             "sha":  "6628b85",
-                             "date":  "2026-12-18",
-                             "summary":  "Release v0.1.4-alpha",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/6628b85"
-                         },
-                         {
-                             "sha":  "3c65e05",
-                             "date":  "2026-12-18",
-                             "summary":  "Add Live Lobby World Switcher (Jak 1/2/3) \u0026 wire 5 Hybrid PBR characters (68/71 live + fixed Samos)",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/3c65e05"
-                         },
-                         {
-                             "sha":  "7dd7f76",
-                             "date":  "2026-12-18",
-                             "summary":  "characters: wire 64/71 Hybrid PBR Jak 1 models in UE 5.9, fix Samos/Green Eco inputs, direct-1:1 alignment",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/7dd7f76"
-                         },
-                         {
-                             "sha":  "ee5777b",
-                             "date":  "2026-12-18",
-                             "summary":  "characters: wire 28 Hybrid PBR characters in UE 5.9, add RGBA cutout support, sanitize prompts",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/ee5777b"
-                         },
-                         {
-                             "sha":  "7f2b0a6",
-                             "date":  "2026-12-18",
-                             "summary":  "characters: clear remaining prop overlaps on fisher, bully, bluesage, flying-lurker turnarounds",
-                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/7f2b0a6"
+                             "sha":  "a960ab7",
+                             "date":  "2026-12-19",
+                             "summary":  "Add Jak X: Combat Racing (Chapter IV), live car/animated *-dest SHM bridge, OG menu/HUD/FMV overlay, and zero-duplicate upscale pack pipeline",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/a960ab7"
                          }
                      ],
-    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.6-alpha/00_Hotfix_Code_Binaries.zip",
-    "hotfix_sha256":  "4be368ac8aab20f811546ce7fe97bc7826f04089402def07cbddfd534aaa4e3a",
-    "hotfix_size_mb":  14.94
+    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.7-alpha/00_Hotfix_Code_Binaries.zip",
+    "hotfix_sha256":  "1f16297167bae22be137259fabc5b29158bb19f35359ee823f6d7b76e48a449b",
+    "hotfix_size_mb":  16.9
 }
