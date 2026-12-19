@@ -66,6 +66,26 @@ IMPORT_TARGETS: list[tuple[str, str, str, str, str]] = [
     ("jak3", "daxter.glb", "/Game/Jak3/MercActors/daxter", "02_daxter_eye", "02_daxter_eye"),
     ("jak3", "ashelin.glb", "/Game/Jak3/MercActors/ashelin", "ashelin_eye", "ashelin_eye"),
     ("jak3", "crimson-guard.glb", "/Game/Jak3/MercActors/crimson-guard", "", ""),
+    # ---- Jak X (19 driver swaps) ----
+    ("jakx", "jakd.glb", "/Game/JakX/MercActors/jakd", "01_jak_eye", "01_jak_eye"),
+    ("jakx", "dax-driver.glb", "/Game/JakX/MercActors/dax-driver", "02_daxter_eye", "02_daxter_eye"),
+    ("jakx", "daxter.glb", "/Game/JakX/MercActors/daxter", "02_daxter_eye", "02_daxter_eye"),
+    ("jakx", "keira.glb", "/Game/JakX/MercActors/keira", "04_keira_eye", "04_keira_eye"),
+    ("jakx", "ashelin.glb", "/Game/JakX/MercActors/ashelin", "ashelin_eye", "ashelin_eye"),
+    ("jakx", "klever.glb", "/Game/JakX/MercActors/klever", "kleever_eye", "kleever_eye"),
+    ("jakx", "raceblitz.glb", "/Game/JakX/MercActors/raceblitz", "", ""),
+    ("jakx", "racerayn.glb", "/Game/JakX/MercActors/racerayn", "", ""),
+    ("jakx", "razer.glb", "/Game/JakX/MercActors/razer", "", ""),
+    ("jakx", "racesig.glb", "/Game/JakX/MercActors/racesig", "sig_eye", "sig_eye"),
+    ("jakx", "racetorn.glb", "/Game/JakX/MercActors/racetorn", "torn_eye", "torn_eye"),
+    ("jakx", "pecker-driver.glb", "/Game/JakX/MercActors/pecker-driver", "pecker_eye", "pecker_eye"),
+    ("jakx", "thuga-low.glb", "/Game/JakX/MercActors/thuga-low", "", ""),
+    ("jakx", "thugb-low.glb", "/Game/JakX/MercActors/thugb-low", "", ""),
+    ("jakx", "thugc-low.glb", "/Game/JakX/MercActors/thugc-low", "", ""),
+    ("jakx", "ur-86-low.glb", "/Game/JakX/MercActors/ur-86-low", "", ""),
+    ("jakx", "jak.glb", "/Game/JakX/MercActors/jak", "01_jak_eye", "01_jak_eye"),
+    ("jakx", "jakb.glb", "/Game/JakX/MercActors/jakb", "01_jak_eye", "01_jak_eye"),
+    ("jakx", "jakc.glb", "/Game/JakX/MercActors/jakc", "01_jak_eye", "01_jak_eye"),
 ]
 
 
@@ -262,14 +282,25 @@ def main() -> int:
 
     eye_tex_map = import_eye_textures()
 
+    only_game = os.environ.get("JAK_IMPORT_GAME", "").strip().lower()
+    only_names_raw = os.environ.get("JAK_IMPORT_ONLY", "").strip().lower()
+    only_names = {x.strip() for x in only_names_raw.split(",") if x.strip()}
+    targets = [
+        t for t in IMPORT_TARGETS
+        if (not only_game or t[0] == only_game)
+        and (not only_names or Path(t[1]).stem.lower() in only_names)
+    ]
+    if not targets:
+        raise RuntimeError(f"No IMPORT_TARGETS matched JAK_IMPORT_GAME={only_game!r} JAK_IMPORT_ONLY={only_names_raw!r}")
+
     ok_cnt = 0
-    for game, glb_name, dest_dir, eye_l, eye_r in IMPORT_TARGETS:
+    for game, glb_name, dest_dir, eye_l, eye_r in targets:
         if import_and_wire_one(game, glb_name, dest_dir, eye_l, eye_r, opaque_mat, masked_mat, eye_mat, eye_tex_map):
             ok_cnt += 1
 
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
-    log(f"=== HIGHRES IMPORT COMPLETE: {ok_cnt}/{len(IMPORT_TARGETS)} imported & wired ===")
-    return 0 if ok_cnt == len(IMPORT_TARGETS) else 1
+    log(f"=== HIGHRES IMPORT COMPLETE: {ok_cnt}/{len(targets)} imported & wired (filter={only_game or 'all'}) ===")
+    return 0 if ok_cnt == len(targets) else 1
 
 
 if __name__ == "__main__":

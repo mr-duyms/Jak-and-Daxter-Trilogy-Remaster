@@ -71,6 +71,26 @@
         "Larmplate": 0.0,
         "Rarmplate": 0.0
       }
+    },
+    {
+      "match": "jakx/mercactors/keira",
+      "bones": {
+        "neck": 0.0,
+        "stomach": 0.0
+      }
+    },
+    {
+      "match": "jakx/mercactors/ur-86-low",
+      "bones": {
+        "neck": 0.0
+      }
+    },
+    {
+      "match": "jakx/mercactors/jakb/",
+      "bones": {
+        "chest": 0.0,
+        "neckA": 0.0
+      }
     }
   ]
 }

@@ -56,6 +56,7 @@ class RebindJob:
     uniform_scale: float = 1.0
     scale_pivot_gltf: tuple[float, float, float] = (0.0, 0.0, 0.0)
     hide_mats: tuple[str, ...] = ()
+    hide_bones: tuple[str, ...] = ()
     hide_mat_bone_islands: tuple[tuple[str, tuple[str, ...]], ...] = ()
     fold_bones: tuple[tuple[str, str], ...] = ()
     lock_pos_threshold: float = 0.08
@@ -93,7 +94,22 @@ def build_jobs() -> list[RebindJob]:
 
     s_j3_ashelin_hr = _smallest_decomp_glb("jak3", "ashelin-highres")
     s_j3_cg_hr = _smallest_decomp_glb("jak3", "crimson-guard-highres")
-    s_j3_jinx_hr = _smallest_decomp_glb("jak3", "jinx-highres")
+
+    s_jx_jakd_hr = _smallest_decomp_glb("jakx", "jakd-hr-cred")
+    s_jx_dax_hr = _smallest_decomp_glb("jakx", "dax-hr-cred")
+    s_jx_kei_hr = _smallest_decomp_glb("jakx", "kei-hr-cred")
+    s_jx_ash_hr = _smallest_decomp_glb("jakx", "ash-hr-cred")
+    s_jx_kle_hr = _smallest_decomp_glb("jakx", "kle-hr-cred")
+    s_jx_gtb_hr = _smallest_decomp_glb("jakx", "gtb-hr-cred")
+    s_jx_ray_hr = _smallest_decomp_glb("jakx", "ray-hr-cred")
+    s_jx_raz_hr = _smallest_decomp_glb("jakx", "raz-hr-cred")
+    s_jx_sig_hr = _smallest_decomp_glb("jakx", "sig-hr-cred")
+    s_jx_tor_hr = _smallest_decomp_glb("jakx", "tor-hr-cred")
+    s_jx_pec_hr = _smallest_decomp_glb("jakx", "pec-hr-cred")
+    s_jx_tha_hr = _smallest_decomp_glb("jakx", "tha-hr-cred")
+    s_jx_thb_hr = _smallest_decomp_glb("jakx", "thb-hr-cred")
+    s_jx_thc_hr = _smallest_decomp_glb("jakx", "thc-hr-cred")
+    s_jx_ur8_hr = _smallest_decomp_glb("jakx", "ur8-hr-cred")
 
     return [
         # ---------------- JAK 1 ----------------
@@ -305,6 +321,168 @@ def build_jobs() -> list[RebindJob]:
             force_lock_bones=("Larmplate", "Rarmplate"),
         ),
         # NOTE: jak3/jinx excluded — gameplay jinx has incompatible A-pose & leg proportions (1.65m arm / 0.30m knee diff vs jinx-highres).
+        # ---------------- JAK X (19 driver swaps) ----------------
+        RebindJob(
+            game="jakx",
+            target_key="jakd",
+            src_rel=s_jx_jakd_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "jakd"),
+            override_match="jakx/mercactors/jakd/",
+            audit_pose=True,
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="dax-driver",
+            src_rel=s_jx_dax_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "dax-driver"),
+            override_match="jakx/mercactors/dax-driver",
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="daxter",
+            src_rel=s_jx_dax_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "daxter"),
+            override_match="jakx/mercactors/daxter",
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="keira",
+            src_rel=s_jx_kei_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "keira"),
+            override_match="jakx/mercactors/keira",
+            hide_mats=("torch", "keira-mask", "keira-maskbolt"),
+            hide_mat_bone_islands=(
+                (
+                    "keira-blackstrap",
+                    (
+                        "ltopstrap", "ltopstrap2", "rtopstrap", "rtopstrap2",
+                        "lbotstrap", "lbotstrap2", "rbotstrap", "rbotstrap2",
+                    ),
+                ),
+            ),
+            force_lock_bones=("neck", "stomach"),
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="ashelin",
+            src_rel=s_jx_ash_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "ashelin"),
+            override_match="jakx/mercactors/ashelin",
+            hide_mats=("gunbarrel",),
+            hide_bones=("gun",),
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="klever",
+            src_rel=s_jx_kle_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "klever"),
+            override_match="jakx/mercactors/klever",
+            hide_mats=("klever-gunmetal",),
+            hide_bones=("gun",),
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="raceblitz",
+            src_rel=s_jx_gtb_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "raceblitz"),
+            override_match="jakx/mercactors/raceblitz",
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="racerayn",
+            src_rel=s_jx_ray_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "racerayn"),
+            override_match="jakx/mercactors/racerayn",
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="razer",
+            src_rel=s_jx_raz_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "razer"),
+            override_match="jakx/mercactors/razer",
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="racesig",
+            src_rel=s_jx_sig_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "racesig"),
+            override_match="jakx/mercactors/racesig",
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="racetorn",
+            src_rel=s_jx_tor_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "racetorn"),
+            override_match="jakx/mercactors/racetorn",
+            hide_mats=("gunbarrel", "charhold"),
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="pecker-driver",
+            src_rel=s_jx_pec_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "pecker-driver"),
+            override_match="jakx/mercactors/pecker-driver",
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="thuga-low",
+            src_rel=s_jx_tha_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "thuga-low"),
+            override_match="jakx/mercactors/thuga-low",
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="thugb-low",
+            src_rel=s_jx_thb_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "thugb-low"),
+            override_match="jakx/mercactors/thugb-low",
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="thugc-low",
+            src_rel=s_jx_thc_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "thugc-low"),
+            override_match="jakx/mercactors/thugc-low",
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="ur-86-low",
+            src_rel=s_jx_ur8_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "ur-86-low"),
+            override_match="jakx/mercactors/ur-86-low",
+            force_lock_bones=("neck",),
+        ),
+        # Classic unlockable Jak 1/2/3 driver skins in Jak X (Jak X stores 1.4x baked into mesh & bones!)
+        RebindJob(
+            game="jakx",
+            target_key="jak",
+            src_rel=s_jakone_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "jak"),
+            override_match="jakx/mercactors/jak/",
+            uniform_scale=1.4,
+            scale_pivot_gltf=(0.0, 1.442, 0.0),
+            hide_mats=("charhold", "horn"),
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="jakb",
+            src_rel=s_jak2_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "jakb"),
+            override_match="jakx/mercactors/jakb/",
+            uniform_scale=1.4,
+            scale_pivot_gltf=(0.0, 1.442, 0.0),
+            hide_mats=("horn",),
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="jakc",
+            src_rel=s_jakc_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "jakc"),
+            override_match="jakx/mercactors/jakc/",
+            uniform_scale=1.4,
+            scale_pivot_gltf=(0.0, 1.442, 0.0),
+            hide_mats=("horn",),
+        ),
     ]
 
 
@@ -387,12 +565,14 @@ def _delete_unwanted_faces(
     mesh_obj: bpy.types.Object,
     hide_mats: tuple[str, ...],
     hide_mat_bone_islands: tuple[tuple[str, tuple[str, ...]], ...],
+    hide_bones: tuple[str, ...] = (),
 ) -> int:
-    if not hide_mats and not hide_mat_bone_islands:
+    if not hide_mats and not hide_mat_bone_islands and not hide_bones:
         return 0
     import bmesh
 
     hide_lower = tuple(h.lower() for h in hide_mats)
+    hide_bones_lower = {b.lower() for b in hide_bones}
     vg_names = {vg.index: vg.name.lower() for vg in mesh_obj.vertex_groups}
 
     bm = bmesh.new()
@@ -407,6 +587,17 @@ def _delete_unwanted_faces(
         if any(h in mname for h in hide_lower):
             to_del.append(f)
             continue
+        if hide_bones_lower:
+            w_hit = 0.0
+            w_tot = 0.0
+            for v in f.verts:
+                for vg_i, w in v[dlayer].items():
+                    w_tot += w
+                    if vg_names.get(vg_i, "") in hide_bones_lower:
+                        w_hit += w
+            if w_tot > 0.0 and (w_hit / w_tot) > 0.5:
+                to_del.append(f)
+                continue
         if hide_mat_bone_islands:
             matched_rule = False
             for m_sub, bone_subs in hide_mat_bone_islands:
@@ -697,7 +888,7 @@ def run_job(job: RebindJob) -> dict[str, Any]:
     # Delete unwanted cutscene materials/geometry (e.g. Dark Jak horns, charHOLD, Keira mask/torch)
     deleted_faces = 0
     for m in mesh_objs:
-        deleted_faces += _delete_unwanted_faces(m, job.hide_mats, job.hide_mat_bone_islands)
+        deleted_faces += _delete_unwanted_faces(m, job.hide_mats, job.hide_mat_bone_islands, job.hide_bones)
 
     # Uniform scale around pivot (Jak 1 jakone-highres -> 1/1.4 around main)
     if abs(job.uniform_scale - 1.0) > 1e-6:
@@ -877,7 +1068,7 @@ def main() -> int:
     for j in jobs:
         results.append(run_job(j))
 
-    if not args.no_overrides_update and not args.only:
+    if not args.no_overrides_update:
         update_bone_overrides(results)
 
     summary_path = OUT_ROOT / "_rebind_summary.json"
