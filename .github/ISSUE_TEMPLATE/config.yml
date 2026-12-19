@@ -2,7 +2,7 @@ blank_issues_enabled: true
 contact_links:
   - name: Project Website, Waitlist & Bug Guide
     url: https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/
-    about: Story, UE 5.9 showcase, controls cheat sheet, playtester waitlist, and F8/F12 bug reporting guide.
+    about: Story, UE 5.9 showcase, controls cheat sheet, playtester waitlist, feature requests, and F8/F12 bug reporting guide.
   - name: Playtest Discord Server
     url: https://discord.gg/KAMjMDRhFu
     about: Join the official Discord server and post in #playtest-requests to unlock private playtest builds.

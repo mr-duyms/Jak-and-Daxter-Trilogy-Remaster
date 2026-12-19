@@ -55,6 +55,8 @@ def infer_games(labels: list[str], title: str, body: str) -> str:
         games.append("Jak II")
     if "jak3" in lower_labels:
         games.append("Jak 3")
+    if "jakx" in lower_labels:
+        games.append("Jak X")
     if games:
         return ", ".join(games)
 
@@ -65,6 +67,8 @@ def infer_games(labels: list[str], title: str, body: str) -> str:
         games.append("Jak II")
     if re.search(r"\bjak\s*3\b|spargus|wasteland|hfrag", haystack):
         games.append("Jak 3")
+    if re.search(r"\bjak\s*x\b|kras\s*city|combat\s*racing|frozen\s*speedway|coastal\s*cliffs|dock[- ]?kras", haystack):
+        games.append("Jak X")
     return ", ".join(games) if games else "General"
 
 
@@ -92,15 +96,17 @@ def build_markdown(issues: list[dict]) -> str:
     filtered: list[dict] = []
     for it in issues:
         lbls = {lbl["name"].lower() for lbl in it.get("labels", [])}
-        if "playtest-waitlist" in lbls and "bug" not in lbls and "playtest-feedback" not in lbls:
+        is_tracked = "bug" in lbls or "playtest-feedback" in lbls or "enhancement" in lbls
+        if "playtest-waitlist" in lbls and not is_tracked:
             continue
-        if "bug" in lbls or "playtest-feedback" in lbls:
+        if is_tracked:
             filtered.append(it)
 
     open_bugs: list[dict] = []
     open_feedback: list[dict] = []
+    open_features: list[dict] = []
     resolved: list[dict] = []
-    game_counts = {"Jak 1": 0, "Jak II": 0, "Jak 3": 0, "General": 0}
+    game_counts = {"Jak 1": 0, "Jak II": 0, "Jak 3": 0, "Jak X": 0, "General": 0}
 
     for it in filtered:
         lbls = {lbl["name"].lower() for lbl in it.get("labels", [])}
@@ -110,7 +116,7 @@ def build_markdown(issues: list[dict]) -> str:
             it.get("body", "") or "",
         )
         matched_any = False
-        for key in ("Jak 1", "Jak II", "Jak 3"):
+        for key in ("Jak 1", "Jak II", "Jak 3", "Jak X"):
             if key in game_tag:
                 game_counts[key] += 1
                 matched_any = True
@@ -121,11 +127,14 @@ def build_markdown(issues: list[dict]) -> str:
             resolved.append(it)
         elif "bug" in lbls:
             open_bugs.append(it)
-        else:
+        elif "playtest-feedback" in lbls:
             open_feedback.append(it)
+        else:
+            open_features.append(it)
 
     open_bugs.sort(key=lambda x: x["number"], reverse=True)
     open_feedback.sort(key=lambda x: x["number"], reverse=True)
+    open_features.sort(key=lambda x: x["number"], reverse=True)
     resolved.sort(key=lambda x: x.get("updatedAt") or "", reverse=True)
 
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -137,12 +146,14 @@ def build_markdown(issues: list[dict]) -> str:
         "## Summary",
         f"- **Open Bugs:** {len(open_bugs)}",
         f"- **Open Playtest Feedback:** {len(open_feedback)}",
+        f"- **Open Feature Requests:** {len(open_features)}",
         f"- **Resolved:** {len(resolved)}",
         (
             "- **By Game:** "
             f"Jak 1 ({game_counts['Jak 1']}) • "
             f"Jak II ({game_counts['Jak II']}) • "
             f"Jak 3 ({game_counts['Jak 3']}) • "
+            f"Jak X ({game_counts['Jak X']}) • "
             f"General ({game_counts['General']})"
         ),
         "",
@@ -169,6 +180,16 @@ def build_markdown(issues: list[dict]) -> str:
     else:
         lines.append("_No open feedback items yet._")
 
+    lines.extend(["", "## Open Feature Requests", ""])
+    if open_features:
+        lines.extend([
+            "| # | Game | Tags | Summary | Reporter | Updated | Link |",
+            "|---|---|---|---|---|---|---|",
+            *[format_row(it) for it in open_features],
+        ])
+    else:
+        lines.append("_No open feature requests yet._")
+
     lines.extend(["", "## Recently Resolved", ""])
     if resolved:
         lines.extend([
@@ -183,7 +204,7 @@ def build_markdown(issues: list[dict]) -> str:
         "",
         "## How Reports Flow In",
         "1. **In-game bug snapshots:** Press `F8`, `F12`, or `L3+R3` in Unreal Engine to capture `BugReports\\bug_*.png` + `.json` (coords, sublevels, continue point, controller state).",
-        "2. **GitHub templates:** Testers can submit directly via **Bug Report** (`bug_report.md`) or **Playtest Feedback** (`playtest_feedback.md`).",
+        "2. **GitHub templates & website forms:** Testers can submit directly via **Bug Report** (`bug_report.md`), **Playtest Feedback** (`playtest_feedback.md`), **Feature Request** (`feature_request.md`), or the website Feature Request form (`#features`).",
         "3. **Discord auto-logging:** Reports posted in `#bug-reports` or `#playtest-feedback` are automatically logged as GitHub Issues by the event-driven Discord playtest bot (`tools/playtest_automation_bot.py`).",
         "4. **Refresh this file locally:** Run `python tools/sync_feedback_log.py`.",
         "",

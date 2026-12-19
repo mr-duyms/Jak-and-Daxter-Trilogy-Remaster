@@ -242,7 +242,7 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 1.05rem;
+      gap: 0.9rem;
       font-size: 0.84rem;
       font-weight: 500;
       color: #cbd5e1;
@@ -392,7 +392,7 @@
       color: var(--gold-bright);
     }
 
-    @media (max-width: 1120px) {
+    @media (max-width: 1180px) {
       .nav-links,
       .nav-actions .era-switcher,
       .nav-actions .nav-cta {
@@ -403,7 +403,7 @@
       }
     }
 
-    @media (min-width: 1121px) {
+    @media (min-width: 1181px) {
       .mobile-drawer,
       .mobile-drawer.open {
         display: none;
@@ -1309,6 +1309,7 @@
         <a href="#updates">Updates</a>
         <a href="#waitlist">Waitlist</a>
         <a href="#bugs">Bug Guide</a>
+        <a href="#features">Ideas</a>
         <a href="#contribute">Contribute</a>
       </nav>
 
@@ -1340,7 +1341,8 @@
         <a href="#updates">Updates</a>
         <a href="#waitlist">Playtest Waitlist</a>
         <a href="#bugs">Bug Guide</a>
-        <a href="#contribute" style="grid-column: 1 / -1;">Contribute</a>
+        <a href="#features">Feature Requests</a>
+        <a href="#contribute">Contribute</a>
       </div>
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
         <div class="era-switcher" role="group" aria-label="Game Era Theme Mobile">
@@ -1999,6 +2001,120 @@
   <div class="precursor-divider" aria-hidden="true">
     <div class="precursor-line"></div>
     <svg class="precursor-ring-svg" viewBox="0 0 40 40" fill="none">
+      <circle cx="20" cy="20" r="16" stroke="#a855f7" stroke-width="1.4" stroke-dasharray="5 3"/>
+      <circle cx="20" cy="20" r="10.5" stroke="#06b6d4" stroke-width="1.2" stroke-dasharray="3 3"/>
+      <circle cx="20" cy="20" r="3.5" fill="#c084fc"/>
+    </svg>
+    <div class="precursor-line"></div>
+  </div>
+
+  <!-- Feature Requests -->
+  <section id="features" class="band">
+    <div class="container">
+      <div class="sec-eyebrow">Community Roadmap &amp; Ideas</div>
+      <h2 class="sec-title">Request a Feature or Improvement</h2>
+      <p class="sec-lead">
+        Have an idea for Jak 1, Jak II, Jak 3, Jak X, or the 4-Game Hub? Send it straight to our dev tracker below—every submission lands in our GitHub triage queue (and you can upvote other players' ideas with 👍).
+      </p>
+
+      <div class="grid-2">
+        <div class="eco-card eco-dark reveal">
+          <span class="eco-badge badge-dark">Feature Request Form</span>
+          <h3>Send Us Your Idea</h3>
+          <form id="feature-form" onsubmit="return false;">
+            <div>
+              <label class="lbl" for="fr-title">Feature Title *</label>
+              <input id="fr-title" type="text" placeholder="e.g. Photo Mode freecam, Jak X custom paint presets, split-screen..." required />
+            </div>
+
+            <div class="field-grid" style="margin-top:0.9rem;">
+              <div>
+                <label class="lbl" for="fr-category">Category</label>
+                <select id="fr-category">
+                  <option value="Gameplay & Cross-Game Powers" data-label="">Gameplay &amp; Cross-Game Powers</option>
+                  <option value="Visuals, Shaders & Lighting (UE 5.9)" data-label="rendering">Visuals, Shaders &amp; Lighting (UE 5.9)</option>
+                  <option value="Characters, Skins & Morphs" data-label="characters">Characters, Skins &amp; Morphs</option>
+                  <option value="Jak X: Combat Racing & Vehicles" data-label="">Jak X: Combat Racing &amp; Vehicles</option>
+                  <option value="Controls, Camera & Accessibility" data-label="controls">Controls, Camera &amp; Accessibility</option>
+                  <option value="Launcher Hub, UI & Audio" data-label="audio">Launcher Hub, UI &amp; Audio</option>
+                  <option value="Textures & PBR Materials" data-label="textures">Textures &amp; PBR Materials</option>
+                  <option value="Setup, Modding & Custom Overrides" data-label="setup">Setup, Modding &amp; Custom Overrides</option>
+                </select>
+              </div>
+              <div>
+                <label class="lbl" for="fr-handle">GitHub or Discord Handle (Optional)</label>
+                <input id="fr-handle" type="text" placeholder="e.g. @jakfan99" />
+              </div>
+            </div>
+
+            <div style="margin-top:0.9rem;">
+              <label class="lbl">Games This Applies To</label>
+              <div class="chk-row">
+                <label class="chk-pill"><input type="checkbox" class="fr-game" value="Jak 1" data-label="jak1" /> Jak 1</label>
+                <label class="chk-pill"><input type="checkbox" class="fr-game" value="Jak II" data-label="jak2" /> Jak II</label>
+                <label class="chk-pill"><input type="checkbox" class="fr-game" value="Jak 3" data-label="jak3" /> Jak 3</label>
+                <label class="chk-pill"><input type="checkbox" class="fr-game" value="Jak X" data-label="jakx" /> Jak X</label>
+                <label class="chk-pill"><input type="checkbox" class="fr-game" value="4-Game Hub / All" data-label="" checked /> 4-Game Hub / All</label>
+              </div>
+            </div>
+
+            <div style="margin-top:0.9rem;">
+              <label class="lbl" for="fr-desc">Describe Your Idea *</label>
+              <textarea id="fr-desc" rows="3" placeholder="What should this feature do, and why would it improve the remaster?" required></textarea>
+            </div>
+
+            <div style="margin-top:0.9rem;">
+              <label class="lbl" for="fr-extra">Extra Context / Inspiration (Optional)</label>
+              <textarea id="fr-extra" rows="2" placeholder="Specific levels, controller flow, reference ideas, or edge cases..."></textarea>
+            </div>
+
+            <div class="warn-box">
+              <strong>Privacy Note:</strong> GitHub feature requests are public issues—<strong>do not enter your personal email, ISO files, or private Drive links</strong>. No GitHub account? Click <em>Copy Idea</em> and paste it into Discord <code>#playtest-feedback</code>.
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:0.85rem;align-items:center;">
+              <button id="btn-submit-fr" type="button" class="btn-primary" style="padding:0.7rem 1.15rem;font-size:0.86rem;">
+                Submit Feature Request on GitHub ↗
+              </button>
+              <button id="btn-copy-fr" type="button" class="btn-secondary" style="padding:0.7rem 1.15rem;font-size:0.86rem;">
+                Copy Idea (for Discord)
+              </button>
+            </div>
+            <div id="fr-feedback" style="margin-top:0.75rem;font-size:0.82rem;min-height:1.2rem;color:#cbd5e1;"></div>
+          </form>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:1.25rem;min-width:0;">
+          <div class="eco-card eco-blue reveal">
+            <span class="eco-badge badge-blue">How Requests Reach Us</span>
+            <h3>Direct to the Dev Triage Queue</h3>
+            <ul>
+              <li><strong>1. GitHub Tracker (<code>enhancement</code> + <code>triage-needed</code>):</strong> Clicking Submit opens a pre-filled GitHub Issue tagged automatically by game and category, notifying the team immediately.</li>
+              <li><strong>2. Discord Auto-Logger:</strong> No GitHub account? Click <em>Copy Idea</em> and paste it into Discord <code>#playtest-feedback</code> — our bot logs it straight into GitHub for you.</li>
+              <li><strong>3. Vote on Priorities:</strong> Open any request on GitHub and add a 👍 reaction so we know what players want most.</li>
+            </ul>
+          </div>
+
+          <div class="eco-card eco-gold reveal" style="flex:1;">
+            <span class="eco-badge badge-gold">Live Community Ideas</span>
+            <h3>Open Feature Requests</h3>
+            <p id="fr-count" style="font-size:0.82rem;color:var(--muted);margin-top:-0.2rem;">Loading open feature requests from GitHub...</p>
+            <div id="fr-list" style="display:flex;flex-direction:column;gap:0.55rem;margin:0.85rem 0;"></div>
+            <div style="padding-top:0.75rem;border-top:1px solid var(--border);font-size:0.82rem;">
+              <a href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues?q=is%3Aissue+is%3Aopen+label%3Aenhancement" target="_blank" rel="noopener noreferrer" style="color:var(--gold-bright);font-weight:600;text-decoration:underline;">
+                Browse / Upvote All Feature Requests on GitHub ↗
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Precursor Ring Divider -->
+  <div class="precursor-divider" aria-hidden="true">
+    <div class="precursor-line"></div>
+    <svg class="precursor-ring-svg" viewBox="0 0 40 40" fill="none">
       <circle cx="20" cy="20" r="16" stroke="#10b981" stroke-width="1.4" stroke-dasharray="5 3"/>
       <circle cx="20" cy="20" r="10.5" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="3 3"/>
       <circle cx="20" cy="20" r="3.5" fill="#6ee7b7"/>
@@ -2467,6 +2583,134 @@
           el.textContent = `Queue status: ${openCount} waiting • ${items.length} total requests`;
         }
       } catch {}
+    })();
+
+    // Feature Request builder & live community ideas board
+    function buildFeatureRequestData() {
+      const rawTitle = (document.getElementById('fr-title').value || '').trim();
+      const catEl = document.getElementById('fr-category');
+      const category = catEl.value;
+      const catOpt = catEl.options[catEl.selectedIndex];
+      const catLabel = (catOpt && catOpt.getAttribute('data-label')) || '';
+      const handle = (document.getElementById('fr-handle').value || '').trim() || '(not provided)';
+      const checkedGames = Array.from(document.querySelectorAll('.fr-game:checked'));
+      const gamesText = checkedGames.map((c) => c.value).join(', ') || '4-Game Hub / All';
+      const gameLabels = checkedGames.map((c) => c.getAttribute('data-label') || '').filter(Boolean);
+      const desc = (document.getElementById('fr-desc').value || '').trim();
+      const extra = (document.getElementById('fr-extra').value || '').trim() || '(none)';
+
+      const labels = Array.from(new Set(['enhancement', 'triage-needed', ...gameLabels, catLabel].filter(Boolean)));
+      const issueTitle = `[Feature]: ${rawTitle || 'New Feature Idea'}`;
+      const body = [
+        '## Feature Summary',
+        rawTitle || '(not provided)',
+        '',
+        '## Target Game(s) & Category',
+        `- **Games:** ${gamesText}`,
+        `- **Category:** ${category}`,
+        `- **GitHub or Discord Handle:** ${handle}`,
+        '',
+        '## What Should It Do & Why?',
+        desc || '(not provided)',
+        '',
+        '## Extra Context / Inspiration',
+        extra,
+        '',
+        '> **Submitted via Website Feature Request Form** — public issue reminder: never upload ISOs, `.uasset`/`.umap` binaries, or private Drive links.'
+      ].join('\n');
+
+      return { rawTitle, desc, issueTitle, labels, body };
+    }
+
+    const frFeedback = document.getElementById('fr-feedback');
+    document.getElementById('btn-submit-fr').addEventListener('click', () => {
+      const { rawTitle, desc, issueTitle, labels, body } = buildFeatureRequestData();
+      if (!rawTitle || !desc) {
+        frFeedback.style.color = '#fcd34d';
+        frFeedback.textContent = 'Please enter both a feature title and a short description of your idea first.';
+        return;
+      }
+      playUiClick();
+      const url = 'https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new'
+        + '?template=' + encodeURIComponent('feature_request.md')
+        + '&labels=' + encodeURIComponent(labels.join(','))
+        + '&title=' + encodeURIComponent(issueTitle)
+        + '&body=' + encodeURIComponent(body);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      frFeedback.style.color = '#6ee7b7';
+      frFeedback.textContent = 'Opened your pre-filled feature request in a new GitHub tab — click GitHub\'s green "Create" button there to send it straight to our triage queue!';
+    });
+
+    document.getElementById('btn-copy-fr').addEventListener('click', async () => {
+      const { rawTitle, desc, body } = buildFeatureRequestData();
+      if (!rawTitle || !desc) {
+        frFeedback.style.color = '#fcd34d';
+        frFeedback.textContent = 'Please enter both a feature title and a short description before copying your idea.';
+        return;
+      }
+      playUiClick();
+      const btn = document.getElementById('btn-copy-fr');
+      try { await navigator.clipboard.writeText(body); } catch {}
+      const prev = btn.textContent;
+      btn.textContent = '✓ Copied Idea!';
+      frFeedback.style.color = '#6ee7b7';
+      frFeedback.textContent = 'Copied your feature request — paste it into Discord #playtest-feedback and our bot will log it to GitHub!';
+      setTimeout(() => { btn.textContent = prev; }, 2000);
+    });
+
+    (async function loadFeatureRequests() {
+      const countEl = document.getElementById('fr-count');
+      const listEl = document.getElementById('fr-list');
+      if (!countEl || !listEl) return;
+      try {
+        const res = await fetch('https://api.github.com/repos/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues?labels=enhancement&state=open&per_page=8');
+        if (!res.ok) {
+          countEl.textContent = 'Browse open community requests on GitHub below.';
+          return;
+        }
+        const raw = await res.json();
+        const items = Array.isArray(raw) ? raw.filter((i) => !i.pull_request).slice(0, 6) : [];
+        listEl.innerHTML = '';
+        if (!items.length) {
+          countEl.textContent = 'No open feature requests yet — be the first to pitch an idea!';
+          const empty = document.createElement('div');
+          empty.style.cssText = 'padding:0.75rem 0.9rem;border-radius:0.55rem;background:var(--inset);border:1px solid var(--border);font-size:0.84rem;color:var(--muted);';
+          empty.textContent = 'Submit an idea on the left and it will appear right here for players to view and upvote with 👍.';
+          listEl.appendChild(empty);
+          return;
+        }
+        countEl.textContent = `Showing ${items.length} open feature request${items.length === 1 ? '' : 's'} (live from GitHub)`;
+        for (const it of items) {
+          const row = document.createElement('a');
+          row.href = it.html_url;
+          row.target = '_blank';
+          row.rel = 'noopener noreferrer';
+          row.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between;gap:0.65rem;padding:0.55rem 0.75rem;border-radius:0.55rem;background:var(--inset);border:1px solid var(--border);font-size:0.84rem;color:#e2e8f0;transition:border-color 0.15s ease;';
+          row.addEventListener('mouseenter', () => { row.style.borderColor = 'var(--gold)'; });
+          row.addEventListener('mouseleave', () => { row.style.borderColor = 'var(--border)'; });
+
+          const left = document.createElement('span');
+          left.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+          const numSpan = document.createElement('span');
+          numSpan.className = 'font-mono';
+          numSpan.style.cssText = 'color:#67e8f9;font-size:0.78rem;margin-right:0.4rem;';
+          numSpan.textContent = `#${it.number}`;
+          left.appendChild(numSpan);
+          left.appendChild(document.createTextNode(it.title || 'Feature Request'));
+
+          const right = document.createElement('span');
+          right.style.cssText = 'color:var(--muted);font-size:0.76rem;white-space:nowrap;';
+          const plusOne = (it.reactions && it.reactions['+1']) || 0;
+          const dateStr = (it.created_at || '').slice(0, 10);
+          right.textContent = plusOne > 0 ? `👍 ${plusOne} • ${dateStr}` : dateStr;
+
+          row.appendChild(left);
+          row.appendChild(right);
+          listEl.appendChild(row);
+        }
+      } catch {
+        countEl.textContent = 'Browse open community requests on GitHub below.';
+      }
     })();
 
     // Live release, latest.json & live commit changelog hydration
