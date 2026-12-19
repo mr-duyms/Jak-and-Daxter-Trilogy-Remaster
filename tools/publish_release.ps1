@@ -21,6 +21,8 @@ param(
 
   [string]$Notes = "",
 
+  [string]$ContentVersion = "",
+
   [string[]]$ChangedZips = @("01_Core_Project_Code_Binaries_Jak1World.zip"),
 
   [string[]]$Screenshots = @(),
@@ -124,6 +126,9 @@ $versionPayload = [ordered]@{
   release_url  = "https://github.com/$RepoSlug/releases/tag/$Tag"
   notes        = $summaryNotes
 }
+if ($ContentVersion.Trim()) {
+  $versionPayload["content_version"] = $ContentVersion.Trim().TrimStart("v")
+}
 
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $versionJson = ($versionPayload | ConvertTo-Json -Depth 4) + "`n"
@@ -152,6 +157,9 @@ $latestPayload = [ordered]@{
   screenshots  = $shotEntries
   recent_fixes = $recentFixes
 }
+if ($ContentVersion.Trim()) {
+  $latestPayload["content_version"] = $ContentVersion.Trim().TrimStart("v")
+}
 if ($hotfixMeta) {
   $latestPayload["hotfix_zip_url"] = $hotfixUrl
   $latestPayload["hotfix_sha256"]  = $hotfixMeta.sha256
@@ -169,7 +177,7 @@ if ($DryRun) {
 [System.IO.File]::WriteAllText((Join-Path $RepoRoot "docs\latest.json"), $latestJson, $Utf8NoBom)
 
 git -C $RepoRoot add -- @stagedPaths
-git -C $RepoRoot commit -m "Release $Tag"
+git -C $RepoRoot commit -m "Release $Tag" -- @stagedPaths
 if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
 
 git -C $RepoRoot push origin main
@@ -192,7 +200,7 @@ $fixesBullets
 $zipList
 
 ### How to Update
-- **Playtesters (One-Click Hotfix):** Double-click ``Update.cmd`` in your game folder (or download ``00_Hotfix_Code_Binaries.zip`` attached below and extract/overwrite — no full reinstall needed!). Only re-download Content zips (``02``–``05``) from ``#playtest-downloads`` if listed above.
+- **Playtesters (One-Click Hotfix):** Double-click ``Update.cmd`` in your game folder (or download ``00_Hotfix_Code_Binaries.zip`` attached below and extract/overwrite — no full reinstall needed!). Only re-download Content zips (``02``–``07``) from ``#playtest-downloads`` if listed above.
 - **Developers:** Run ``git pull --recurse-submodules`` and ``Setup.cmd``.
 "@
 

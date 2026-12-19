@@ -21,6 +21,7 @@ $ErrorActionPreference = "Stop"
 
 $Repo       = $PSScriptRoot
 $VerPath    = Join-Path $Repo "version.json"
+$ContentVerPath = Join-Path $Repo "JakHybridUE\Content\content_version.json"
 $LatestUrl  = "https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/latest.json"
 
 $localVer = "0.0.0"
@@ -29,6 +30,16 @@ if (Test-Path -LiteralPath $VerPath -PathType Leaf) {
     $lv = (Get-Content -LiteralPath $VerPath -Raw | ConvertFrom-Json).version
     if ($lv) { $localVer = "$lv" }
   } catch {}
+}
+
+$localContentVer = ""
+if (Test-Path -LiteralPath $ContentVerPath -PathType Leaf) {
+  try {
+    $lcv = (Get-Content -LiteralPath $ContentVerPath -Raw | ConvertFrom-Json).content_version
+    if ($lcv) { $localContentVer = "$lcv" }
+  } catch {}
+} elseif (Test-Path -LiteralPath (Join-Path $Repo "JakHybridUE\Content") -PathType Container) {
+  $localContentVer = "0.1.3-alpha (legacy — pre-4K textures)"
 }
 
 Write-Host "Checking for updates..." -ForegroundColor Cyan
@@ -47,8 +58,15 @@ if (-not $remote -or -not $remote.version) {
 }
 
 $remoteVer = "$($remote.version)"
-Write-Host ("  Installed: v{0}" -f $localVer) -ForegroundColor Gray
-Write-Host ("  Latest:    v{0} ({1})" -f $remoteVer, $remote.released) -ForegroundColor White
+$remoteContentVer = if ($remote.content_version) { "$($remote.content_version)" } else { "" }
+Write-Host ("  Installed Code:    v{0}" -f $localVer) -ForegroundColor Gray
+Write-Host ("  Latest Code:       v{0} ({1})" -f $remoteVer, $remote.released) -ForegroundColor White
+if ($remoteContentVer -or $localContentVer) {
+  $lcvShow = if ($localContentVer) { "v$localContentVer" } else { "unknown" }
+  $rcvShow = if ($remoteContentVer) { "v$remoteContentVer" } else { "not listed" }
+  Write-Host ("  Installed Content: {0}" -f $lcvShow) -ForegroundColor Gray
+  Write-Host ("  Latest Content:    {0}" -f $rcvShow) -ForegroundColor White
+}
 if ($remote.notes) {
   Write-Host ("  Notes:     {0}" -f $remote.notes) -ForegroundColor DarkGray
 }
@@ -56,8 +74,19 @@ if ($remote.changed_zips) {
   Write-Host ("  Changed:   {0}" -f ($remote.changed_zips -join ", ")) -ForegroundColor Cyan
 }
 
+$contentOutdated = $remoteContentVer -and ($localContentVer -ne $remoteContentVer)
+$contentZips = @()
+if ($remote.changed_zips) {
+  $contentZips = @($remote.changed_zips | Where-Object { "$_" -match "^0[2-9]_" })
+}
+
 if (($localVer -eq $remoteVer) -and (-not $Force)) {
-  Write-Host "`nYou are already up to date (v$localVer)." -ForegroundColor Green
+  Write-Host "`nCode/binaries are already up to date (v$localVer)." -ForegroundColor Green
+  if ($contentOutdated) {
+    $zipHint = if ($contentZips.Count -gt 0) { $contentZips -join ", " } else { "latest Content Patch zip" }
+    Write-Host ("`nCONTENT UPDATE AVAILABLE: v{0} (installed: {1})" -f $remoteContentVer, $localContentVer) -ForegroundColor Yellow
+    Write-Host ("Download from #playtest-downloads and extract over your game folder: {0}" -f $zipHint) -ForegroundColor Yellow
+  }
   exit 0
 }
 
@@ -133,15 +162,15 @@ try {
     $copied++
   }
 
-  Write-Host ("`nUpdated to v{0}! ({1} files applied)" -f $remoteVer, $copied) -ForegroundColor Green
+  Write-Host ("`nUpdated code/binaries to v{0}! ({1} files applied)" -f $remoteVer, $copied) -ForegroundColor Green
 
-  $contentZips = @()
-  if ($remote.changed_zips) {
-    $contentZips = @($remote.changed_zips | Where-Object { "$_" -match "^0[2-5]_" })
-  }
-  if ($contentZips.Count -gt 0) {
-    Write-Host ("Note: This release also updated Content zip(s): {0}" -f ($contentZips -join ", ")) -ForegroundColor Yellow
-    Write-Host "Download only those Content zip(s) from #playtest-downloads if you haven't already." -ForegroundColor Yellow
+  if ($contentOutdated -or $contentZips.Count -gt 0) {
+    $zipHint = if ($contentZips.Count -gt 0) { $contentZips -join ", " } else { "latest Content Patch zip" }
+    Write-Host ("Note: This release also updated Content zip(s): {0}" -f $zipHint) -ForegroundColor Yellow
+    if ($contentOutdated) {
+      Write-Host ("Installed Content is '{0}', latest is 'v{1}'." -f $localContentVer, $remoteContentVer) -ForegroundColor Yellow
+    }
+    Write-Host "Download those Content zip(s) from #playtest-downloads and extract/overwrite." -ForegroundColor Yellow
   } else {
     Write-Host "No large Content zip reinstall needed — run Play.cmd!" -ForegroundColor Cyan
   }

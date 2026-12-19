@@ -317,6 +317,9 @@ if ($PrebuiltMode) {
   Write-Log "== [opengoal] skipped (Prebuilt Playtester Mode)" "DarkGray"
 } else {
   Invoke-Step "opengoal" "Fetch pinned OpenGOAL and apply the UE bridge patch" {
+    if (-not (Test-Path -LiteralPath (Join-Path $Repo ".git"))) {
+      Fail "This folder is not a git clone (missing .git — likely extracted from GitHub 'Download ZIP'). Developers: run 'git clone --recursive https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster.git'. Playtesters: extract the prebuilt zips from Discord #playtest-downloads and run Update.cmd + Play.cmd."
+    }
     Invoke-Logged "git" @("submodule", "update", "--init", "--recursive")
     if (Test-Native "git" @("-C", $OG, "apply", "--reverse", "--check", $Patch)) {
       Write-Log "   patch already applied"
