@@ -404,6 +404,12 @@ void AJakBridgeActorVisual::BuildBoneMap(USkeletalMesh* SkelMesh)
 			{
 				StemCands.Add(Lod0Name);
 			}
+			else if (!ModelName.EndsWith(TEXT("-lod0"), ESearchCase::IgnoreCase) &&
+				!ModelName.EndsWith(TEXT("-geo"), ESearchCase::IgnoreCase))
+			{
+				StemCands.Add(ModelName + TEXT("-lod0"));
+				StemCands.Add(ModelName + TEXT("-geo"));
+			}
 			TArray<FString> Candidates;
 			if (GameId == EJakGameId::Jak2)
 			{
@@ -460,7 +466,10 @@ void AJakBridgeActorVisual::BuildBoneMap(USkeletalMesh* SkelMesh)
 					break;
 				}
 			}
-			GJointJsonCache.Add(CacheKey, Parsed);
+			if (!Parsed.NameToGoalIdx.IsEmpty())
+			{
+				GJointJsonCache.Add(CacheKey, Parsed);
+			}
 			NameToGoalIdx = MoveTemp(Parsed.NameToGoalIdx);
 			GoalBoneParents = MoveTemp(Parsed.Parents);
 		}

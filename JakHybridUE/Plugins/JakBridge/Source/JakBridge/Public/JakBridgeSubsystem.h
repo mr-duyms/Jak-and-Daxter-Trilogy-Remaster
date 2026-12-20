@@ -140,6 +140,8 @@ public:
 	bool IsGameReady(EJakGameId Game) const;
 	bool IsChapterContentAvailable(EJakGameId Game) const;
 	static FString ResolveProjectRootDir();
+	static bool FindGameSaveFile(EJakGameId Game, int32 SlotIdx, FDateTime* OutStamp = nullptr);
+	static int32 FindFirstGameSaveSlot(EJakGameId Game);
 	FString GetProjectRootDir() const;
 	FString GetCampaignSavePath() const;
 	FJakTrilogyCampaignState LoadTrilogyCampaign() const;

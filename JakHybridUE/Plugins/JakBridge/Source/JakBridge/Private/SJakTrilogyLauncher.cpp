@@ -417,7 +417,11 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 			.OnClicked_Lambda([this, SlotIdx]()
 			{
 				const EJakGameId TargetGame = Chapters[FMath::Clamp(SelectedGameIdx, 0, 3)].GameId;
-				if (SlotIdx == 0 && CampaignState.bHasSavedProgress)
+				if (UJakBridgeSubsystem::FindGameSaveFile(TargetGame, SlotIdx))
+				{
+					OnSelectGameDelegate.ExecuteIfBound(TargetGame, EJakLaunchMode::Continue, FString::Printf(TEXT("__load_slot__:%d"), SlotIdx));
+				}
+				else if (SlotIdx == 0 && CampaignState.bHasSavedProgress)
 				{
 					const int32 CpIdx = FMath::Clamp(static_cast<int32>(TargetGame) - 1, 0, 3);
 					const FString Cp = CampaignState.LastCheckpoints[CpIdx];
@@ -1637,40 +1641,27 @@ void SJakTrilogyLauncher::RefreshGameBadgesAndOverrides()
 void SJakTrilogyLauncher::RefreshLoadSlots()
 {
 	const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 3);
-	const FString CliName = UJakBridgeSubsystem::GetGameCliName(Chapters[CapIdx].GameId);
-	const FString RootDir = BridgeSubsystem ? BridgeSubsystem->GetProjectRootDir() : FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("..")));
-	const FString SaveDir = FPaths::Combine(RootDir, TEXT("opengoal_config"), CliName, TEXT("saves"));
+	const EJakGameId TargetGame = Chapters[CapIdx].GameId;
 
 	for (int32 s = 0; s < 4; ++s)
 	{
 		FString Title = FString::Printf(TEXT("MEMORY CARD FILE %d"), s + 1);
 		FString Meta = TEXT("< CLICK TO OPEN IN PS2 LOAD RING >");
 
-		const FString SaveBin = FPaths::Combine(SaveDir, FString::Printf(TEXT("SAVE%d.bin"), s));
-		const FString BankBin = FPaths::Combine(SaveDir, FString::Printf(TEXT("bank%d.bin"), s));
 		FDateTime Stamp;
-		bool bHasFile = false;
-		if (FPaths::FileExists(SaveBin))
-		{
-			Stamp = IFileManager::Get().GetTimeStamp(*SaveBin);
-			bHasFile = true;
-		}
-		else if (FPaths::FileExists(BankBin))
-		{
-			Stamp = IFileManager::Get().GetTimeStamp(*BankBin);
-			bHasFile = true;
-		}
+		const bool bHasFile = UJakBridgeSubsystem::FindGameSaveFile(TargetGame, s, &Stamp);
 
 		if (s == 0 && CampaignState.bHasSavedProgress && !CampaignState.LastCheckpoints[CapIdx].IsEmpty())
 		{
 			Title = FString::Printf(TEXT("SLOT 1  -  %s"), *CampaignState.LastCheckpoints[CapIdx].ToUpper());
 			Meta = bHasFile
-				? FString::Printf(TEXT("SAVED CHECKPOINT  •  %s  (CLICK TO RESUME)"), *Stamp.ToString(TEXT("%Y-%m-%d %H:%M")))
+				? FString::Printf(TEXT("SAVED MEMORY CARD  •  %s  (CLICK TO LOAD)"), *Stamp.ToString(TEXT("%Y-%m-%d %H:%M")))
 				: TEXT("LAST TRILOGY CHECKPOINT  (CLICK TO RESUME)");
 		}
 		else if (bHasFile)
 		{
-			Meta = FString::Printf(TEXT("PS2 SAVE DATA FOUND (%s)  •  OPEN IN PS2 RING"), *Stamp.ToString(TEXT("%Y-%m-%d %H:%M")));
+			Title = FString::Printf(TEXT("SLOT %d  -  SAVED GAME"), s + 1);
+			Meta = FString::Printf(TEXT("PS2 SAVE DATA FOUND (%s)  •  CLICK TO LOAD SLOT"), *Stamp.ToString(TEXT("%Y-%m-%d %H:%M")));
 		}
 
 		if (LoadSlotTitleTexts[s].IsValid())

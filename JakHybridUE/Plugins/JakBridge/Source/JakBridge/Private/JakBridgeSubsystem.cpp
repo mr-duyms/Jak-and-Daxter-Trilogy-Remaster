@@ -1851,6 +1851,105 @@ FString UJakBridgeSubsystem::GetProjectRootDir() const
 	return ResolveProjectRootDir();
 }
 
+static const TCHAR* GetGameMemcardSerialDir(EJakGameId Game)
+{
+	switch (Game)
+	{
+		case EJakGameId::Jak1: return TEXT("BASCUS-97124AYBABTU!");
+		case EJakGameId::Jak2: return TEXT("BASCUS-97265AYBABTU!");
+		case EJakGameId::Jak3: return TEXT("BASCUS-97330AYBABTU!");
+		case EJakGameId::JakX: return TEXT("BASCUS-97429AYBABTU!");
+		default: return TEXT("BASCUS-97124AYBABTU!");
+	}
+}
+
+static bool IsNonEmptyBankFile(const FString& Path, FDateTime& OutStamp)
+{
+	if (!FPaths::FileExists(Path))
+	{
+		return false;
+	}
+	const int64 Size = IFileManager::Get().FileSize(*Path);
+	if (Size < 64)
+	{
+		return false;
+	}
+	if (TUniquePtr<FArchive> Ar = TUniquePtr<FArchive>(IFileManager::Get().CreateFileReader(*Path)))
+	{
+		uint32 SaveCount = 0;
+		Ar->Serialize(&SaveCount, sizeof(SaveCount));
+		if (SaveCount == 0)
+		{
+			return false;
+		}
+	}
+	OutStamp = IFileManager::Get().GetTimeStamp(*Path);
+	return true;
+}
+
+bool UJakBridgeSubsystem::FindGameSaveFile(EJakGameId Game, int32 SlotIdx, FDateTime* OutStamp)
+{
+	if (SlotIdx < 0 || SlotIdx >= 4)
+	{
+		return false;
+	}
+	const FString RootDir = ResolveProjectRootDir();
+	const FString Cli = GetGameCliName(Game);
+	const TCHAR* Serial = GetGameMemcardSerialDir(Game);
+
+	TArray<FString> Candidates;
+	const FString OpenGoalSaveDir = FPaths::Combine(RootDir, TEXT("opengoal_config"), TEXT("OpenGOAL"), Cli, TEXT("saves"));
+	Candidates.Add(FPaths::Combine(OpenGoalSaveDir, Serial, FString::Printf(TEXT("bank%d.bin"), SlotIdx * 2)));
+	Candidates.Add(FPaths::Combine(OpenGoalSaveDir, Serial, FString::Printf(TEXT("bank%d.bin"), SlotIdx * 2 + 1)));
+	Candidates.Add(FPaths::Combine(OpenGoalSaveDir, FString::Printf(TEXT("SAVE%d.bin"), SlotIdx)));
+	Candidates.Add(FPaths::Combine(OpenGoalSaveDir, FString::Printf(TEXT("bank%d.bin"), SlotIdx)));
+
+	const FString LegacySaveDir = FPaths::Combine(RootDir, TEXT("opengoal_config"), Cli, TEXT("saves"));
+	Candidates.Add(FPaths::Combine(LegacySaveDir, Serial, FString::Printf(TEXT("bank%d.bin"), SlotIdx * 2)));
+	Candidates.Add(FPaths::Combine(LegacySaveDir, Serial, FString::Printf(TEXT("bank%d.bin"), SlotIdx * 2 + 1)));
+	Candidates.Add(FPaths::Combine(LegacySaveDir, FString::Printf(TEXT("SAVE%d.bin"), SlotIdx)));
+	Candidates.Add(FPaths::Combine(LegacySaveDir, FString::Printf(TEXT("bank%d.bin"), SlotIdx)));
+
+	bool bFound = false;
+	FDateTime BestStamp(0);
+	for (const FString& Cand : Candidates)
+	{
+		FDateTime Stamp(0);
+		if (IsNonEmptyBankFile(Cand, Stamp))
+		{
+			if (!bFound || Stamp > BestStamp)
+			{
+				BestStamp = Stamp;
+			}
+			bFound = true;
+		}
+	}
+	if (bFound && OutStamp)
+	{
+		*OutStamp = BestStamp;
+	}
+	return bFound;
+}
+
+int32 UJakBridgeSubsystem::FindFirstGameSaveSlot(EJakGameId Game)
+{
+	int32 BestSlot = -1;
+	FDateTime BestStamp(0);
+	for (int32 s = 0; s < 4; ++s)
+	{
+		FDateTime Stamp(0);
+		if (FindGameSaveFile(Game, s, &Stamp))
+		{
+			if (BestSlot < 0 || Stamp > BestStamp)
+			{
+				BestSlot = s;
+				BestStamp = Stamp;
+			}
+		}
+	}
+	return BestSlot;
+}
+
 FString UJakBridgeSubsystem::GetCampaignSavePath() const
 {
 	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Config"), TEXT("JakTrilogyCampaign.json"));
@@ -1914,23 +2013,9 @@ FJakTrilogyCampaignState UJakBridgeSubsystem::LoadTrilogyCampaign() const
 		}
 	}
 
-	const FString RootDir = GetProjectRootDir();
-	auto HasSaveBinsForGame = [&RootDir](const TCHAR* Cli) -> bool
-	{
-		const FString SaveDir = FPaths::Combine(RootDir, TEXT("opengoal_config"), Cli, TEXT("saves"));
-		for (int32 s = 0; s < 4; ++s)
-		{
-			if (FPaths::FileExists(FPaths::Combine(SaveDir, FString::Printf(TEXT("SAVE%d.bin"), s))) ||
-				FPaths::FileExists(FPaths::Combine(SaveDir, FString::Printf(TEXT("bank%d.bin"), s))))
-			{
-				return true;
-			}
-		}
-		return false;
-	};
-	if (HasSaveBinsForGame(TEXT("jak2"))) State.UnlockedDestinations.AddUnique(TEXT("jak2:game-start"));
-	if (HasSaveBinsForGame(TEXT("jak3"))) State.UnlockedDestinations.AddUnique(TEXT("jak3:wascitya-start"));
-	if (HasSaveBinsForGame(TEXT("jakx"))) State.UnlockedDestinations.AddUnique(TEXT("jakx:menu2-start"));
+	if (FindFirstGameSaveSlot(EJakGameId::Jak2) >= 0) State.UnlockedDestinations.AddUnique(TEXT("jak2:game-start"));
+	if (FindFirstGameSaveSlot(EJakGameId::Jak3) >= 0) State.UnlockedDestinations.AddUnique(TEXT("jak3:wascitya-start"));
+	if (FindFirstGameSaveSlot(EJakGameId::JakX) >= 0) State.UnlockedDestinations.AddUnique(TEXT("jakx:menu2-start"));
 	if (State.bHasSavedProgress)
 	{
 		for (int32 i = 0; i < 4; ++i)
@@ -2103,21 +2188,34 @@ bool UJakBridgeSubsystem::TransitionToTrilogyChapterWithMode(UWorld* World, EJak
 	FString EffectiveCheckpoint = OptionalCheckpoint;
 	if (EffectiveMode == EJakLaunchMode::Continue)
 	{
-		const FJakTrilogyCampaignState State = LoadTrilogyCampaign();
-		const int32 Idx = FMath::Clamp(static_cast<int32>(TargetGame) - 1, 0, 3);
-		const FString SavedCp = State.LastCheckpoints[Idx];
-		if (State.bHasSavedProgress && !SavedCp.IsEmpty())
+		if (EffectiveCheckpoint.StartsWith(TEXT("__load_slot__:")))
 		{
 			EffectiveMode = EJakLaunchMode::FastSandbox;
-			if (EffectiveCheckpoint.IsEmpty())
-			{
-				EffectiveCheckpoint = SavedCp;
-			}
 		}
 		else
 		{
-			EffectiveMode = EJakLaunchMode::NewGameCutscenes;
-			EffectiveCheckpoint.Empty();
+			const FJakTrilogyCampaignState State = LoadTrilogyCampaign();
+			const int32 Idx = FMath::Clamp(static_cast<int32>(TargetGame) - 1, 0, 3);
+			const FString SavedCp = State.LastCheckpoints[Idx];
+			const int32 SaveSlot = FindFirstGameSaveSlot(TargetGame);
+			if (EffectiveCheckpoint.IsEmpty() && SaveSlot >= 0)
+			{
+				EffectiveMode = EJakLaunchMode::FastSandbox;
+				EffectiveCheckpoint = FString::Printf(TEXT("__load_slot__:%d"), SaveSlot);
+			}
+			else if (State.bHasSavedProgress && !SavedCp.IsEmpty())
+			{
+				EffectiveMode = EJakLaunchMode::FastSandbox;
+				if (EffectiveCheckpoint.IsEmpty())
+				{
+					EffectiveCheckpoint = SavedCp;
+				}
+			}
+			else
+			{
+				EffectiveMode = EJakLaunchMode::NewGameCutscenes;
+				EffectiveCheckpoint.Empty();
+			}
 		}
 	}
 
