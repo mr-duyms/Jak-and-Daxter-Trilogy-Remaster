@@ -1,36 +1,60 @@
 {
-    "version":  "0.1.10-alpha",
+    "version":  "0.1.11-alpha",
     "released":  "2026-12-20",
     "changed_zips":  [
                          "00_Hotfix_Code_Binaries.zip",
-                         "07_Content_Patch_v0.1.10-alpha.zip",
+                         "07_Content_Patch_v0.1.11-alpha.zip",
                          "06_Content_JakX.zip"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.10-alpha",
-    "notes":  "1K remastered eyes across all 52 characters (with HD/Live PS2 toggle), independent multi-game Jak \u0026 Daxter Skin Selectors (incl. Prison Jumpsuit Jak, Classic Young Jak, Haven Tunic, and Jak X Pants Daxter across all games), live Dark Jak \u0026 Light Jak Eco model/material switching (horned Dark Jak + radiant cyan Light Jak), and 6 new 8K-sourced character PBR upgrades (Jak 3 Desert Armor, Dark Jak, Crimson Guard, Tess, Ashelin, Jak X Daxter).",
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.11-alpha",
+    "notes":  "Zero-downscale 4K/8K Area 1 world textures (53 sets) \u0026 4K Sandover grass with lockstep UVTilingScale, all 18 v10 character targets re-baked at true 8192x8192 (Crimson Guard, Dark Jak, Tess, Ashelin, Jak 3 Desert Armor, Jak X Pants Daxter), and 449,735 visual-surface-tracked randomized 3D grass tufts + 9,040 OG foliage clumps across 10 Jak 1 levels with PerInstanceRandom color variation and gentle wind sway.",
     "screenshots":  [
                         {
-                            "src":  "assets/releases/v0.1.10-alpha/shot_01.jpg",
-                            "caption":  "v10_jak3_normal_8k"
+                            "src":  "assets/releases/v0.1.11-alpha/shot_01.jpg",
+                            "caption":  "verify_sandover_4k_grass"
                         },
                         {
-                            "src":  "assets/releases/v0.1.10-alpha/shot_02.jpg",
-                            "caption":  "v10_jak2_darkjak"
+                            "src":  "assets/releases/v0.1.11-alpha/shot_02.jpg",
+                            "caption":  "verify_training_4k_grass"
                         },
                         {
-                            "src":  "assets/releases/v0.1.10-alpha/shot_03.jpg",
-                            "caption":  "v10_jak3_lightjak"
+                            "src":  "assets/releases/v0.1.11-alpha/shot_03.jpg",
+                            "caption":  "j3_ashelin"
                         },
                         {
-                            "src":  "assets/releases/v0.1.10-alpha/shot_04.jpg",
-                            "caption":  "v10_jak2_daxter_pants_8k"
+                            "src":  "assets/releases/v0.1.11-alpha/shot_04.jpg",
+                            "caption":  "j3_jakc_desert"
                         },
                         {
-                            "src":  "assets/releases/v0.1.10-alpha/shot_05.jpg",
-                            "caption":  "jak2_skin1_prison"
+                            "src":  "assets/releases/v0.1.11-alpha/shot_05.jpg",
+                            "caption":  "jx_daxter_pants"
                         }
                     ],
     "recent_fixes":  [
+                         {
+                             "sha":  "ec7a33f",
+                             "date":  "2026-12-20",
+                             "summary":  "Upgrade Area 1 world surfaces to 4K/8K, v10 characters to 8K, and add natural surface-tracked 3D grass",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/ec7a33f"
+                         },
+                         {
+                             "sha":  "46e9e17",
+                             "date":  "2026-12-20",
+                             "summary":  "Add optional in-game idle-stance turnarounds for Jak 2 \u0026 3 mobs",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/46e9e17"
+                         },
+                         {
+                             "sha":  "dc5df27",
+                             "date":  "2026-12-20",
+                             "summary":  "Add Claim \u0026 Submit guide, status legend, and tooltips to tracker page",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/dc5df27"
+                         },
+                         {
+                             "sha":  "6544b67",
+                             "date":  "2026-12-20",
+                             "summary":  "Release v0.1.10-alpha",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/6544b67"
+                         },
                          {
                              "sha":  "f13681f",
                              "date":  "2026-12-20",
@@ -134,8 +158,8 @@
                              "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/3e7a983"
                          }
                      ],
-    "content_version":  "0.1.10-alpha",
-    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.10-alpha/00_Hotfix_Code_Binaries.zip",
-    "hotfix_sha256":  "7ded1adcf71e5536b04cfaef4908591b3f26beb5c77526c2c193fab938f93157",
-    "hotfix_size_mb":  17.12
+    "content_version":  "0.1.11-alpha",
+    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.11-alpha/00_Hotfix_Code_Binaries.zip",
+    "hotfix_sha256":  "de11bf397f613c95aa17ee8a0c8d02965160c2e5ae10d0c8700aa75209cd01bb",
+    "hotfix_size_mb":  17.14
 }

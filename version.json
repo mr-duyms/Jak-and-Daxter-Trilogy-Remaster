@@ -1,12 +1,12 @@
 {
-    "version":  "0.1.10-alpha",
+    "version":  "0.1.11-alpha",
     "released":  "2026-12-20",
     "changed_zips":  [
                          "00_Hotfix_Code_Binaries.zip",
-                         "07_Content_Patch_v0.1.10-alpha.zip",
+                         "07_Content_Patch_v0.1.11-alpha.zip",
                          "06_Content_JakX.zip"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.10-alpha",
-    "notes":  "1K remastered eyes across all 52 characters (with HD/Live PS2 toggle), independent multi-game Jak \u0026 Daxter Skin Selectors (incl. Prison Jumpsuit Jak, Classic Young Jak, Haven Tunic, and Jak X Pants Daxter across all games), live Dark Jak \u0026 Light Jak Eco model/material switching (horned Dark Jak + radiant cyan Light Jak), and 6 new 8K-sourced character PBR upgrades (Jak 3 Desert Armor, Dark Jak, Crimson Guard, Tess, Ashelin, Jak X Daxter).",
-    "content_version":  "0.1.10-alpha"
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.11-alpha",
+    "notes":  "Zero-downscale 4K/8K Area 1 world textures (53 sets) \u0026 4K Sandover grass with lockstep UVTilingScale, all 18 v10 character targets re-baked at true 8192x8192 (Crimson Guard, Dark Jak, Tess, Ashelin, Jak 3 Desert Armor, Jak X Pants Daxter), and 449,735 visual-surface-tracked randomized 3D grass tufts + 9,040 OG foliage clumps across 10 Jak 1 levels with PerInstanceRandom color variation and gentle wind sway.",
+    "content_version":  "0.1.11-alpha"
 }
