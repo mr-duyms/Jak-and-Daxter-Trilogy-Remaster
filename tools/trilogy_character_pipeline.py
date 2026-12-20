@@ -1034,6 +1034,233 @@ def stage_ortho_trilogy(spec: cnp.CharacterSpec, extra: TrilogyCharExtra) -> lis
     return audit_list
 
 
+def pick_idle_action_name(char_id: str, action_names: list[str]) -> str | None:
+    """Choose the cleanest neutral in-game idle/stand animation from embedded glTF actions."""
+    if not action_names:
+        return None
+    bad_kw = (
+        "die", "death", "knocked", "hit", "attack", "explode", "hurt", "fall",
+        "stun", "victory", "celebrate", "look-left", "look-right", "to-", "mech-",
+        "grab", "throw", "shoot", "jump", "hop", "charge", "run",
+    )
+    cid = char_id.lower()
+
+    def _score(name: str):
+        al = name.lower()
+        exact = 1 if al in (f"{cid}-idle", f"{cid}-idle0", f"{cid}-idle-0", f"{cid}-{cid}-idle", "idle", "idle0") else 0
+        has_bad = 1 if any(k in al for k in bad_kw) else 0
+        ends_idle = 1 if (not has_bad and re.search(r"-(idle|idle0|idle1|stand|stance|hover|float|swim|fly|wait)$", al)) else 0
+        has_idle = 1 if (not has_bad and any(k in al for k in ("idle", "stand", "stance", "hover", "patrol", "walk", "swim", "fly"))) else 0
+        return (exact, ends_idle, has_idle, 1 - has_bad, -len(al))
+
+    return sorted(action_names, key=_score, reverse=True)[0]
+
+
+def stage_ortho_idle_trilogy(spec: cnp.CharacterSpec, extra: TrilogyCharExtra) -> tuple[str, int] | None:
+    """Render optional neutral in-game idle-stance 2x2 ortho sheet + depth/matid maps into ortho_views_idle/."""
+    import bpy
+    from mathutils import Vector
+
+    dirs = cnp._char_dirs(spec)
+    idle_dir = dirs["base"] / "ortho_views_idle"
+    idle_sheet = dirs["base"] / "03_ortho_idle_stance_input.png"
+    dirs["base"].mkdir(parents=True, exist_ok=True)
+    idle_dir.mkdir(parents=True, exist_ok=True)
+
+    src_glb = cnp._source_glb(spec)
+    if not src_glb.is_file():
+        raise FileNotFoundError(f"Missing GLB: {src_glb}")
+
+    arm, char_obj = cnp._import_clean_char(src_glb, keep_actions=True)
+    action_names = [a.name for a in bpy.data.actions]
+    picked = pick_idle_action_name(spec.char_id, action_names)
+    if not picked or arm is None:
+        print(f"[{extra.game}:{spec.char_id}:ortho-idle] SKIP (no embedded animations)", flush=True)
+        return None
+
+    fwd_unposed, _c0, _bmin0, _bmax0, _span0 = cnp._detect_char_forward_and_bbox(char_obj)
+    act_name, frame_num = cnp._apply_idle_action(arm, picked)
+    deleted_shells = cnp._delete_shell_faces_bmesh(char_obj, spec)
+    deleted_hidden = _delete_hidden_mats_bmesh(char_obj, extra.hide_mats)
+    deleted_bones = _delete_hidden_bones_bmesh(char_obj, extra.hide_bones)
+    deleted_islands = _delete_mat_bone_islands_bmesh(char_obj, extra.hide_mat_bone_islands)
+    if deleted_shells or deleted_hidden or deleted_bones or deleted_islands:
+        print(
+            f"[{extra.game}:{spec.char_id}:ortho-idle] Removed {deleted_shells} shells, "
+            f"{deleted_hidden} mat faces, {deleted_bones} bone faces, {deleted_islands} island faces.",
+            flush=True,
+        )
+
+    _fwd_posed, center, bmin, bmax, span = cnp._detect_char_forward_and_bbox(char_obj)
+    fwd = Vector(extra.forward_override).normalized() if extra.forward_override else fwd_unposed
+    has_col_attr, col_means = cnp._compute_mat_color_stats(char_obj.data)
+    audit_list: list[dict] = []
+
+    eye_tex_left_path = EYES_DIR / spec.eye_tex if spec.eye_tex else Path("")
+    eye_tex_right_path = EYES_DIR / extra.eye_tex_right if extra.eye_tex_right else eye_tex_left_path
+    for midx, mat in enumerate(char_obj.data.materials):
+        if mat is None:
+            continue
+        orig_img = cnp._get_original_tex_from_mat(mat)
+        if cnp._is_eye_mat(mat.name):
+            chosen_eye_path = eye_tex_right_path if "right" in mat.name.lower() else eye_tex_left_path
+            if chosen_eye_path.name and chosen_eye_path.is_file():
+                cnp._apply_eye_shader(mat, chosen_eye_path, as_bsdf=False, fallback_img=orig_img)
+            else:
+                cnp._apply_eye_shader(mat, chosen_eye_path, as_bsdf=False, fallback_img=orig_img)
+            continue
+
+        cnp._build_ortho_emission_shader(
+            mat,
+            orig_img,
+            col_mean=col_means.get(midx, 0.5),
+            has_col_attr=has_col_attr,
+            spec=spec,
+            audit_list=audit_list,
+            allow_alpha=True,
+        )
+        _apply_eco_variant_tint(mat, extra.eco_variant, col_means.get(midx, 0.5))
+
+    scene = bpy.context.scene
+    res = 1024
+    jp._setup_cycles(scene, samples=8, res_x=res, res_y=res)
+    scene.render.film_transparent = True
+    max_span = max(float(span.x), float(span.y), float(span.z), 0.1)
+    ortho_scale = max_span * 1.12
+    dist = max(5.0, max_span * 2.5)
+    world_up = Vector((0.0, 0.0, 1.0))
+    char_right = fwd.cross(world_up).normalized()
+    char_left = -char_right
+
+    view_defs = [
+        ("front", center + fwd * dist, -fwd),
+        ("back", center - fwd * dist, fwd),
+        ("left", center + char_left * dist, -char_left),
+        ("right", center + char_right * dist, -char_right),
+    ]
+
+    meta_views = {}
+    quad_imgs = {}
+    for vname, cpos, cfwd in view_defs:
+        cam, cright, cup = jp._make_ortho_camera(scene, f"Cam_{vname}", cpos, cfwd, world_up, ortho_scale)
+        cam.data.clip_start = 0.01
+        cam.data.clip_end = max(1000.0, dist * 4.0)
+        scene.camera = cam
+
+        raw_rgba_p = idle_dir / f"_raw_{vname}.png"
+        scene.render.image_settings.file_format = "PNG"
+        scene.render.image_settings.color_mode = "RGBA"
+        scene.render.image_settings.color_depth = "8"
+        scene.render.filepath = str(raw_rgba_p)
+        bpy.ops.render.render(write_still=True)
+
+        rgba = jp._read_blender_image_top_down(raw_rgba_p, as_float=True)
+        raw_rgba_p.unlink(missing_ok=True)
+        alpha = rgba[..., 3]
+        fg = alpha > 0.5
+        ys, xs = np.where(fg)
+        fg_bbox = [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1] if len(xs) else [0, 0, res, res]
+
+        bg = np.full((res, res, 3), 128.0 / 255.0, dtype=np.float32)
+        comp = bg * (1.0 - alpha[..., None]) + rgba[..., :3] * alpha[..., None]
+        comp_u8 = np.clip(np.round(comp * 255.0), 0, 255).astype(np.uint8)
+        quad_imgs[vname] = comp_u8
+
+        jp._save_numpy_as_png_blender((fg.astype(np.uint8) * 255), idle_dir / f"mask_{vname}.png", is_rgba=False)
+        jp._save_numpy_as_png_blender(comp_u8, idle_dir / f"view_{vname}.png", is_rgba=False)
+
+        meta_views[vname] = {
+            "cam_pos": [float(cpos.x), float(cpos.y), float(cpos.z)],
+            "cam_fwd": [float(cfwd.x), float(cfwd.y), float(cfwd.z)],
+            "cam_right": [float(cright.x), float(cright.y), float(cright.z)],
+            "cam_up": [float(cup.x), float(cup.y), float(cup.z)],
+            "ortho_scale": ortho_scale,
+            "res": res,
+            "fg_bbox": fg_bbox,
+        }
+
+    scene.cycles.samples = 1
+    scene.cycles.filter_width = 0.01
+    scene.render.image_settings.file_format = "OPEN_EXR"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.image_settings.color_depth = "32"
+
+    mat_denom = float(max(31, len(char_obj.data.materials)))
+    for midx, mat in enumerate(char_obj.data.materials):
+        if mat is None:
+            continue
+        nt = mat.node_tree
+        nt.nodes.clear()
+        em = nt.nodes.new("ShaderNodeEmission")
+        v = float(midx) / mat_denom
+        em.inputs["Color"].default_value = (v, v, v, 1.0)
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+
+    for vname, _cpos, _cfwd in view_defs:
+        scene.camera = bpy.data.objects[f"Cam_{vname}"]
+        scene.render.filepath = str(idle_dir / f"matid_{vname}.exr")
+        bpy.ops.render.render(write_still=True)
+
+    depth_mat = bpy.data.materials.new("DepthShader")
+    depth_mat.use_nodes = True
+    char_obj.data.materials.clear()
+    char_obj.data.materials.append(depth_mat)
+
+    for vname, cpos, cfwd in view_defs:
+        nt = depth_mat.node_tree
+        nt.nodes.clear()
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        sub = nt.nodes.new("ShaderNodeVectorMath")
+        sub.operation = "SUBTRACT"
+        sub.inputs[1].default_value = (float(cpos.x), float(cpos.y), float(cpos.z))
+        dot = nt.nodes.new("ShaderNodeVectorMath")
+        dot.operation = "DOT_PRODUCT"
+        dot.inputs[1].default_value = (float(cfwd.x), float(cfwd.y), float(cfwd.z))
+        comb = nt.nodes.new("ShaderNodeCombineColor")
+        em = nt.nodes.new("ShaderNodeEmission")
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        nt.links.new(geo.outputs["Position"], sub.inputs[0])
+        nt.links.new(sub.outputs["Vector"], dot.inputs[0])
+        nt.links.new(dot.outputs["Value"], comb.inputs["Red"])
+        nt.links.new(dot.outputs["Value"], comb.inputs["Green"])
+        nt.links.new(dot.outputs["Value"], comb.inputs["Blue"])
+        nt.links.new(comb.outputs["Color"], em.inputs["Color"])
+        nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+
+        scene.camera = bpy.data.objects[f"Cam_{vname}"]
+        scene.render.filepath = str(idle_dir / f"depth_{vname}.exr")
+        bpy.ops.render.render(write_still=True)
+
+    grid = np.zeros((res * 2, res * 2, 3), dtype=np.uint8)
+    grid[0:res, 0:res] = quad_imgs["front"]
+    grid[0:res, res : 2 * res] = quad_imgs["back"]
+    grid[res : 2 * res, 0:res] = quad_imgs["left"]
+    grid[res : 2 * res, res : 2 * res] = quad_imgs["right"]
+    jp._save_numpy_as_png_blender(grid, idle_sheet, is_rgba=False)
+
+    meta = {
+        "game": extra.game,
+        "char_id": spec.char_id,
+        "model_key": extra.model_key,
+        "eco_variant": extra.eco_variant,
+        "pose_mode": "idle_anim",
+        "idle_action": act_name,
+        "idle_frame": frame_num,
+        "forward": [float(fwd.x), float(fwd.y), float(fwd.z)],
+        "bbox_min": [float(bmin.x), float(bmin.y), float(bmin.z)],
+        "bbox_max": [float(bmax.x), float(bmax.y), float(bmax.z)],
+        "bbox_center": [float(center.x), float(center.y), float(center.z)],
+        "ortho_scale": ortho_scale,
+        "mat_denom": mat_denom,
+        "views": meta_views,
+    }
+    (idle_dir / "ortho_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    (idle_dir / "material_audit.json").write_text(json.dumps(audit_list, indent=2), encoding="utf-8")
+    print(f"[{extra.game}:{spec.char_id}:ortho-idle] Wrote {idle_sheet} (action={act_name}@{frame_num}).", flush=True)
+    return act_name, frame_num
+
+
 def export_prompts_trilogy(game: str, specs: list[cnp.CharacterSpec], extras: dict[str, TrilogyCharExtra]) -> Path:
     cfg = GAME_CFG[game]
     out_root = cfg["out_root"]
@@ -1055,8 +1282,8 @@ def export_prompts_trilogy(game: str, specs: list[cnp.CharacterSpec], extras: di
         "",
         "## How to Run Any Character in Google AI Studio + Any Chat",
         "1. Open Google AI Studio -> **Nano Banana Pro 3** (`gemini-3-pro-image`, **4K**, **1:1**).",
-        f"2. Upload `{rel_root}/<char_id>/02_ortho_turnaround_input.png`.",
-        f"3. Paste the prompt below and save the 4K result as `{rel_root}/<char_id>/02_ortho_turnaround_nano.png`.",
+        f"2. Upload `{rel_root}/<char_id>/02_ortho_turnaround_input.png` (or optional in-game idle stance `03_ortho_idle_stance_input.png` if the bind pose looks awkward).",
+        f"3. Paste the prompt below and save the 4K result as `{rel_root}/<char_id>/02_ortho_turnaround_nano.png` (or `03_ortho_idle_stance_nano.png` when using the idle stance sheet).",
         "4. Run (or ask any Antigravity chat to run):",
         f"   - `blender.exe --background --python-exit-code 1 --python tools/trilogy_character_pipeline.py -- --game {game} --char <char_id> --stage project-hybrid`",
         f"   - `python tools/trilogy_character_pipeline.py --game {game} --char <char_id> --stage verify-glb`",
@@ -1082,6 +1309,11 @@ def export_prompts_trilogy(game: str, specs: list[cnp.CharacterSpec], extras: di
             lines.append(f"- **Model Key:** `{ex.model_key}` (`eco={ex.eco_variant}`) -> UE `{sp.ue_dest}`")
             lines.append(f"- **Upload:** `{rel_root}/{sp.char_id}/02_ortho_turnaround_input.png`")
             lines.append(f"- **Save 4K As:** `{rel_root}/{sp.char_id}/02_ortho_turnaround_nano.png`")
+            if (dirs["base"] / "03_ortho_idle_stance_input.png").is_file():
+                lines.append(
+                    f"- **Optional In-Game Idle Stance:** `{rel_root}/{sp.char_id}/03_ortho_idle_stance_input.png` "
+                    f"(save upgrade as `03_ortho_idle_stance_nano.png`)"
+                )
             lines.append("")
             lines.append("```text")
             lines.append(cnp.build_turnaround_prompt(sp))
@@ -1107,13 +1339,19 @@ def export_prompts_trilogy(game: str, specs: list[cnp.CharacterSpec], extras: di
     return out_md
 
 
-def build_contact_sheets(game: str, specs: list[cnp.CharacterSpec]) -> list[Path]:
+def build_contact_sheets(
+    game: str,
+    specs: list[cnp.CharacterSpec],
+    *,
+    input_filename: str = "02_ortho_turnaround_input.png",
+    infix: str = "",
+) -> list[Path]:
     """Composite crisp 4-column visual contact sheets (Part A / Part B <= 16 tiles each) for inspection."""
     cfg = GAME_CFG[game]
     out_root = cfg["out_root"]
     tiles: list[tuple[str, Path]] = []
     for sp in specs:
-        p = out_root / sp.char_id / "02_ortho_turnaround_input.png"
+        p = out_root / sp.char_id / input_filename
         if p.is_file():
             tiles.append((f"{sp.char_id}", p))
 
@@ -1124,7 +1362,7 @@ def build_contact_sheets(game: str, specs: list[cnp.CharacterSpec]) -> list[Path
         if not chunk:
             continue
         suffix = "" if len(tiles) <= chunk_size else f"_PART{chr(ord('A') + part_idx // chunk_size)}"
-        sheet_path = out_root / f"{cfg['sheet_prefix']}_CONTACT_SHEET{suffix}.png"
+        sheet_path = out_root / f"{cfg['sheet_prefix']}{infix}_CONTACT_SHEET{suffix}.png"
         cols = 4
         rows = (len(chunk) + cols - 1) // cols
         cell = 480
@@ -1141,7 +1379,7 @@ def build_contact_sheets(game: str, specs: list[cnp.CharacterSpec]) -> list[Path
             draw.text((x0 + 10, y0 + 7), label, fill=(245, 225, 130))
         canvas.save(sheet_path)
         written.append(sheet_path)
-        print(f"[contact-sheet:{game}] Wrote {sheet_path} ({len(chunk)} tiles)", flush=True)
+        print(f"[contact-sheet:{game}{infix.lower()}] Wrote {sheet_path} ({len(chunk)} tiles)", flush=True)
     return written
 
 
@@ -1157,10 +1395,13 @@ def main() -> int:
         "--stage",
         choices=(
             "ortho-input",
+            "ortho-idle",
             "batch-ortho",
+            "batch-ortho-idle",
             "batch-project",
             "export-prompts",
             "contact-sheet",
+            "contact-sheet-idle",
             "project-hybrid",
             "verify-glb",
             "render-compare",
@@ -1169,6 +1410,7 @@ def main() -> int:
         ),
     )
     ap.add_argument("--nano-turn", default=None)
+    ap.add_argument("--use-idle-pose", action="store_true")
     args = ap.parse_args(raw_argv)
 
     specs, extras = _configure_game_context(args.game)
@@ -1194,6 +1436,52 @@ def main() -> int:
     if args.stage == "contact-sheet":
         build_contact_sheets(args.game, specs_filtered)
         return 0
+
+    if args.stage == "contact-sheet-idle":
+        build_contact_sheets(
+            args.game,
+            specs_filtered,
+            input_filename="03_ortho_idle_stance_input.png",
+            infix="_IDLE_STANCE",
+        )
+        return 0
+
+    if args.stage == "batch-ortho-idle":
+        target_specs = (
+            specs_filtered
+            if args.chars
+            else [
+                s for s in specs_filtered
+                if s.category in ("mob", "boss") or s.char_id.startswith(("citizen-", "wland"))
+            ]
+        )
+        ok, skipped, no_anim, failed = [], [], [], []
+        for idx, sp in enumerate(target_specs, 1):
+            dirs = cnp._char_dirs(sp)
+            idle_sheet = dirs["base"] / "03_ortho_idle_stance_input.png"
+            idle_meta = dirs["base"] / "ortho_views_idle" / "ortho_meta.json"
+            if args.skip_existing and idle_sheet.is_file() and idle_meta.is_file():
+                skipped.append(sp.char_id)
+                print(f"[{args.game} {idx}/{len(target_specs)}] SKIP {sp.char_id}", flush=True)
+                continue
+            print(f"[{args.game} {idx}/{len(target_specs)}] START IDLE {sp.char_id}", flush=True)
+            try:
+                res = stage_ortho_idle_trilogy(sp, extras[sp.char_id])
+                if res is None:
+                    no_anim.append(sp.char_id)
+                else:
+                    ok.append(sp.char_id)
+            except Exception as exc:
+                failed.append((sp.char_id, str(exc)))
+                print(f"[{args.game} {idx}/{len(target_specs)}] FAILED IDLE {sp.char_id}: {exc}", flush=True)
+        print(
+            f"[{args.game}:batch-ortho-idle] DONE ok={len(ok)} skipped={len(skipped)} "
+            f"no_anim={len(no_anim)} failed={len(failed)}",
+            flush=True,
+        )
+        for cid, err in failed:
+            print(f"  FAIL {cid}: {err}", flush=True)
+        return 1 if failed else 0
 
     if args.stage == "batch-ortho":
         ok, skipped, failed = [], [], []
@@ -1228,9 +1516,11 @@ def main() -> int:
         print(cnp.build_turnaround_prompt(spec))
     elif args.stage == "ortho-input":
         stage_ortho_trilogy(spec, extra)
+    elif args.stage == "ortho-idle":
+        stage_ortho_idle_trilogy(spec, extra)
     elif args.stage == "project-hybrid":
         nano_p = cnp._resolve_nano_sheet(spec, args.nano_turn)
-        cnp.stage_project_hybrid(spec, nano_p)
+        cnp.stage_project_hybrid(spec, nano_p, use_idle_pose=args.use_idle_pose)
     elif args.stage == "verify-glb":
         cnp.stage_verify_glb(spec)
     elif args.stage == "render-compare":

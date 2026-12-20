@@ -115,12 +115,13 @@ def build_zip(out_path: Path) -> dict:
                         files += 1
                         raw_bytes += sz
                 elif item.is_dir():
-                    inp = item / "02_ortho_turnaround_input.png"
-                    if inp.is_file():
-                        sz = _add_file(zf, seen, inp, inp.relative_to(REPO_ROOT).as_posix())
-                        if sz:
-                            files += 1
-                            raw_bytes += sz
+                    for sheet_name in ("02_ortho_turnaround_input.png", "03_ortho_idle_stance_input.png"):
+                        inp = item / sheet_name
+                        if inp.is_file():
+                            sz = _add_file(zf, seen, inp, inp.relative_to(REPO_ROOT).as_posix())
+                            if sz:
+                                files += 1
+                                raw_bytes += sz
 
         # Jak 1 Outfit Starter Kit (exclude heavy 05_Nano_Pipeline intermediates)
         outfit_dir = PACK_ROOT / "Jak1" / "Jak1_Outfit_Tool"

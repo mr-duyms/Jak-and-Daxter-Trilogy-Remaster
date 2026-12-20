@@ -1,6 +1,6 @@
 # Jak & Daxter Trilogy Remaster + Jak X — Unified Texture Upgrade Pack
 
-Last generated: `2026-12-20T01:38:49Z`
+Last generated: `2026-12-20T03:11:14Z`
 
 > **Check the live tracker before starting** so nobody duplicates work:
 > https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/tracker.html
@@ -35,8 +35,8 @@ TextureUpgradePack/
 | Game | Characters & Mobs Complete | Characters & Mobs Outstanding | World Texture PNGs Remaining |
 |---|---:|---:|---:|
 | **Jak 1** | 68 / 71 | 3 | 1,395 |
-| **Jak II** | 10 / 78 | 68 | 2,341 |
-| **Jak 3** | 5 / 95 | 90 | 1,236 |
+| **Jak II** | 11 / 78 | 67 | 2,341 |
+| **Jak 3** | 6 / 95 | 89 | 1,236 |
 | **Jak X** | 1 / 22 | 21 | 2,953 |
 | **Shared Eyes** | 52 / 52 | 0 | — |
 
@@ -50,12 +50,15 @@ Open the live website tracker (`tracker.html`), filter by game/category/status, 
 - Upscale **at 4× or 8×** (avoid adding fake lighting/shadows — keep albedo flat & clean).
 - **Keep the exact original filename** (e.g., `vil-beachrock.png`) and **preserve transparency** on alpha-masked PNGs (foliage, grates, decals).
 - Never re-save flat opaque textures with modified alpha; our pipeline handles PS2 alpha flags automatically.
+- **Zero-downscale formula:** World surfaces preserve full power-of-2 resolution up to **8K** (`4096×4096` stays `4K`, `5760×2880 → 4096×2048`, `8192×2048` stays `8K×2K`) with 4-octave PBR (`ORM.B = Height` for POM) and `TEXTUREGROUP_WORLD` streaming. Seamless terrain with large PS2 tiles (`>= 4 m/tile`) uses `UVTilingScale` (`1.35–2.0×`) for crisp texel density.
 
 ### 3. Characters, Bosses, Mobs & Drivers (`Characters_And_Mobs/`)
 - Open the game's `PROMPTS_ALL_*.md` file for the ready-to-use prompt and exact upload/output paths.
 - Upload `<char_id>/02_ortho_turnaround_input.png` (4-view orthographic sheet: Front, Back, Left, Right on neutral grey).
-- Keep the **exact same silhouette, pose, and framing** when generating or painting your 4K/8K upgrade.
+- **Optional in-game idle stance:** For mobs whose bind pose looks awkward, most Jak II & Jak 3 mobs/bosses/citizens also include `<char_id>/03_ortho_idle_stance_input.png` posed from their authentic in-game idle animation (use it as a reference or upgrade it directly and save as `<char_id>/03_ortho_idle_stance_nano.png`).
+- Keep the **exact same silhouette, pose, and framing** when generating or painting your **8K** (preferred) or 4K upgrade.
 - Save the upgraded sheet as `<char_id>/02_ortho_turnaround_nano.png`.
+- **Zero-downscale formula:** 4-view `8192×8192` turnarounds auto-bake at full **`8192×8192`** PBR atlas resolution (`--atlas-size 0`); `<=4K` turnarounds bake at **`4096×4096`**.
 
 ### 4. All 52 Eyes (`Shared/EyesUpgradePack/`)
 - Upload `ALL_EYES_FOR_NANO_BANANA.png` (4096×4096 8×8 grid) with the prompt from `PROMPTS_ALL_EYES.md`, using `ALL_EYES_LABELED_REFERENCE.png` to double-check every cell.

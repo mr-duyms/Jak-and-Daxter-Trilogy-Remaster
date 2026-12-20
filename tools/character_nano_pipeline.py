@@ -541,6 +541,7 @@ def _resolve_nano_in_dir(folder: Path) -> Path | None:
             low = f.name.lower()
             if (
                 low.startswith("02_ortho_turnaround_input")
+                or low.startswith("03_ortho_idle_stance_input")
                 or low.startswith("_cmp_")
                 or low.startswith("_")
                 or "_comparison" in low
@@ -613,7 +614,7 @@ def _get_original_tex_from_mat(mat):
     return imgs[0] if imgs else None
 
 
-def _import_clean_char(glb_path: Path):
+def _import_clean_char(glb_path: Path, keep_actions: bool = False):
     """Import GLB, force clean REST pose, keep primary armature + mesh, and zero non-Basis morphs."""
     import bpy
 
@@ -636,13 +637,40 @@ def _import_clean_char(glb_path: Path):
         arm.animation_data_clear()
         arm.data.pose_position = "REST"
     char_obj.animation_data_clear()
-    for act in list(bpy.data.actions):
-        bpy.data.actions.remove(act)
+    if not keep_actions:
+        for act in list(bpy.data.actions):
+            bpy.data.actions.remove(act)
     if char_obj.data.shape_keys is not None:
         for kb in char_obj.data.shape_keys.key_blocks[1:]:
             kb.value = 0.0
     bpy.context.view_layer.update()
     return arm, char_obj
+
+
+def _apply_idle_action(arm, action_name: str, frame: int | None = None) -> tuple[str, int]:
+    """Pose ``arm`` using an embedded glTF action (supports Blender 5.x action slots)."""
+    import bpy
+
+    if arm is None:
+        raise RuntimeError(f"Cannot apply action '{action_name}': no armature.")
+    act = bpy.data.actions.get(action_name)
+    if act is None:
+        low = action_name.lower()
+        act = next((a for a in bpy.data.actions if a.name.lower() == low), None)
+    if act is None:
+        raise RuntimeError(f"Action '{action_name}' not found among {len(bpy.data.actions)} actions.")
+    arm.data.pose_position = "POSE"
+    if not arm.animation_data:
+        arm.animation_data_create()
+    arm.animation_data.use_nla = False
+    arm.animation_data.action = act
+    if hasattr(act, "slots") and len(act.slots) > 0:
+        slot = next((s for s in act.slots if s.target_id_type == "OBJECT"), act.slots[0])
+        arm.animation_data.action_slot = slot
+    f = int(round(act.frame_range[0])) if frame is None else int(frame)
+    bpy.context.scene.frame_set(f)
+    bpy.context.view_layer.update()
+    return act.name, f
 
 
 def _apply_capture_pose(arm, spec: CharacterSpec) -> None:
@@ -1664,13 +1692,16 @@ def stage_project_hybrid(
     nano_turn_path: Path,
     atlas_size: int = 0,
     save_debug_aligned: bool = False,
+    use_idle_pose: bool = False,
 ) -> tuple[float, dict[str, float]]:
     import bpy
 
     if not nano_turn_path.is_file():
         raise FileNotFoundError(f"Missing Nano turnaround output: {nano_turn_path}")
 
+    idle_mode = bool(use_idle_pose or ("idle_stance" in nano_turn_path.name.lower()))
     dirs = _char_dirs(spec)
+    ortho_dir = (dirs["base"] / "ortho_views_idle") if idle_mode else dirs["ortho"]
     dirs["hybrid"].mkdir(parents=True, exist_ok=True)
     # Clean legacy temp bake files (and optional aligned debug PNGs) to keep disk usage lean
     stale_list = ["bake_fallback_bc.png", "bake_pos.exr", "bake_nrm.exr", "bake_matid.exr"]
@@ -1678,7 +1709,7 @@ def stage_project_hybrid(
         stale_list.extend(["aligned_front.png", "aligned_back.png", "aligned_left.png", "aligned_right.png"])
     for stale_name in stale_list:
         (dirs["hybrid"] / stale_name).unlink(missing_ok=True)
-    meta = json.loads((dirs["ortho"] / "ortho_meta.json").read_text(encoding="utf-8"))
+    meta = json.loads((ortho_dir / "ortho_meta.json").read_text(encoding="utf-8"))
     mat_denom = float(meta.get("mat_denom", 31.0))
     src_glb = _source_glb(spec)
 
@@ -1693,12 +1724,17 @@ def stage_project_hybrid(
     fb_bake_margin = max(10, atlas_size // 350)
     print(
         f"[{spec.char_id}:project-hybrid] Input={nw}x{nh}, atlas={atlas_size}x{atlas_size}, "
-        f"align_scale={align_scale} (view_res={first_res * align_scale}), erode={mask_erode_iters}, fb_margin={fb_bake_margin}",
+        f"align_scale={align_scale} (view_res={first_res * align_scale}), erode={mask_erode_iters}, "
+        f"fb_margin={fb_bake_margin}, idle_mode={idle_mode}",
         flush=True,
     )
 
-    arm, char_obj = _import_clean_char(src_glb)
-    _apply_capture_pose(arm, spec)
+    arm, char_obj = _import_clean_char(src_glb, keep_actions=idle_mode)
+    if idle_mode and meta.get("idle_action"):
+        act_name, fnum = _apply_idle_action(arm, meta["idle_action"], meta.get("idle_frame", 0))
+        print(f"[{spec.char_id}:project-hybrid] Applied idle action '{act_name}' @ frame {fnum}", flush=True)
+    else:
+        _apply_capture_pose(arm, spec)
     mesh = char_obj.data
     mat_names = [(m.name if m else "") for m in mesh.materials]
     has_col_attr, col_means = _compute_mat_color_stats(mesh)
@@ -1850,9 +1886,9 @@ def stage_project_hybrid(
     ious = {}
 
     for vname, vinfo in meta["views"].items():
-        mask_arr = jp._read_blender_image_top_down(dirs["ortho"] / f"mask_{vname}.png", as_float=True)[..., 0] > 0.5
+        mask_arr = jp._read_blender_image_top_down(ortho_dir / f"mask_{vname}.png", as_float=True)[..., 0] > 0.5
         mask_eroded = jp._erode_mask(mask_arr, iters=mask_erode_iters)
-        depth_arr = jp._read_blender_image_top_down(dirs["ortho"] / f"depth_{vname}.exr", as_float=True)[..., 0]
+        depth_arr = jp._read_blender_image_top_down(ortho_dir / f"depth_{vname}.exr", as_float=True)[..., 0]
         aligned_rgb, aligned_fg, iou = jp._align_nano_quadrant(
             quad_slices[vname], mask_arr, vinfo["fg_bbox"], vname, out_scale=align_scale, return_fg=True
         )
@@ -1885,7 +1921,7 @@ def stage_project_hybrid(
         vis_mask = mask_eroded[py_i, px_i]
         vis_depth = np.abs(dz - depth_arr[py_i, px_i]) < 0.015
 
-        matid_exr = dirs["ortho"] / f"matid_{vname}.exr"
+        matid_exr = ortho_dir / f"matid_{vname}.exr"
         if matid_exr.is_file():
             m_arr = jp._read_blender_image_top_down(matid_exr, as_float=True)
             cam_fg = m_arr[..., 3] > 0.5

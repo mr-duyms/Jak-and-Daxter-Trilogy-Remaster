@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-20T01:38:49Z",
+  "generated_at": "2026-12-20T03:11:14Z",
   "summary": {
     "total_items": 611,
-    "complete": 153,
-    "nano_ready": 1,
-    "pack_ready": 457,
+    "complete": 155,
+    "nano_ready": 0,
+    "pack_ready": 456,
     "pending": 0,
     "world_pngs_complete": 131,
     "world_pngs_remaining": 7925,
@@ -29,11 +29,11 @@
       "jak2": {
         "label": "Jak II",
         "total_items": 169,
-        "complete_items": 10,
-        "outstanding_items": 159,
+        "complete_items": 11,
+        "outstanding_items": 158,
         "chars_total": 78,
-        "chars_complete": 10,
-        "chars_nano_ready": 1,
+        "chars_complete": 11,
+        "chars_nano_ready": 0,
         "chars_pack_ready": 67,
         "meshes_total": 14,
         "meshes_complete": 0,
@@ -46,12 +46,12 @@
       "jak3": {
         "label": "Jak 3",
         "total_items": 195,
-        "complete_items": 5,
-        "outstanding_items": 190,
+        "complete_items": 6,
+        "outstanding_items": 189,
         "chars_total": 95,
-        "chars_complete": 5,
+        "chars_complete": 6,
         "chars_nano_ready": 0,
-        "chars_pack_ready": 90,
+        "chars_pack_ready": 89,
         "meshes_total": 20,
         "meshes_complete": 0,
         "eyes_total": 0,
@@ -2055,7 +2055,7 @@
       "category": "Hero",
       "asset_type": "character",
       "status": "Complete",
-      "resolution": "4K (4096x4096)",
+      "resolution": "8K (8192x8192)",
       "pack_path": "TextureUpgradePack/Jak2/Characters_And_Mobs/darkjak-highres",
       "texture_count": 1,
       "notes": "Staged 4K/8K PBR maps in RawAssets"
@@ -2704,11 +2704,11 @@
       "game_key": "jak2",
       "category": "Mob / Enemy",
       "asset_type": "character",
-      "status": "Nano Ready",
+      "status": "Complete",
       "resolution": "8K (8192x8192)",
       "pack_path": "TextureUpgradePack/Jak2/Characters_And_Mobs/crimson-guard-highres",
       "texture_count": 1,
-      "notes": "Turnaround image present; pending projection/staging"
+      "notes": "Staged 4K/8K PBR maps in RawAssets"
     },
     {
       "id": "jak2:vehicle:barge",
@@ -4427,19 +4427,6 @@
       "notes": "02_ortho_turnaround_input.png + prompt ready"
     },
     {
-      "id": "jak3:char:crimson-guard-highres",
-      "name": "Crimson Guard Trooper",
-      "game": "Jak 3",
-      "game_key": "jak3",
-      "category": "Mob / Enemy",
-      "asset_type": "character",
-      "status": "Pack Ready",
-      "resolution": "2K (2048x2048)",
-      "pack_path": "TextureUpgradePack/Jak3/Characters_And_Mobs/crimson-guard-highres",
-      "texture_count": 1,
-      "notes": "02_ortho_turnaround_input.png + prompt ready"
-    },
-    {
       "id": "jak3:char:dm-robot",
       "name": "Dark Maker Mech",
       "game": "Jak 3",
@@ -5127,6 +5114,19 @@
       "pack_path": "TextureUpgradePack/Jak3/Characters_And_Mobs/flut-wild",
       "texture_count": 1,
       "notes": "02_ortho_turnaround_input.png + prompt ready"
+    },
+    {
+      "id": "jak3:char:crimson-guard-highres",
+      "name": "Crimson Guard Trooper",
+      "game": "Jak 3",
+      "game_key": "jak3",
+      "category": "Mob / Enemy",
+      "asset_type": "character",
+      "status": "Complete",
+      "resolution": "4K (4096x4096)",
+      "pack_path": "TextureUpgradePack/Jak3/Characters_And_Mobs/crimson-guard-highres",
+      "texture_count": 1,
+      "notes": "Staged 4K/8K PBR maps in RawAssets"
     },
     {
       "id": "jak3:vehicle:barge",
