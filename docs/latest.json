@@ -1,18 +1,32 @@
 {
-    "version":  "0.1.13-alpha",
-    "released":  "2026-12-20",
+    "version":  "0.1.14-alpha",
+    "released":  "2026-12-21",
     "changed_zips":  [
                          "00_Hotfix_Code_Binaries.zip",
                          "00_Hotfix_Standalone_Exe.zip",
-                         "Jak1_Standalone_NoEditor_v0.1.13-alpha.zip",
-                         "07_Content_Patch_v0.1.11-alpha.zip"
+                         "Standalone_01_Core_Jak1_v0.1.14-alpha.zip",
+                         "Standalone_02_Chapter_Jak2_v0.1.14-alpha.zip",
+                         "Standalone_03_Chapter_Jak3_v0.1.14-alpha.zip",
+                         "Standalone_04_Chapter_JakX_v0.1.14-alpha.zip"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.13-alpha",
-    "notes":  "Self-Contained Standalone .exe + Zero-Login In-Game Bug Reporting + Split Hotfixes! Bundles all legal ISC-licensed OpenGOAL extractor/compiler data (goal_src, decompiler/config, game/assets, shaders, custom_assets) + vc_redist.x64.exe so players need ZERO 100 GB Unreal Editor AND ZERO OpenGOAL Launcher install — just pick your legal PS2 .iso in the Hub Setup drawer (or auto-detect existing OpenGOAL data). All 4K/8K Jak 1 upgraded textures, 1K HD eyes, 31 skins, 7 Zoomer skins \u0026 449k grass tufts are cooked in. Adds zero-login in-game Bug Report modal ([F7] / Pause menu -\u003e Send Bug Report with PNG + sanitized log tail), cooked-chapter badges/guards in the Hub, split Editor (~30 MB) vs Standalone (~145 MB) hotfix zips, standalone-aware Setup.ps1/Update.ps1, and delta IoStore patch-pak tooling (tools/build_standalone_patch_pak.ps1).",
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.14-alpha",
+    "notes":  "Modular Mix-and-Match Standalone Chapter Packs (ALL 4 GAMES — Choose Only What You Own ISOs For!). Uses UE 5.9 IoStore Chunking so playtesters extract Base Jak 1 (Standalone_01_Core_Jak1, 7.94 GB — zero UE Editor, zero OpenGOAL Launcher, all 4K/8K Jak 1 textures + 1K HD eyes + 31 skins + 7 Zoomer skins + 449k grass tufts built in, plus zero-login F7 Bug Reporter \u0026 vc_redist.x64.exe) and optionally drop in ANY combination of Jak II (2.56 GB), Jak 3 (1.43 GB), or Jak X (1.13 GB, uploading shortly) into the same folder. Total for all 4 games is ~13.06 GB! Includes Jak X Setup.ps1/Hub ISO picker support and chunk-safe cooked AssetRegistry filtering.",
     "screenshots":  [
 
                     ],
     "recent_fixes":  [
+                         {
+                             "sha":  "fe7ab84",
+                             "date":  "2026-12-20",
+                             "summary":  "Modular standalone chapter packs: UE 5.9 PrimaryAssetLabel chunks + Jak X Setup support",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/fe7ab84"
+                         },
+                         {
+                             "sha":  "4e63a5c",
+                             "date":  "2026-12-20",
+                             "summary":  "Release v0.1.13-alpha",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/4e63a5c"
+                         },
                          {
                              "sha":  "a76c8b2",
                              "date":  "2026-12-20",
@@ -171,10 +185,10 @@
                          }
                      ],
     "content_version":  "0.1.11-alpha",
-    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.13-alpha/00_Hotfix_Code_Binaries.zip",
-    "hotfix_sha256":  "64ad12fabbf1ab27779cc9a1616e3015235c997afedab9cc6397664f403823ce",
-    "hotfix_size_mb":  30.08,
-    "standalone_hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.13-alpha/00_Hotfix_Standalone_Exe.zip",
-    "standalone_hotfix_sha256":  "8e68a30c02a62aea99ef8a34e6897b17f0edadddf87541a45061e9f8f95fbd0c",
+    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.14-alpha/00_Hotfix_Code_Binaries.zip",
+    "hotfix_sha256":  "311f8a697230f48eeb30dfa6e5b66be636f993e03e161c04ce1d337d52b53a77",
+    "hotfix_size_mb":  30.09,
+    "standalone_hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.14-alpha/00_Hotfix_Standalone_Exe.zip",
+    "standalone_hotfix_sha256":  "c095608b3724c440666b69b2e760f54ef48652a9cacc12befce3ebd17b9b75cc",
     "standalone_hotfix_size_mb":  145.54
 }
