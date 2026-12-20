@@ -1,12 +1,12 @@
 {
-    "version":  "0.1.11-alpha",
+    "version":  "0.1.12-alpha",
     "released":  "2026-12-20",
     "changed_zips":  [
                          "00_Hotfix_Code_Binaries.zip",
-                         "07_Content_Patch_v0.1.11-alpha.zip",
-                         "06_Content_JakX.zip"
+                         "Jak1_Standalone_NoEditor_v0.1.12-alpha.zip",
+                         "07_Content_Patch_v0.1.11-alpha.zip"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.11-alpha",
-    "notes":  "Zero-downscale 4K/8K Area 1 world textures (53 sets) \u0026 4K Sandover grass with lockstep UVTilingScale, all 18 v10 character targets re-baked at true 8192x8192 (Crimson Guard, Dark Jak, Tess, Ashelin, Jak 3 Desert Armor, Jak X Pants Daxter), and 449,735 visual-surface-tracked randomized 3D grass tufts + 9,040 OG foliage clumps across 10 Jak 1 levels with PerInstanceRandom color variation and gentle wind sway.",
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.12-alpha",
+    "notes":  "First Standalone Windows .exe (Jak1_Standalone_NoEditor_v0.1.12-alpha.zip - 7.73 GB, NO 100 GB Unreal Engine 5.9 Editor install required! Boots straight into Trilogy Hub in ~2s with 455 cooked Jak 1 SkeletalMeshes, 31 skins, V15 Jak, high-res Daxter, L_village1 lobby diorama \u0026 music, and OpenGOAL auto-detection). Adds one-key in-game Bug Reporting ([F8]/[F12] capture + [F7] opens pre-filled GitHub Bug Report + highlights PNG in Explorer) and cooked-build AssetRegistry + packaged root-dir resolution.",
     "content_version":  "0.1.11-alpha"
 }
