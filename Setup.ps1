@@ -37,7 +37,7 @@
 [CmdletBinding()]
 param(
   [string]$IsoPath,
-  [ValidateSet("", "jak1", "jak2", "jak3")]
+  [ValidateSet("", "jak1", "jak2", "jak3", "jakx")]
   [string]$Game = "",
   [string]$IsoVersion = "ntsc_v1",
   [string]$UERoot,
@@ -232,6 +232,7 @@ function Resolve-TargetGame {
   if ($Game) { return $Game }
   if ($IsoPath) {
     $leaf = Split-Path -Leaf $IsoPath
+    if ($leaf -match "jak[\s._-]*x") { return "jakx" }
     if ($leaf -match "jak[\s._-]*3") { return "jak3" }
     if ($leaf -match "jak[\s._-]*(2|ii)") { return "jak2" }
   }
@@ -305,12 +306,12 @@ Invoke-Step "prereqs" "Check prerequisites" {
 }
 
 $detectedGames = [ordered]@{}
-foreach ($gName in @("jak1", "jak2", "jak3")) {
+foreach ($gName in @("jak1", "jak2", "jak3", "jakx")) {
   $foundDir = Find-GameDataDir $gName
   if ($foundDir) { $detectedGames[$gName] = $foundDir }
 }
 if ($CheckOnly) {
-  foreach ($gName in @("jak1", "jak2", "jak3")) {
+  foreach ($gName in @("jak1", "jak2", "jak3", "jakx")) {
     if ($detectedGames.Contains($gName)) {
       Write-Log "   Game data [$gName]: $($detectedGames[$gName])" "Green"
     } else {
@@ -501,7 +502,7 @@ if ($SkipPrebuiltExtract) {
 }
 
 # ---------- 8. settings ----------
-foreach ($gName in @("jak1", "jak2", "jak3")) {
+foreach ($gName in @("jak1", "jak2", "jak3", "jakx")) {
   if (-not $detectedGames.Contains($gName)) {
     $foundDir = Find-GameDataDir $gName
     if ($foundDir) { $detectedGames[$gName] = $foundDir }
@@ -524,6 +525,7 @@ $obj = [ordered]@{
 }
 if ($detectedGames.Contains("jak2")) { $obj["jak2_data_root"] = $detectedGames["jak2"] }
 if ($detectedGames.Contains("jak3")) { $obj["jak3_data_root"] = $detectedGames["jak3"] }
+if ($detectedGames.Contains("jakx")) { $obj["jakx_data_root"] = $detectedGames["jakx"] }
 
 $obj | ConvertTo-Json | Set-Content -LiteralPath $Settings -Encoding UTF8
 Write-Log "Wrote $Settings" "Green"

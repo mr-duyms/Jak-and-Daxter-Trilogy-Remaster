@@ -95,7 +95,7 @@ if (($localVer -eq $remoteVer) -and (-not $Force)) {
   Write-Host "`nCode/binaries are already up to date (v$localVer)." -ForegroundColor Green
   if ($contentOutdated) {
     if ($IsStandalone) {
-      $zipHint = if ($contentZips.Count -gt 0) { $contentZips -join ", " } else { "latest Jak1_Standalone_* update" }
+      $zipHint = if ($contentZips.Count -gt 0) { $contentZips -join ", " } else { "Standalone_01..04_* / *_P.ucas" }
       Write-Host ("`nSTANDALONE CONTENT UPDATE AVAILABLE: v{0} (installed: {1})" -f $remoteContentVer, $localContentVer) -ForegroundColor Yellow
       Write-Host ("Check #playtest-downloads for: {0} (or any *_P.ucas patch pak)" -f $zipHint) -ForegroundColor Yellow
     } else {

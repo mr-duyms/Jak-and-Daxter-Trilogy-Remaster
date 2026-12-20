@@ -23,7 +23,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $UProject = Join-Path $RepoRoot "JakHybridUE\JakHybridUE.uproject"
 if (-not $ArchiveDir) {
-  $ArchiveDir = Join-Path $RepoRoot "logs\Standalone_Jak1"
+  $ArchiveDir = Join-Path $RepoRoot "logs\Standalone_Modular"
 }
 if (-not $UERoot) {
   foreach ($cand in @(
@@ -134,8 +134,10 @@ if (Test-Path -LiteralPath $zoomerVfx -PathType Leaf) {
   Copy-Item -LiteralPath $zoomerVfx -Destination (Join-Path $zvDst "zoomer_vfx_manifest.json") -Force
 }
 
-# Instant Jak 1 lobby diorama + looping music
-Copy-DirClean (Join-Path $RepoRoot "JakHybridUE\Saved\LobbyScenes\jak1") (Join-Path $OutWin "JakHybridUE\Saved\LobbyScenes\jak1")
+# Instant lobby dioramas + looping music for all 4 chapters
+foreach ($gLobby in @("jak1", "jak2", "jak3", "jakx")) {
+  Copy-DirClean (Join-Path $RepoRoot "JakHybridUE\Saved\LobbyScenes\$gLobby") (Join-Path $OutWin "JakHybridUE\Saved\LobbyScenes\$gLobby")
+}
 
 # Root docs/scripts/version metadata
 foreach ($rf in @("version.json", "Setup.cmd", "Setup.ps1", "Update.cmd", "Update.ps1", "README.md")) {
@@ -164,7 +166,8 @@ if (Test-Path -LiteralPath $verJsonPath -PathType Leaf) {
 }
 $manifest = [ordered]@{
   standalone      = $true
-  chapters        = @("jak1")
+  modular         = $true
+  chapters        = @("jak1", "jak2", "jak3", "jakx")
   code_version    = $codeVer
   content_version = $contentVer
   built_utc       = (Get-Date).ToUniversalTime().ToString("o")
