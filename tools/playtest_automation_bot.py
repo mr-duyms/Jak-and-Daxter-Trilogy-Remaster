@@ -189,20 +189,38 @@ def infer_game_labels(text: str) -> list[str]:
 
 
 def build_issue_title(prefix: str, text: str, author_handle: str) -> str:
-    """Build a concise GitHub issue title from the first meaningful line."""
+    """Build a concise GitHub issue title, preferring 'What happened:' lines."""
     sanitized = sanitize_public_text(text)
-    first_line = ""
-    for line in sanitized.splitlines():
-        candidate = re.sub(r"\s+", " ", line).strip()
-        if candidate:
-            first_line = candidate
+    cleaned_lines = [
+        re.sub(r"\s+", " ", line).strip()
+        for line in sanitized.splitlines()
+        if line.strip()
+    ]
+    summary = ""
+    for candidate in cleaned_lines:
+        match = re.match(
+            r"^(?:what\s+happened|summary|issue|description|feedback)\s*:\s*(.+)$",
+            candidate,
+            re.IGNORECASE,
+        )
+        if match and match.group(1).strip():
+            summary = match.group(1).strip()
             break
-    if not first_line:
-        first_line = f"Report from @{author_handle}"
+    if not summary:
+        header_re = re.compile(
+            r"^(?:game|area(?:\s*/\s*coords)?|coords|build(?:\s*&\s*input)?|input)\s*:",
+            re.IGNORECASE,
+        )
+        for candidate in cleaned_lines:
+            if not header_re.match(candidate):
+                summary = candidate
+                break
+    if not summary:
+        summary = cleaned_lines[0] if cleaned_lines else f"Report from @{author_handle}"
     max_summary_len = 72
-    if len(first_line) > max_summary_len:
-        first_line = first_line[: max_summary_len - 1].rstrip() + "..."
-    return f"[{prefix}] {first_line}"
+    if len(summary) > max_summary_len:
+        summary = summary[: max_summary_len - 1].rstrip() + "..."
+    return f"[{prefix}] {summary}"
 
 
 def run_gh(args: list[str], dry_run: bool = False) -> str:
@@ -480,6 +498,12 @@ def run_self_test() -> int:
 
     title = build_issue_title("Bug", "Camera freezes after warp gate\nMore info", "tester1")
     assert title == "[Bug] Camera freezes after warp gate"
+    template_title = build_issue_title(
+        "Bug",
+        "Game: Jak1\nArea / Coords: N/A\nWhat happened: Options not saved on Continue\nBuild & Input: v0.1.9-alpha",
+        "tester1",
+    )
+    assert template_title == "[Bug] Options not saved on Continue"
 
     # Handle normalization & mistyped issue number safety
     assert normalize_handle("jak2565.") == "jak2565"
@@ -546,14 +570,16 @@ def build_discord_client(cfg: dict[str, Any], dry_run: bool = False):
 
             req_ch = guild.get_channel(int(cfg["playtest_requests_channel_id"]))
             if isinstance(req_ch, discord.TextChannel):
-                history = [m async for m in req_ch.history(limit=limit, oldest_first=True)]
+                history = [m async for m in req_ch.history(limit=limit, oldest_first=False)]
+                history.reverse()
                 for msg in history:
                     await self._handle_playtest_request(msg, history=history)
 
             for ch_key in ("bug_reports_channel_id", "playtest_feedback_channel_id"):
                 ch = guild.get_channel(int(cfg[ch_key]))
                 if isinstance(ch, discord.TextChannel):
-                    history = [m async for m in ch.history(limit=limit, oldest_first=True)]
+                    history = [m async for m in ch.history(limit=limit, oldest_first=False)]
+                    history.reverse()
                     for msg in history:
                         await self._handle_bug_or_feedback(msg, history=history)
 
@@ -568,8 +594,9 @@ def build_discord_client(cfg: dict[str, Any], dry_run: bool = False):
                 if ch_id == int(cfg["playtest_requests_channel_id"]):
                     history = [
                         m
-                        async for m in message.channel.history(limit=25, oldest_first=True)
+                        async for m in message.channel.history(limit=25, oldest_first=False)
                     ]
+                    history.reverse()
                     await self._handle_playtest_request(message, history=history)
                 elif ch_id in (
                     int(cfg["bug_reports_channel_id"]),
@@ -577,8 +604,9 @@ def build_discord_client(cfg: dict[str, Any], dry_run: bool = False):
                 ):
                     history = [
                         m
-                        async for m in message.channel.history(limit=25, oldest_first=True)
+                        async for m in message.channel.history(limit=25, oldest_first=False)
                     ]
+                    history.reverse()
                     await self._handle_bug_or_feedback(message, history=history)
 
         async def _handle_playtest_request(
@@ -604,6 +632,8 @@ def build_discord_client(cfg: dict[str, Any], dry_run: bool = False):
                 return
 
             user_msgs = [m for m in history if m.author.id == member.id and not m.pinned]
+            if all(m.id != message.id for m in user_msgs):
+                user_msgs.append(message)
             combined_text = "\n".join(m.content for m in user_msgs if m.content)
             repo_slug = str(cfg["repo_slug"])
             matched_issues = await asyncio.to_thread(
