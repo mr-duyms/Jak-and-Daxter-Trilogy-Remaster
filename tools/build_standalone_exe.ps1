@@ -59,6 +59,7 @@ if (-not $SkipBuild) {
     "-stage",
     "-pak",
     "-iostore",
+    "-prereqs",
     "-archive",
     "-archivedirectory=`"$ArchiveDir`""
   )
@@ -95,9 +96,27 @@ function Copy-DirClean([string]$Src, [string]$Dst, [string[]]$ExcludeExts = @())
 
 Write-Host "Staging OpenGOAL runtime, shaders, LobbyScenes, and launchers into $OutWin ..." -ForegroundColor Cyan
 
-# Legal OpenGOAL engine binaries + shaders (ZERO ISOs / ZERO gamedata!)
+# Legal ISC-licensed OpenGOAL engine binaries + open-source extractor/compiler assets (ZERO ISOs / ZERO gamedata!)
 Copy-DirClean (Join-Path $RepoRoot "opengoal\out\build\Release\bin") (Join-Path $OutWin "opengoal\out\build\Release\bin") @(".pdb", ".lib", ".exp")
-Copy-DirClean (Join-Path $RepoRoot "opengoal\game\graphics\opengl_renderer\shaders") (Join-Path $OutWin "opengoal\game\graphics\opengl_renderer\shaders")
+foreach ($ogSub in @(
+  "decompiler\config",
+  "goal_src",
+  "game\assets",
+  "game\graphics\opengl_renderer\shaders",
+  "custom_assets"
+)) {
+  Copy-DirClean (Join-Path $RepoRoot "opengoal\$ogSub") (Join-Path $OutWin "opengoal\$ogSub")
+}
+
+# Hard safety assertion: NEVER ship Sony/Naughty Dog game data inside the staged OpenGOAL folder
+$forbiddenExts = @(".iso", ".fr3", ".dgo", ".cgo", ".str", ".mus")
+$badFiles = @(Get-ChildItem -LiteralPath (Join-Path $OutWin "opengoal") -Recurse -File -ErrorAction SilentlyContinue | Where-Object {
+  ($forbiddenExts -contains $_.Extension.ToLower()) -or ($_.Name -ieq "pc-settings.gc")
+})
+if ($badFiles.Count -gt 0) {
+  $sample = ($badFiles | Select-Object -First 5 -ExpandProperty FullName) -join "; "
+  throw "SAFETY ABORT: Found forbidden game-data file(s) inside staged opengoal/: $sample"
+}
 
 # Runtime metadata JSONs & joint dumps
 $boneOverrides = Join-Path $RepoRoot "tools\character_bone_overrides.json"
@@ -125,6 +144,33 @@ foreach ($rf in @("version.json", "Setup.cmd", "Setup.ps1", "Update.cmd", "Updat
     Copy-Item -LiteralPath $srcFile -Destination (Join-Path $OutWin $rf) -Force
   }
 }
+
+# Private in-game bug-report webhook config (local gitignored -> Drive standalone package ONLY)
+$webhookLocal = Join-Path $RepoRoot "tools\bug_report_webhook.local.json"
+if (Test-Path -LiteralPath $webhookLocal -PathType Leaf) {
+  Copy-Item -LiteralPath $webhookLocal -Destination (Join-Path $OutWin "bug_report_config.json") -Force
+}
+
+# Standalone manifest used by Update.ps1 and diagnostics
+$codeVer = "0.0.0"
+$contentVer = "unknown"
+$verJsonPath = Join-Path $RepoRoot "version.json"
+if (Test-Path -LiteralPath $verJsonPath -PathType Leaf) {
+  try {
+    $vj = Get-Content -LiteralPath $verJsonPath -Raw | ConvertFrom-Json
+    if ($vj.version) { $codeVer = "$($vj.version)" }
+    if ($vj.content_version) { $contentVer = "$($vj.content_version)" }
+  } catch {}
+}
+$manifest = [ordered]@{
+  standalone      = $true
+  chapters        = @("jak1")
+  code_version    = $codeVer
+  content_version = $contentVer
+  built_utc       = (Get-Date).ToUniversalTime().ToString("o")
+}
+$manifestJson = ($manifest | ConvertTo-Json -Depth 4) + "`n"
+[System.IO.File]::WriteAllText((Join-Path $OutWin "standalone_manifest.json"), $manifestJson, (New-Object System.Text.UTF8Encoding($false)))
 
 # Empty writable directories (no personal settings / no ISO data)
 New-Item -ItemType Directory -Force -Path (Join-Path $OutWin "BugReports"), (Join-Path $OutWin "opengoal_config") | Out-Null

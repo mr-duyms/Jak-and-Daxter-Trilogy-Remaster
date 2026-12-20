@@ -139,12 +139,21 @@ if (-not $DryRun) {
 $hotfixMeta = $null
 $hotfixZipPath = Join-Path $RepoRoot "logs\00_Hotfix_Code_Binaries.zip"
 $hotfixUrl = "https://github.com/$RepoSlug/releases/download/$Tag/00_Hotfix_Code_Binaries.zip"
+$standaloneHotfixMeta = $null
+$standaloneHotfixZipPath = Join-Path $RepoRoot "logs\00_Hotfix_Standalone_Exe.zip"
+$standaloneHotfixUrl = "https://github.com/$RepoSlug/releases/download/$Tag/00_Hotfix_Standalone_Exe.zip"
+$standaloneExeSrc = Join-Path $RepoRoot "JakHybridUE\Binaries\Win64\JakHybridUE.exe"
 if (-not $NoHotfix) {
   $builder = Join-Path $RepoRoot "tools\build_hotfix_zip.py"
   if (Test-Path -LiteralPath $builder -PathType Leaf) {
-    $rawMeta = & python $builder --out $hotfixZipPath --json-meta
-    if ($LASTEXITCODE -ne 0) { throw "build_hotfix_zip.py failed" }
+    $rawMeta = & python $builder --mode editor --out $hotfixZipPath --json-meta
+    if ($LASTEXITCODE -ne 0) { throw "build_hotfix_zip.py (editor) failed" }
     $hotfixMeta = $rawMeta | ConvertFrom-Json
+    if (Test-Path -LiteralPath $standaloneExeSrc -PathType Leaf) {
+      $rawStandaloneMeta = & python $builder --mode standalone --out $standaloneHotfixZipPath --json-meta
+      if ($LASTEXITCODE -ne 0) { throw "build_hotfix_zip.py (standalone) failed" }
+      $standaloneHotfixMeta = $rawStandaloneMeta | ConvertFrom-Json
+    }
   }
 }
 
@@ -164,6 +173,11 @@ if ($hotfixMeta) {
   $latestPayload["hotfix_zip_url"] = $hotfixUrl
   $latestPayload["hotfix_sha256"]  = $hotfixMeta.sha256
   $latestPayload["hotfix_size_mb"] = $hotfixMeta.size_mb
+}
+if ($standaloneHotfixMeta) {
+  $latestPayload["standalone_hotfix_zip_url"] = $standaloneHotfixUrl
+  $latestPayload["standalone_hotfix_sha256"]  = $standaloneHotfixMeta.sha256
+  $latestPayload["standalone_hotfix_size_mb"] = $standaloneHotfixMeta.size_mb
 }
 
 $latestJson  = ($latestPayload | ConvertTo-Json -Depth 5) + "`n"
@@ -207,6 +221,9 @@ $zipList
 $ghArgs = @("release", "create", $Tag, "--repo", $RepoSlug, "--prerelease", "--title", $Tag, "--notes", $relNotes)
 if ($hotfixMeta -and (Test-Path -LiteralPath $hotfixZipPath -PathType Leaf)) {
   $ghArgs += $hotfixZipPath
+}
+if ($standaloneHotfixMeta -and (Test-Path -LiteralPath $standaloneHotfixZipPath -PathType Leaf)) {
+  $ghArgs += $standaloneHotfixZipPath
 }
 gh @ghArgs
 if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }

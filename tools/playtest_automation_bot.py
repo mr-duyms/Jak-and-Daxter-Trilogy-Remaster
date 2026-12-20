@@ -43,6 +43,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "catchup_message_limit": 30,
     "wake_antigravity_on_bug": False,
     "antigravity_model": "flash",
+    "in_game_bug_webhook_id": "",
 }
 
 DRIVE_URL_RE = re.compile(
@@ -173,6 +174,24 @@ def extract_issue_numbers(text: str) -> list[int]:
             seen.add(num)
             result.append(num)
     return result
+
+
+def is_allowed_in_game_webhook(webhook_id: Any, cfg: dict[str, Any]) -> bool:
+    """Return True only for the configured private in-game bug-report webhook."""
+    expected = str(cfg.get("in_game_bug_webhook_id") or "").strip()
+    actual = str(webhook_id or "").strip()
+    return bool(expected and actual and actual == expected)
+
+
+def extract_webhook_tester_handle(body_text: str) -> str:
+    """Parse reporter handle from an in-game webhook bug report body."""
+    match = re.search(
+        r"(?m)^-\s*\*\*Tester:\*\*\s*`?([^`\r\n]+?)`?\s*$",
+        body_text or "",
+    )
+    if match and match.group(1).strip():
+        return match.group(1).strip().lstrip("@")
+    return "in-game-reporter"
 
 
 def infer_game_labels(text: str) -> list[str]:
@@ -521,6 +540,16 @@ def run_self_test() -> int:
         sample_open, "Jak2565 issue #11 I agree to the Playtester Agreement", ["jak2565.", "Jak2565"]
     )
     assert [m["number"] for m in jak_matches] == [11]
+
+    # Webhook bug-report helpers (allow configured webhook, reject other bots/webhooks)
+    wh_cfg = {"in_game_bug_webhook_id": "123456789012345678"}
+    assert is_allowed_in_game_webhook("123456789012345678", wh_cfg)
+    assert is_allowed_in_game_webhook(123456789012345678, wh_cfg)
+    assert not is_allowed_in_game_webhook("999999999999999999", wh_cfg)
+    assert not is_allowed_in_game_webhook(None, wh_cfg)
+    assert not is_allowed_in_game_webhook("123456789012345678", {"in_game_bug_webhook_id": ""})
+    assert extract_webhook_tester_handle("- **Tester:** `@TestUser`\n- **Game:** `jak1`") == "TestUser"
+    assert extract_webhook_tester_handle("- **Game:** `jak1`") == "in-game-reporter"
     print("SELF_TEST_OK")
     return 0
 
@@ -741,10 +770,17 @@ def build_discord_client(cfg: dict[str, Any], dry_run: bool = False):
         async def _handle_bug_or_feedback(
             self, message: discord.Message, history: list[discord.Message]
         ) -> None:
-            if message.author.bot or message.pinned:
+            if message.pinned:
+                return
+            is_in_game_webhook = is_allowed_in_game_webhook(
+                getattr(message, "webhook_id", None), cfg
+            )
+            if message.author.bot and not is_in_game_webhook:
                 return
             guild = message.guild
-            if not guild or message.author.id == guild.owner_id:
+            if not guild:
+                return
+            if not is_in_game_webhook and message.author.id == guild.owner_id:
                 return
             msg_key = str(message.id)
             if msg_key in state["logged_discord_messages"]:
@@ -772,7 +808,13 @@ def build_discord_client(cfg: dict[str, Any], dry_run: bool = False):
             base_label = "bug" if is_bug else "playtest-feedback"
             labels = [base_label, "triage-needed", *infer_game_labels(body_text)]
 
-            handle = message.author.name
+            handle = (
+                extract_webhook_tester_handle(body_text)
+                if is_in_game_webhook
+                else message.author.name
+            )
+            source_label = "In-Game Bug Reporter" if is_in_game_webhook else f"Discord {prefix} Report"
+            tester_field = "Tester" if is_in_game_webhook else "Tester Discord"
             issue_title = build_issue_title(prefix, body_text, handle)
             channel_label = "#bug-reports" if is_bug else "#playtest-feedback"
             attachments_line = (
@@ -781,8 +823,8 @@ def build_discord_client(cfg: dict[str, Any], dry_run: bool = False):
                 else ""
             )
             issue_body = (
-                f"## Discord {prefix} Report\n"
-                f"- **Tester Discord:** `@{handle}`\n"
+                f"## {source_label}\n"
+                f"- **{tester_field}:** `@{handle}`\n"
                 f"- **Channel:** `{channel_label}`{attachments_line}\n\n"
                 f"### Details\n{body_text or '_Attachment-only report; see Discord message._'}\n"
             )

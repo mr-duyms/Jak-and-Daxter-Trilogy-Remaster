@@ -242,17 +242,22 @@ $VS   = Find-VS
 $Nasm = Find-Nasm
 $UE   = Find-UE
 
-$PrebuiltGk  = @((Join-Path $Repo "opengoal\out\build\Release\bin\gk.exe"), (Join-Path $Repo "external\opengoal\out\build\Release\bin\gk.exe")) |
+$PrebuiltGk     = @((Join-Path $Repo "opengoal\out\build\Release\bin\gk.exe"), (Join-Path $Repo "external\opengoal\out\build\Release\bin\gk.exe")) |
   Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-$PrebuiltMap = Test-Path -LiteralPath (Join-Path $Repo "JakHybridUE\Content\Maps\L_JakTrilogy_Launcher.umap") -PathType Leaf
-$PrebuiltDll = Test-Path -LiteralPath (Join-Path $Repo "JakHybridUE\Plugins\JakBridge\Binaries\Win64\UnrealEditor-JakBridge.dll") -PathType Leaf
-$PrebuiltMode = (-not $ForceFullBuild) -and ($null -ne $PrebuiltGk) -and $PrebuiltMap -and $PrebuiltDll
+$StandaloneExe  = @((Join-Path $Repo "JakHybridUE.exe"), (Join-Path $Repo "JakHybridUE\Binaries\Win64\JakHybridUE.exe")) |
+  Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+$PrebuiltMap    = Test-Path -LiteralPath (Join-Path $Repo "JakHybridUE\Content\Maps\L_JakTrilogy_Launcher.umap") -PathType Leaf
+$PrebuiltDll    = Test-Path -LiteralPath (Join-Path $Repo "JakHybridUE\Plugins\JakBridge\Binaries\Win64\UnrealEditor-JakBridge.dll") -PathType Leaf
+$StandaloneMode = (-not $ForceFullBuild) -and ($null -ne $PrebuiltGk) -and ($null -ne $StandaloneExe)
+$PrebuiltMode   = ((-not $ForceFullBuild) -and ($null -ne $PrebuiltGk) -and $PrebuiltMap -and $PrebuiltDll) -or $StandaloneMode
 
 $TargetGame = Resolve-TargetGame
 $DataRoot   = Join-Path $Repo "gamedata\$TargetGame\data"
 
 Write-Log "Setup started in $Repo" "White"
-if ($PrebuiltMode) {
+if ($StandaloneMode) {
+  Write-Log "Mode: Standalone No-Editor Package (JakHybridUE.exe + bundled OpenGOAL)" "Cyan"
+} elseif ($PrebuiltMode) {
   Write-Log "Mode: Prebuilt Playtester Bundle (gk.exe + UE Content + JakBridge DLL present)" "Cyan"
 } else {
   Write-Log "Mode: Full Developer Build" "Cyan"
@@ -280,7 +285,7 @@ Invoke-Step "prereqs" "Check prerequisites" {
     }
     if (-not $Nasm) { $missing += "NASM: https://www.nasm.us (put nasm.exe on PATH or in %LOCALAPPDATA%\bin\NASM)" }
   }
-  if (-not $UE) {
+  if (-not $StandaloneMode -and -not $UE) {
     $missing += "Unreal Engine 5.9 (or 5.8) via the Epic Games Launcher (free): https://www.unrealengine.com  (or set UE_ROOT / pass -UERoot)"
   }
   if ($missing.Count) {
@@ -288,11 +293,15 @@ Invoke-Step "prereqs" "Check prerequisites" {
     $missing | ForEach-Object { Write-Log "  - $_" "Yellow" }
     Fail "Install the items above, then run Setup again."
   }
-  $ueLabel = if ($script:DetectedUEVersion -eq "5.8") { "UE 5.8 (fallback; UE 5.9 not installed yet)" } elseif ($script:DetectedUEVersion) { "UE $($script:DetectedUEVersion)" } else { "UE" }
   if (-not $PrebuiltMode) {
     Write-Log "   VS: $VS"; Write-Log "   NASM: $Nasm"
   }
-  Write-Log "   ${ueLabel}: $UE"
+  if ($UE) {
+    $ueLabel = if ($script:DetectedUEVersion -eq "5.8") { "UE 5.8 (fallback; UE 5.9 not installed yet)" } elseif ($script:DetectedUEVersion) { "UE $($script:DetectedUEVersion)" } else { "UE" }
+    Write-Log "   ${ueLabel}: $UE"
+  } elseif ($StandaloneMode) {
+    Write-Log "   Unreal Editor: not required (Standalone .exe)" "Green"
+  }
 }
 
 $detectedGames = [ordered]@{}
@@ -338,11 +347,18 @@ if ($PrebuiltMode) {
 }
 
 # ---------- 3. ISO / existing game data ----------
+$ExplicitIsoPassed = $PSBoundParameters.ContainsKey("IsoPath") -and (-not [string]::IsNullOrWhiteSpace($IsoPath))
 $saved = $null
 if (Test-Path -LiteralPath $Settings) { try { $saved = Get-Content -LiteralPath $Settings -Raw | ConvertFrom-Json } catch {} }
 if (-not $IsoPath -and $saved -and $saved.iso_path) { $IsoPath = $saved.iso_path }
 
-$SkipPrebuiltExtract = $PrebuiltMode -and (-not $IsoPath) -and ($detectedGames.Count -gt 0)
+$ExtractStepName = "extract_$TargetGame"
+if ($ExplicitIsoPassed) {
+  $oldMarker = Join-Path $StateDir "$ExtractStepName.done"
+  if (Test-Path -LiteralPath $oldMarker) { Remove-Item -LiteralPath $oldMarker -Force -ErrorAction SilentlyContinue }
+}
+
+$SkipPrebuiltExtract = $PrebuiltMode -and (-not $ExplicitIsoPassed) -and ($detectedGames.Count -gt 0)
 if ($SkipPrebuiltExtract) {
   Write-Log "== [build] skipped (Prebuilt Playtester Mode)" "DarkGray"
   Write-Log "== [extract] Auto-detected extracted OpenGOAL data; skipping ISO extraction:" "Green"
@@ -352,16 +368,31 @@ if ($SkipPrebuiltExtract) {
   Write-Log "== [uebuild] skipped (Prebuilt Playtester Mode)" "DarkGray"
   Write-Log "== [import] skipped (Prebuilt Playtester Mode)" "DarkGray"
 } else {
-  if (($Skip -notcontains "extract") -and -not (Test-StepDone "extract")) {
+  if (($Skip -notcontains "extract") -and ($ExplicitIsoPassed -or -not (Test-StepDone $ExtractStepName))) {
     if (-not $IsoPath) {
       if ($PrebuiltMode -and (-not (Find-PrebuiltBinary "extractor.exe"))) {
         Fail "No OpenGOAL game data was found and extractor.exe is not in this prebuilt zip. Install Jak 1 (or Jak II / Jak 3) once using the official OpenGOAL Launcher (Play.cmd auto-detects it!), or re-run Setup.ps1 -ForceFullBuild."
       }
-      $IsoPath = Read-Host "Path to YOUR OWN Jak and Daxter ISO ($TargetGame)"
+      if ($PrebuiltMode -and [Environment]::UserInteractive) {
+        try {
+          Add-Type -AssemblyName System.Windows.Forms
+          $dlg = New-Object System.Windows.Forms.OpenFileDialog
+          $dlg.Title = "Select YOUR OWN Jak and Daxter PS2 ISO ($TargetGame)"
+          $dlg.Filter = "PS2 ISO Images (*.iso)|*.iso|All Files (*.*)|*.*"
+          $dlg.CheckFileExists = $true
+          if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+            $IsoPath = $dlg.FileName
+          }
+        } catch {}
+      }
+      if (-not $IsoPath) {
+        $IsoPath = Read-Host "Path to YOUR OWN Jak and Daxter ISO ($TargetGame)"
+      }
     }
     $IsoPath = $IsoPath.Trim('"')
     if (-not (Test-Path -LiteralPath $IsoPath -PathType Leaf)) { Fail "ISO not found: $IsoPath" }
     $TargetGame = Resolve-TargetGame
+    $ExtractStepName = "extract_$TargetGame"
     $DataRoot   = Join-Path $Repo "gamedata\$TargetGame\data"
     Write-Log "Target game: $TargetGame | ISO: $IsoPath"
   }
@@ -399,7 +430,7 @@ if ($SkipPrebuiltExtract) {
   }
 
   # ---------- 5. extract / decompile / compile / rip ----------
-  Invoke-Step "extract" "Extract, decompile and compile your ISO into gamedata\$TargetGame\data" {
+  Invoke-Step $ExtractStepName "Extract, decompile and compile your ISO into gamedata\$TargetGame\data" {
     $extractor = if ($PrebuiltMode) { Find-PrebuiltBinary "extractor.exe" } else { Join-Path $OGBin "extractor.exe" }
     $decomp    = if ($PrebuiltMode) { Find-PrebuiltBinary "decompiler.exe" } else { Join-Path $OGBin "decompiler.exe" }
     if (-not $extractor -or -not (Test-Path -LiteralPath $extractor)) {
@@ -496,5 +527,9 @@ if ($detectedGames.Contains("jak3")) { $obj["jak3_data_root"] = $detectedGames["
 
 $obj | ConvertTo-Json | Set-Content -LiteralPath $Settings -Encoding UTF8
 Write-Log "Wrote $Settings" "Green"
-Write-Log "Setup finished. Run Play.cmd to launch in UE $($script:DetectedUEVersion)!" "Green"
+if ($StandaloneMode) {
+  Write-Log "Setup finished. Run Play_Standalone.cmd (or JakHybridUE.exe)!" "Green"
+} else {
+  Write-Log "Setup finished. Run Play.cmd to launch in UE $($script:DetectedUEVersion)!" "Green"
+}
 Write-Log "Optional Jak menu font (Ottselesque): download from https://chriskirknielsen.com/fonts/ottselesque/ into CustomOverrides\Fonts\" "Cyan"

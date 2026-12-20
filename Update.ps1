@@ -19,10 +19,12 @@ param(
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Repo       = $PSScriptRoot
-$VerPath    = Join-Path $Repo "version.json"
-$ContentVerPath = Join-Path $Repo "JakHybridUE\Content\content_version.json"
-$LatestUrl  = "https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/latest.json"
+$Repo             = $PSScriptRoot
+$VerPath          = Join-Path $Repo "version.json"
+$ManifestPath     = Join-Path $Repo "standalone_manifest.json"
+$ContentVerPath   = Join-Path $Repo "JakHybridUE\Content\content_version.json"
+$IsStandalone     = Test-Path -LiteralPath (Join-Path $Repo "JakHybridUE.exe") -PathType Leaf
+$LatestUrl        = "https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/latest.json"
 
 $localVer = "0.0.0"
 if (Test-Path -LiteralPath $VerPath -PathType Leaf) {
@@ -33,12 +35,17 @@ if (Test-Path -LiteralPath $VerPath -PathType Leaf) {
 }
 
 $localContentVer = ""
-if (Test-Path -LiteralPath $ContentVerPath -PathType Leaf) {
+if ($IsStandalone -and (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
+  try {
+    $lcv = (Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json).content_version
+    if ($lcv) { $localContentVer = "$lcv" }
+  } catch {}
+} elseif (Test-Path -LiteralPath $ContentVerPath -PathType Leaf) {
   try {
     $lcv = (Get-Content -LiteralPath $ContentVerPath -Raw | ConvertFrom-Json).content_version
     if ($lcv) { $localContentVer = "$lcv" }
   } catch {}
-} elseif (Test-Path -LiteralPath (Join-Path $Repo "JakHybridUE\Content") -PathType Container) {
+} elseif (-not $IsStandalone -and (Test-Path -LiteralPath (Join-Path $Repo "JakHybridUE\Content") -PathType Container)) {
   $localContentVer = "0.1.3-alpha (legacy — pre-4K textures)"
 }
 
@@ -77,27 +84,58 @@ if ($remote.changed_zips) {
 $contentOutdated = $remoteContentVer -and ($localContentVer -ne $remoteContentVer)
 $contentZips = @()
 if ($remote.changed_zips) {
-  $contentZips = @($remote.changed_zips | Where-Object { "$_" -match "^0[2-9]_" })
+  if ($IsStandalone) {
+    $contentZips = @($remote.changed_zips | Where-Object { "$_" -match "Standalone|Patch_v.*_P|_P\.(pak|ucas)" })
+  } else {
+    $contentZips = @($remote.changed_zips | Where-Object { "$_" -match "^0[2-9]_" })
+  }
 }
 
 if (($localVer -eq $remoteVer) -and (-not $Force)) {
   Write-Host "`nCode/binaries are already up to date (v$localVer)." -ForegroundColor Green
   if ($contentOutdated) {
-    $zipHint = if ($contentZips.Count -gt 0) { $contentZips -join ", " } else { "latest Content Patch zip" }
-    Write-Host ("`nCONTENT UPDATE AVAILABLE: v{0} (installed: {1})" -f $remoteContentVer, $localContentVer) -ForegroundColor Yellow
-    Write-Host ("Download from #playtest-downloads and extract over your game folder: {0}" -f $zipHint) -ForegroundColor Yellow
+    if ($IsStandalone) {
+      $zipHint = if ($contentZips.Count -gt 0) { $contentZips -join ", " } else { "latest Jak1_Standalone_* update" }
+      Write-Host ("`nSTANDALONE CONTENT UPDATE AVAILABLE: v{0} (installed: {1})" -f $remoteContentVer, $localContentVer) -ForegroundColor Yellow
+      Write-Host ("Check #playtest-downloads for: {0} (or any *_P.ucas patch pak)" -f $zipHint) -ForegroundColor Yellow
+    } else {
+      $zipHint = if ($contentZips.Count -gt 0) { $contentZips -join ", " } else { "latest Content Patch zip" }
+      Write-Host ("`nCONTENT UPDATE AVAILABLE: v{0} (installed: {1})" -f $remoteContentVer, $localContentVer) -ForegroundColor Yellow
+      Write-Host ("Download from #playtest-downloads and extract over your game folder: {0}" -f $zipHint) -ForegroundColor Yellow
+    }
   }
   exit 0
 }
 
-$dlUrl = if ($HotfixUrl) { $HotfixUrl } elseif ($remote.hotfix_zip_url) { "$($remote.hotfix_zip_url)" } else { "" }
+$useStandalonePkg = $IsStandalone -and (-not $HotfixUrl) -and $remote.standalone_hotfix_zip_url
+$dlUrl = if ($HotfixUrl) {
+  $HotfixUrl
+} elseif ($useStandalonePkg) {
+  "$($remote.standalone_hotfix_zip_url)"
+} elseif ($remote.hotfix_zip_url) {
+  "$($remote.hotfix_zip_url)"
+} else {
+  ""
+}
+$expectedSha = if ($useStandalonePkg -and $remote.standalone_hotfix_sha256) {
+  "$($remote.standalone_hotfix_sha256)"
+} elseif ($remote.hotfix_sha256) {
+  "$($remote.hotfix_sha256)"
+} else {
+  ""
+}
+$pkgSizeMb = if ($useStandalonePkg -and $remote.standalone_hotfix_size_mb) {
+  $remote.standalone_hotfix_size_mb
+} else {
+  $remote.hotfix_size_mb
+}
 if (-not $dlUrl) {
   Write-Host "`nNo small hotfix zip URL is listed for v$remoteVer." -ForegroundColor Yellow
   Write-Host "Check $($remote.release_url) or #playtest-downloads." -ForegroundColor Yellow
   exit 1
 }
 
-$szNote = if ($remote.hotfix_size_mb) { " (~$($remote.hotfix_size_mb) MB)" } else { "" }
+$szNote = if ($pkgSizeMb) { " (~$pkgSizeMb MB)" } else { "" }
 Write-Host ("`nHotfix available: {0}{1}" -f $dlUrl, $szNote) -ForegroundColor Yellow
 
 if ($CheckOnly) {
@@ -105,7 +143,7 @@ if ($CheckOnly) {
   exit 0
 }
 
-$running = Get-Process -Name "UnrealEditor", "gk" -ErrorAction SilentlyContinue
+$running = Get-Process -Name "UnrealEditor", "gk", "JakHybridUE", "JakHybridUE-Win64-Development", "JakHybridUE-Win64-Shipping" -ErrorAction SilentlyContinue
 if ($running) {
   $names = ($running | Select-Object -ExpandProperty ProcessName -Unique) -join ", "
   Write-Host "`nERROR: Please close the game ($names) before updating so binaries are unlocked." -ForegroundColor Red
@@ -120,8 +158,8 @@ try {
   Write-Host "Downloading hotfix$szNote..." -ForegroundColor Cyan
   Invoke-WebRequest -Uri $dlUrl -OutFile $tmpZip -UseBasicParsing -TimeoutSec 120
 
-  if ($remote.hotfix_sha256) {
-    $expected = "$($remote.hotfix_sha256)".ToLower().Trim()
+  if ($expectedSha) {
+    $expected = $expectedSha.ToLower().Trim()
     $actual = (Get-FileHash -LiteralPath $tmpZip -Algorithm SHA256).Hash.ToLower()
     if ($actual -ne $expected) {
       throw "SHA-256 mismatch! Expected $expected, got $actual."
@@ -137,6 +175,8 @@ try {
 
   $protectedPrefixes = @(
     "setup_settings.json",
+    "bug_report_config.json",
+    "standalone_manifest.json",
     "gamedata\",
     "opengoal_config\",
     "JakHybridUE\Content\",
@@ -164,7 +204,14 @@ try {
 
   Write-Host ("`nUpdated code/binaries to v{0}! ({1} files applied)" -f $remoteVer, $copied) -ForegroundColor Green
 
-  if ($contentOutdated -or $contentZips.Count -gt 0) {
+  if ($IsStandalone) {
+    if ($contentOutdated) {
+      $zipHint = if ($contentZips.Count -gt 0) { $contentZips -join ", " } else { "latest Jak1_Standalone_* / *_P.ucas patch" }
+      Write-Host ("Note: Standalone content updated (installed: {0}, latest: v{1}). Check #playtest-downloads for: {2}" -f $localContentVer, $remoteContentVer, $zipHint) -ForegroundColor Yellow
+    } else {
+      Write-Host "No large standalone reinstall needed — run Play_Standalone.cmd!" -ForegroundColor Cyan
+    }
+  } elseif ($contentOutdated -or $contentZips.Count -gt 0) {
     $zipHint = if ($contentZips.Count -gt 0) { $contentZips -join ", " } else { "latest Content Patch zip" }
     Write-Host ("Note: This release also updated Content zip(s): {0}" -f $zipHint) -ForegroundColor Yellow
     if ($contentOutdated) {
