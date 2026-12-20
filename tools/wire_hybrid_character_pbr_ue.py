@@ -187,8 +187,8 @@ def _build_hybrid_master_material(
     eco_em = pf._mul(mat, eco_tint, eco_str, -320, -640)
 
     t_n = _tex_param("NormalTex", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, 280, "n")
-    t_r = _tex_param("RoughnessTex", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE, 480, "r")
-    t_m = _tex_param("MetallicTex", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE, 680, "m")
+    t_r = _tex_param("RoughnessTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, 480, "r")
+    t_m = _tex_param("MetallicTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, 680, "m")
 
     pf._prop(bc_out, unreal.MaterialProperty.MP_BASE_COLOR)
     pf._prop(eco_em, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -254,7 +254,7 @@ def _build_daxter_undercoat_material(
         rgh = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -820, 360)
         rgh.set_editor_property("parameter_name", "RoughnessTex")
         rgh.set_editor_property("group", "JakFur")
-        rgh.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+        rgh.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
         rgh.set_editor_property("texture", default_textures["r"])
         pf._link(uv, rgh, "UVs")
         pf._prop(rgh, unreal.MaterialProperty.MP_ROUGHNESS, src_out="R")
@@ -472,17 +472,14 @@ def main(standalone: bool = True) -> list[unreal.Material]:
             "m": _import_pbr_tex(tdir / f"{stem}_M.png", ue_tex_dir, f"{stem}_M", "m"),
         }
         imported_by_uid[uid] = texs
-        if default_texs is None:
-            default_texs = texs
-
-    # Fallback default_texs if someone only passed an eco variant without base
-    if default_texs is None:
-        any_bc = eal.load_asset("/Game/Characters/Jak/Textures/HybridPBR/T_Jak_Hybrid_BC")
-        any_n = eal.load_asset("/Game/Characters/Jak/Textures/HybridPBR/T_Jak_Hybrid_N")
-        any_r = eal.load_asset("/Game/Characters/Jak/Textures/HybridPBR/T_Jak_Hybrid_R")
-        any_m = eal.load_asset("/Game/Characters/Jak/Textures/HybridPBR/T_Jak_Hybrid_M")
-        if isinstance(any_bc, unreal.Texture2D):
-            default_texs = {"bc": any_bc, "n": any_n, "r": any_r, "m": any_m}
+    # Always use lightweight Engine defaults on shared master materials so cross-game textures
+    # (e.g. Jak 2 T_Jakb_Hybrid_*) are never pulled into Jak 1's cooked pakchunk0 or loaded as fallback.
+    eng_bc = eal.load_asset("/Engine/EngineResources/DefaultTexture")
+    eng_n = eal.load_asset("/Engine/EngineMaterials/DefaultNormal")
+    if isinstance(eng_bc, unreal.Texture2D) and isinstance(eng_n, unreal.Texture2D):
+        default_texs = {"bc": eng_bc, "n": eng_n, "r": eng_bc, "m": eng_bc}
+    else:
+        raise RuntimeError("Could not load /Engine/EngineResources/DefaultTexture or /Engine/EngineMaterials/DefaultNormal")
 
     # 2. Build SM6-clean Hybrid PBR master materials + fix legacy M_Daxter_Undercoat NULL NormalTex
     m_uv1 = _build_hybrid_master_material("M_JakCharacter_HybridPBR", 1, default_texs)
