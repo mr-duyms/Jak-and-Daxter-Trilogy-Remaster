@@ -280,6 +280,108 @@
     }
     .btn-export:hover { background: rgba(6, 182, 212, 0.28); }
 
+    /* Contributor Guide & Status Key */
+    .guide-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 0.95rem;
+      padding: 1rem 1.15rem;
+      margin-bottom: 1.2rem;
+      backdrop-filter: blur(10px);
+    }
+    .guide-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .guide-title {
+      margin: 0;
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 1rem;
+      color: #fef3c7;
+      letter-spacing: 0.02em;
+    }
+    .guide-toggle {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      padding: 0.34rem 0.74rem;
+      border-radius: 9999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .guide-toggle:hover { color: #fef08a; border-color: rgba(250, 204, 21, 0.45); }
+    .guide-body { margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid rgba(148, 163, 184, 0.14); }
+    .guide-body[hidden] { display: none; }
+    .guide-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.2rem;
+    }
+    .guide-subhead {
+      margin: 0 0 0.6rem;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--era-primary);
+      font-weight: 700;
+    }
+    .guide-steps {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.58rem;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+    .guide-steps li {
+      display: flex;
+      gap: 0.6rem;
+      align-items: flex-start;
+      line-height: 1.48;
+    }
+    .step-num {
+      flex-shrink: 0;
+      width: 1.35rem;
+      height: 1.35rem;
+      border-radius: 9999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      font-weight: 700;
+      font-family: "JetBrains Mono", monospace;
+      color: #0b0f19;
+      background: var(--gold-bright);
+      margin-top: 0.1rem;
+    }
+    .legend-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+    .legend-item {
+      display: flex;
+      gap: 0.6rem;
+      align-items: flex-start;
+      line-height: 1.46;
+    }
+    .legend-item .badge { flex-shrink: 0; margin-top: 0.06rem; }
+    .legend-item .b-claimed { margin-left: 0; }
+    .guide-link { color: #fcd34d; text-decoration: underline; }
+    .guide-link:hover { color: #fef08a; }
+    @media (max-width: 720px) {
+      .guide-grid { grid-template-columns: 1fr; }
+    }
+
     /* Table */
     .table-wrap {
       background: var(--card);
@@ -449,6 +551,63 @@
     </section>
 
     <section class="game-grid" id="game-cards" aria-label="Per-game progress cards"></section>
+
+    <section class="guide-card" aria-label="How to Contribute and Status Key">
+      <div class="guide-head">
+        <h2 class="guide-title">How Claiming &amp; Statuses Work</h2>
+        <button id="guide-toggle-btn" class="guide-toggle" type="button" aria-expanded="true" aria-controls="guide-body">Hide Guide</button>
+      </div>
+      <div id="guide-body" class="guide-body">
+        <div class="guide-grid">
+          <div>
+            <h3 class="guide-subhead">How Claim &amp; Submit Works</h3>
+            <ol class="guide-steps">
+              <li>
+                <span class="step-num">1</span>
+                <span><strong>Get the pack:</strong> Grab the Contributor Texture Pack from <a class="guide-link" href="https://discord.gg/KAMjMDRhFu" target="_blank" rel="noopener noreferrer">Discord</a> — or generate it locally from your own ISO via <code>Setup.cmd</code>.</span>
+              </li>
+              <li>
+                <span class="step-num">2</span>
+                <span><strong>Click <code>Claim / Submit ↗</code>:</strong> Pick any unclaimed <code>Pack Ready</code> row. It opens a pre-filled GitHub Issue with the exact Asset ID and folder path — submit the issue to claim it so nobody duplicates your work (your GitHub handle will automatically appear here as a purple <code>Claimed by @user</code> badge).</span>
+              </li>
+              <li>
+                <span class="step-num">3</span>
+                <span><strong>Upgrade the textures:</strong> Follow <code>TextureUpgradePack/README.md</code> — keep <strong>exact original filenames &amp; alpha transparency</strong> for <code>World_Textures/</code>, or keep the <strong>exact same 4-view silhouette &amp; framing</strong> on <code>02_ortho_turnaround_input.png</code> for characters &amp; mobs.</span>
+              </li>
+              <li>
+                <span class="step-num">4</span>
+                <span><strong>Submit your work:</strong> Zip <em>only</em> the upgraded files (keeping their folder path inside <code>TextureUpgradePack/</code>) and post the link on your GitHub claim issue or in Discord.</span>
+              </li>
+            </ol>
+          </div>
+          <div>
+            <h3 class="guide-subhead">What Each Status Badge Means</h3>
+            <div class="legend-list">
+              <div class="legend-item">
+                <span class="badge b-pack">Pack Ready</span>
+                <span>Source files (<code>02_ortho_turnaround_input.png</code> + prompt, or active world PNGs) are already extracted in the Contributor Texture Pack and ready for you to upgrade now.</span>
+              </div>
+              <div class="legend-item">
+                <span class="badge b-nano">Nano Ready</span>
+                <span>An upgraded 4K/8K turnaround image already exists and is waiting for a dev/pipeline pass to project onto the 3D mesh and wire into UE 5.9.</span>
+              </div>
+              <div class="legend-item">
+                <span class="badge b-complete">Complete</span>
+                <span>Upgraded, baked/wired into <code>RawAssets/</code> and Unreal Engine 5.9, and already live in the project.</span>
+              </div>
+              <div class="legend-item">
+                <span class="badge b-pending">Pending</span>
+                <span>Tracked in the catalog, awaiting initial source turnaround extraction.</span>
+              </div>
+              <div class="legend-item">
+                <span class="badge b-claimed">Claimed by @user</span>
+                <span>Another contributor currently has an open GitHub claim issue on this asset — pick an unclaimed <code>Pack Ready</code> item instead!</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <section class="filter-panel" aria-label="Filter tracker items">
       <div class="filter-row">
@@ -686,6 +845,13 @@
         return "badge b-pending";
       }
 
+      function statusTooltip(status) {
+        if (status === "Complete") return "Upgraded, wired into RawAssets/ and UE 5.9, and live in the project.";
+        if (status === "Nano Ready") return "Upgraded 4K/8K turnaround image exists; awaiting dev projection & UE 5.9 wiring.";
+        if (status === "Pack Ready") return "Source files are extracted in the Contributor Texture Pack and ready to upgrade now.";
+        return "Tracked in the catalog; awaiting initial source turnaround extraction.";
+      }
+
       function renderTable() {
         const tbody = $("tracker-tbody");
         tbody.innerHTML = "";
@@ -724,7 +890,11 @@
           tr.appendChild(el("td", { textContent: item.category }));
 
           const statusCell = el("td");
-          statusCell.appendChild(el("span", { className: statusBadgeClass(item.status), textContent: item.status }));
+          statusCell.appendChild(el("span", {
+            className: statusBadgeClass(item.status),
+            title: statusTooltip(item.status),
+            textContent: item.status
+          }));
           const claim = state.claimsById.get(item.id);
           if (claim) {
             const cb = el("a", {
@@ -732,6 +902,7 @@
               href: claim.url,
               target: "_blank",
               rel: "noopener noreferrer",
+              title: `Open GitHub claim issue by @${claim.user}`,
               textContent: `Claimed by @${claim.user}`
             });
             statusCell.appendChild(cb);
@@ -760,6 +931,7 @@
               href: buildClaimUrl(item),
               target: "_blank",
               rel: "noopener noreferrer",
+              title: "Opens a pre-filled GitHub issue to claim this asset or submit your upgraded textures",
               textContent: "Claim / Submit ↗"
             }));
           }
@@ -864,6 +1036,22 @@
         $("btn-prev").addEventListener("click", () => { if (state.page > 1) { state.page -= 1; renderTable(); window.scrollTo({ top: 380, behavior: "smooth" }); } });
         $("btn-next").addEventListener("click", () => { state.page += 1; renderTable(); window.scrollTo({ top: 380, behavior: "smooth" }); });
         $("btn-show-all").addEventListener("click", () => { state.showAll = !state.showAll; renderTable(); });
+        const guideBtn = $("guide-toggle-btn");
+        const guideBody = $("guide-body");
+        if (guideBtn && guideBody) {
+          guideBtn.addEventListener("click", () => {
+            const isHidden = guideBody.hasAttribute("hidden");
+            if (isHidden) {
+              guideBody.removeAttribute("hidden");
+              guideBtn.setAttribute("aria-expanded", "true");
+              guideBtn.textContent = "Hide Guide";
+            } else {
+              guideBody.setAttribute("hidden", "");
+              guideBtn.setAttribute("aria-expanded", "false");
+              guideBtn.textContent = "Show Guide";
+            }
+          });
+        }
 
         try {
           const res = await fetch("./assets/upgrade_tracker.json", { cache: "no-store" });
