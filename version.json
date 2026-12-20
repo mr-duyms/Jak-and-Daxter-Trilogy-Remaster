@@ -1,12 +1,12 @@
 {
-    "version":  "0.1.9-alpha",
+    "version":  "0.1.10-alpha",
     "released":  "2026-12-20",
     "changed_zips":  [
                          "00_Hotfix_Code_Binaries.zip",
-                         "07_Content_Patch_v0.1.9-alpha.zip",
+                         "07_Content_Patch_v0.1.10-alpha.zip",
                          "06_Content_JakX.zip"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.9-alpha",
-    "notes":  "Playtester Content \u0026 Code Sync: uploads 07_Content_Patch_v0.1.9-alpha.zip (4,762 updated .uasset files: 65 4K Jak 1 characters/mobs, V15 Jak, high-res Daxter/Samos swaps, 8K-sourced Jak II/3 characters, updated Sandover/Jak2/Jak3 \u0026 4-chapter LobbyScenes) + optional 06_Content_JakX.zip to #playtest-downloads; ships fresh 00_Hotfix_Code_Binaries.zip (lobby launch crash fix, OpenGOAL shaders, Jak 2/3 eyes fix, sprite atlas \u0026 cutscene text fixes); adds dual Code + Content Pack version checks to Update.cmd and missing-.git guard to Setup.ps1.",
-    "content_version":  "0.1.9-alpha"
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.10-alpha",
+    "notes":  "1K remastered eyes across all 52 characters (with HD/Live PS2 toggle), independent multi-game Jak \u0026 Daxter Skin Selectors (incl. Prison Jumpsuit Jak, Classic Young Jak, Haven Tunic, and Jak X Pants Daxter across all games), live Dark Jak \u0026 Light Jak Eco model/material switching (horned Dark Jak + radiant cyan Light Jak), and 6 new 8K-sourced character PBR upgrades (Jak 3 Desert Armor, Dark Jak, Crimson Guard, Tess, Ashelin, Jak X Daxter).",
+    "content_version":  "0.1.10-alpha"
 }
