@@ -127,11 +127,13 @@ if (Test-Path -LiteralPath $boneOverrides -PathType Leaf) {
 }
 Copy-DirClean (Join-Path $RepoRoot "tools\joint_dumps") (Join-Path $OutWin "tools\joint_dumps")
 
-$zoomerVfx = Join-Path $RepoRoot "JakHybridUE\RawAssets\ZoomerSkins\zoomer_vfx_manifest.json"
-if (Test-Path -LiteralPath $zoomerVfx -PathType Leaf) {
-  $zvDst = Join-Path $OutWin "JakHybridUE\RawAssets\ZoomerSkins"
-  New-Item -ItemType Directory -Force -Path $zvDst | Out-Null
-  Copy-Item -LiteralPath $zoomerVfx -Destination (Join-Path $zvDst "zoomer_vfx_manifest.json") -Force
+$zvDst = Join-Path $OutWin "JakHybridUE\RawAssets\ZoomerSkins"
+foreach ($zvFile in @("zoomer_vfx_manifest.json", "jak2_pilot_poses.json")) {
+  $zvSrc = Join-Path $RepoRoot "JakHybridUE\RawAssets\ZoomerSkins\$zvFile"
+  if (Test-Path -LiteralPath $zvSrc -PathType Leaf) {
+    New-Item -ItemType Directory -Force -Path $zvDst | Out-Null
+    Copy-Item -LiteralPath $zvSrc -Destination (Join-Path $zvDst $zvFile) -Force
+  }
 }
 
 # Instant lobby dioramas + looping music for all 4 chapters

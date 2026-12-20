@@ -1,0 +1,820 @@
+{
+  "zoomers": [
+    {
+      "skin_idx": 0,
+      "key": "classic",
+      "ue_dir": "",
+      "label": "Classic Jak 1 Zoomer",
+      "glb": "JakHybridUE/RawAssets/MercActors/racer.glb",
+      "scale": 1.0,
+      "offset_gltf": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "seat_cal_gltf": [
+        0.0,
+        0.14,
+        -0.68
+      ],
+      "rider_offset_ue_cm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "flame_width_cm": 34.0,
+      "flame_length_cm": 115.0,
+      "thrusters_ue_cm": [
+        [
+          0.0,
+          -310.0,
+          -25.0
+        ]
+      ],
+      "exhausts_ue_cm": [
+        [
+          35.0,
+          -180.0,
+          -10.0
+        ],
+        [
+          -35.0,
+          -180.0,
+          -10.0
+        ]
+      ],
+      "headlight_ue_cm": [
+        0.0,
+        72.0,
+        45.0
+      ],
+      "taillight_ue_cm": [
+        0.0,
+        -295.0,
+        20.0
+      ],
+      "hover_ue_cm": [
+        0.0,
+        -110.0,
+        -82.0
+      ],
+      "thruster_core": [
+        0.85,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "thruster_outer": [
+        0.1,
+        0.72,
+        1.0,
+        1.0
+      ],
+      "headlight_color": [
+        1.0,
+        0.94,
+        0.78,
+        1.0
+      ],
+      "taillight_color": [
+        1.0,
+        0.35,
+        0.08,
+        1.0
+      ],
+      "hover_color": [
+        0.18,
+        0.78,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "skin_idx": 1,
+      "key": "bikea",
+      "ue_dir": "Jak2_BikeA",
+      "label": "Jak II Civilian (Bike A)",
+      "glb": "JakHybridUE/RawAssets/ZoomerSkins/jak2_bikea.glb",
+      "scale": 1.0,
+      "offset_gltf": [
+        0.0,
+        0.09,
+        -1.209
+      ],
+      "seat_cal_gltf": [
+        0.0,
+        0.14,
+        -1.259
+      ],
+      "rider_offset_ue_cm": [
+        0.0,
+        -57.9,
+        0.0
+      ],
+      "bounds_gltf": {
+        "min": [
+          -1.044,
+          -1.341,
+          -3.839
+        ],
+        "max": [
+          1.044,
+          1.057,
+          1.479
+        ]
+      },
+      "flame_width_cm": 42.0,
+      "flame_length_cm": 165.0,
+      "thrusters_ue_cm": [
+        [
+          30.0,
+          -372.9,
+          4.0
+        ],
+        [
+          -30.0,
+          -372.9,
+          4.0
+        ]
+      ],
+      "exhausts_ue_cm": [
+        [
+          52.0,
+          -285.9,
+          4.0
+        ],
+        [
+          -52.0,
+          -285.9,
+          4.0
+        ]
+      ],
+      "headlight_ue_cm": [
+        0.0,
+        145.1,
+        -9.0
+      ],
+      "taillight_ue_cm": [
+        0.0,
+        -372.9,
+        47.0
+      ],
+      "hover_ue_cm": [
+        0.0,
+        -118.0,
+        -124.08
+      ],
+      "thruster_core": [
+        1.0,
+        0.92,
+        0.55,
+        1.0
+      ],
+      "thruster_outer": [
+        1.0,
+        0.38,
+        0.06,
+        1.0
+      ],
+      "headlight_color": [
+        1.0,
+        0.92,
+        0.72,
+        1.0
+      ],
+      "taillight_color": [
+        1.0,
+        0.12,
+        0.06,
+        1.0
+      ],
+      "hover_color": [
+        0.25,
+        0.68,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "skin_idx": 2,
+      "key": "bikeb",
+      "ue_dir": "Jak2_BikeB",
+      "label": "Jak II Twin-Seat (Bike B)",
+      "glb": "JakHybridUE/RawAssets/ZoomerSkins/jak2_bikeb.glb",
+      "scale": 1.0,
+      "offset_gltf": [
+        0.0,
+        0.06,
+        -1.3291
+      ],
+      "seat_cal_gltf": [
+        0.0,
+        0.14,
+        -1.3291
+      ],
+      "rider_offset_ue_cm": [
+        0.0,
+        -64.91,
+        0.0
+      ],
+      "bounds_gltf": {
+        "min": [
+          -1.193,
+          -1.561,
+          -3.882
+        ],
+        "max": [
+          1.193,
+          1.197,
+          1.522
+        ]
+      },
+      "flame_width_cm": 42.0,
+      "flame_length_cm": 170.0,
+      "thrusters_ue_cm": [
+        [
+          32.0,
+          -374.91,
+          6.0
+        ],
+        [
+          -32.0,
+          -374.91,
+          6.0
+        ]
+      ],
+      "exhausts_ue_cm": [
+        [
+          58.0,
+          -257.91,
+          1.0
+        ],
+        [
+          -58.0,
+          -257.91,
+          1.0
+        ]
+      ],
+      "headlight_ue_cm": [
+        0.0,
+        149.09,
+        2.0
+      ],
+      "taillight_ue_cm": [
+        0.0,
+        -376.91,
+        48.0
+      ],
+      "hover_ue_cm": [
+        0.0,
+        -118.0,
+        -146.11
+      ],
+      "thruster_core": [
+        1.0,
+        0.9,
+        0.5,
+        1.0
+      ],
+      "thruster_outer": [
+        1.0,
+        0.35,
+        0.05,
+        1.0
+      ],
+      "headlight_color": [
+        1.0,
+        0.9,
+        0.68,
+        1.0
+      ],
+      "taillight_color": [
+        1.0,
+        0.1,
+        0.05,
+        1.0
+      ],
+      "hover_color": [
+        0.25,
+        0.68,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "skin_idx": 3,
+      "key": "bikec",
+      "ue_dir": "Jak2_BikeC",
+      "label": "Jak II Sport (Bike C)",
+      "glb": "JakHybridUE/RawAssets/ZoomerSkins/jak2_bikec.glb",
+      "scale": 1.0,
+      "offset_gltf": [
+        0.0,
+        0.19,
+        -1.6469
+      ],
+      "seat_cal_gltf": [
+        0.0,
+        0.14,
+        -1.5469
+      ],
+      "rider_offset_ue_cm": [
+        0.0,
+        -86.69,
+        18.0
+      ],
+      "bounds_gltf": {
+        "min": [
+          -1.201,
+          -0.915,
+          -4.086
+        ],
+        "max": [
+          1.201,
+          0.99,
+          1.726
+        ]
+      },
+      "flame_width_cm": 44.0,
+      "flame_length_cm": 195.0,
+      "thrusters_ue_cm": [
+        [
+          30.0,
+          -392.69,
+          14.0
+        ],
+        [
+          -30.0,
+          -392.69,
+          14.0
+        ]
+      ],
+      "exhausts_ue_cm": [
+        [
+          62.0,
+          -19.69,
+          44.0
+        ],
+        [
+          -62.0,
+          -19.69,
+          44.0
+        ]
+      ],
+      "headlight_ue_cm": [
+        0.0,
+        170.31,
+        5.0
+      ],
+      "taillight_ue_cm": [
+        0.0,
+        -399.69,
+        41.0
+      ],
+      "hover_ue_cm": [
+        0.0,
+        -118.0,
+        -81.53
+      ],
+      "thruster_core": [
+        0.95,
+        0.95,
+        1.0,
+        1.0
+      ],
+      "thruster_outer": [
+        1.0,
+        0.48,
+        0.08,
+        1.0
+      ],
+      "headlight_color": [
+        0.92,
+        0.96,
+        1.0,
+        1.0
+      ],
+      "taillight_color": [
+        1.0,
+        0.12,
+        0.06,
+        1.0
+      ],
+      "hover_color": [
+        0.3,
+        0.78,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "skin_idx": 4,
+      "key": "crimson_bike",
+      "ue_dir": "Jak2_CrimsonBike",
+      "label": "Jak II Krimzon Guard",
+      "glb": "JakHybridUE/RawAssets/ZoomerSkins/jak2_crimson_bike.glb",
+      "scale": 1.0,
+      "offset_gltf": [
+        0.0,
+        -0.28,
+        -1.5622
+      ],
+      "seat_cal_gltf": [
+        0.0,
+        0.14,
+        -1.7322
+      ],
+      "rider_offset_ue_cm": [
+        0.0,
+        -93.22,
+        -18.0
+      ],
+      "bounds_gltf": {
+        "min": [
+          -0.998,
+          -1.943,
+          -4.843
+        ],
+        "max": [
+          0.998,
+          1.535,
+          2.883
+        ]
+      },
+      "flame_width_cm": 48.0,
+      "flame_length_cm": 210.0,
+      "thrusters_ue_cm": [
+        [
+          28.0,
+          -471.22,
+          -38.0
+        ],
+        [
+          -28.0,
+          -471.22,
+          -38.0
+        ]
+      ],
+      "exhausts_ue_cm": [
+        [
+          65.0,
+          -316.22,
+          -13.0
+        ],
+        [
+          -65.0,
+          -316.22,
+          -13.0
+        ]
+      ],
+      "headlight_ue_cm": [
+        0.0,
+        253.78,
+        -13.0
+      ],
+      "taillight_ue_cm": [
+        0.0,
+        -466.22,
+        44.0
+      ],
+      "hover_ue_cm": [
+        0.0,
+        -98.0,
+        -184.33
+      ],
+      "thruster_core": [
+        1.0,
+        0.72,
+        0.45,
+        1.0
+      ],
+      "thruster_outer": [
+        1.0,
+        0.08,
+        0.04,
+        1.0
+      ],
+      "headlight_color": [
+        1.0,
+        0.26,
+        0.16,
+        1.0
+      ],
+      "taillight_color": [
+        1.0,
+        0.06,
+        0.04,
+        1.0
+      ],
+      "hover_color": [
+        1.0,
+        0.2,
+        0.1,
+        1.0
+      ]
+    },
+    {
+      "skin_idx": 5,
+      "key": "race_bike_a",
+      "ue_dir": "Jak2_RaceBikeA",
+      "label": "Jak II Class 3 Racer",
+      "glb": "JakHybridUE/RawAssets/ZoomerSkins/jak2_race_bike_a.glb",
+      "scale": 1.0,
+      "offset_gltf": [
+        0.0,
+        -0.04,
+        -1.18
+      ],
+      "seat_cal_gltf": [
+        0.0,
+        0.14,
+        -2.73
+      ],
+      "rider_offset_ue_cm": [
+        0.0,
+        -215.0,
+        -16.0
+      ],
+      "bounds_gltf": {
+        "min": [
+          -0.6,
+          -1.576,
+          -4.217
+        ],
+        "max": [
+          0.6,
+          1.337,
+          1.857
+        ]
+      },
+      "flame_width_cm": 46.0,
+      "flame_length_cm": 225.0,
+      "thrusters_ue_cm": [
+        [
+          0.0,
+          -414.0,
+          -14.0
+        ]
+      ],
+      "exhausts_ue_cm": [
+        [
+          26.0,
+          -323.0,
+          -19.0
+        ],
+        [
+          -26.0,
+          -323.0,
+          -19.0
+        ]
+      ],
+      "headlight_ue_cm": [
+        0.0,
+        177.0,
+        -9.0
+      ],
+      "taillight_ue_cm": [
+        0.0,
+        -410.0,
+        18.0
+      ],
+      "hover_ue_cm": [
+        0.0,
+        -118.0,
+        -147.63
+      ],
+      "thruster_core": [
+        0.85,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "thruster_outer": [
+        0.12,
+        0.55,
+        1.0,
+        1.0
+      ],
+      "headlight_color": [
+        0.78,
+        0.92,
+        1.0,
+        1.0
+      ],
+      "taillight_color": [
+        1.0,
+        0.14,
+        0.08,
+        1.0
+      ],
+      "hover_color": [
+        0.18,
+        0.75,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "skin_idx": 6,
+      "key": "race_bike_b",
+      "ue_dir": "Jak2_RaceBikeB",
+      "label": "Jak II Class 2 Racer",
+      "glb": "JakHybridUE/RawAssets/ZoomerSkins/jak2_race_bike_b.glb",
+      "scale": 1.0,
+      "offset_gltf": [
+        0.0,
+        0.12,
+        -0.7439
+      ],
+      "seat_cal_gltf": [
+        0.0,
+        0.14,
+        -2.2939
+      ],
+      "rider_offset_ue_cm": [
+        0.0,
+        -161.39,
+        -18.0
+      ],
+      "bounds_gltf": {
+        "min": [
+          -0.771,
+          -0.626,
+          -4.182
+        ],
+        "max": [
+          0.771,
+          1.321,
+          1.822
+        ]
+      },
+      "flame_width_cm": 48.0,
+      "flame_length_cm": 240.0,
+      "thrusters_ue_cm": [
+        [
+          0.0,
+          -399.39,
+          0.0
+        ]
+      ],
+      "exhausts_ue_cm": [
+        [
+          32.0,
+          -309.39,
+          -13.0
+        ],
+        [
+          -32.0,
+          -309.39,
+          -13.0
+        ]
+      ],
+      "headlight_ue_cm": [
+        0.0,
+        175.61,
+        7.0
+      ],
+      "taillight_ue_cm": [
+        0.0,
+        -402.39,
+        32.0
+      ],
+      "hover_ue_cm": [
+        0.0,
+        -118.0,
+        -52.58
+      ],
+      "thruster_core": [
+        0.9,
+        1.0,
+        0.95,
+        1.0
+      ],
+      "thruster_outer": [
+        0.08,
+        0.72,
+        1.0,
+        1.0
+      ],
+      "headlight_color": [
+        0.8,
+        0.95,
+        1.0,
+        1.0
+      ],
+      "taillight_color": [
+        1.0,
+        0.14,
+        0.08,
+        1.0
+      ],
+      "hover_color": [
+        0.12,
+        0.82,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "skin_idx": 7,
+      "key": "race_bike_c",
+      "ue_dir": "Jak2_RaceBikeC",
+      "label": "Jak II Class 1 Racer",
+      "glb": "JakHybridUE/RawAssets/ZoomerSkins/jak2_race_bike_c.glb",
+      "scale": 1.0,
+      "offset_gltf": [
+        0.0,
+        0.22,
+        -0.9047
+      ],
+      "seat_cal_gltf": [
+        0.0,
+        0.14,
+        -2.4247
+      ],
+      "rider_offset_ue_cm": [
+        0.0,
+        -170.47,
+        -18.0
+      ],
+      "bounds_gltf": {
+        "min": [
+          -0.792,
+          -0.847,
+          -4.427
+        ],
+        "max": [
+          0.815,
+          1.574,
+          2.067
+        ]
+      },
+      "flame_width_cm": 52.0,
+      "flame_length_cm": 260.0,
+      "thrusters_ue_cm": [
+        [
+          0.0,
+          -430.47,
+          -28.0
+        ]
+      ],
+      "exhausts_ue_cm": [
+        [
+          48.0,
+          -375.47,
+          -30.0
+        ],
+        [
+          -48.0,
+          -375.47,
+          -30.0
+        ]
+      ],
+      "headlight_ue_cm": [
+        0.0,
+        199.53,
+        7.0
+      ],
+      "taillight_ue_cm": [
+        0.0,
+        -432.47,
+        37.0
+      ],
+      "hover_ue_cm": [
+        0.0,
+        -118.0,
+        -74.69
+      ],
+      "thruster_core": [
+        0.92,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "thruster_outer": [
+        0.22,
+        0.48,
+        1.0,
+        1.0
+      ],
+      "headlight_color": [
+        0.86,
+        0.96,
+        1.0,
+        1.0
+      ],
+      "taillight_color": [
+        1.0,
+        0.16,
+        0.08,
+        1.0
+      ],
+      "hover_color": [
+        0.28,
+        0.65,
+        1.0,
+        1.0
+      ]
+    }
+  ]
+}

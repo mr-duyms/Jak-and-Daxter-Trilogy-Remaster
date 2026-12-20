@@ -54,8 +54,10 @@ public:
 	bool IsLobbyStudioMode() const { return bLobbyStudioMode; }
 	FVector GetLobbyPreviewZoomerLocationUE() const { return LobbyPreviewZoomerLocUE; }
 	bool HasLiveRacer() const { return bHasLiveRacer; }
+	bool HasLastRacerOrExplosionXf() const { return bHasLiveRacer || bHasLastLiveRacerXf; }
 	bool IsRidingZoomerLive() const { return bIsRidingZoomerLive; }
 	FTransform GetLastRacerRootXf() const { return LastRacerRootXf; }
+	FTransform GetLastExplosionOrRacerXf() const { return bHasLiveRacer ? LastRacerRootXf : LastLiveRacerWorldXf; }
 	FVector GetLastRacerGoalMeters() const { return LastRacerGoalMeters; }
 	FString GetLastRidingDebug() const { return LastRidingDebug; }
 	void TriggerMarketingZoomerExplosion(int32 OverrideSkinIdx = -1);
@@ -247,6 +249,9 @@ private:
 	FTransform LastLiveRacerWorldXf = FTransform::Identity;
 	FVector LastLiveRacerVelCmS = FVector::ZeroVector;
 	float PrevFrameHealth = 3.0f;
+	int32 LastStudioZoomerTestIdx = 0;
+	int32 LastStudioExplodeSkinIdx = -1;
+	float StudioExplodeCooldownSec = 0.0f;
 
 	EJakGameId ActiveGameId = EJakGameId::Jak1;
 	int32 AutoVerifyShotFrame = 0;

@@ -26,6 +26,13 @@ void AJakBridgeCameraActor::SetMarketingZoomerCam(bool bActive, float YawOffsetD
 	MarketingCamHeightCm = HeightCm;
 }
 
+void AJakBridgeCameraActor::TriggerCameraShake(float IntensityCm, float DurationSec)
+{
+	ShakeIntensityCm = FMath::Max(ShakeIntensityCm, FMath::Max(IntensityCm, 0.0f));
+	ShakeDuration = FMath::Max(DurationSec, 0.05f);
+	ShakeTimeRemaining = ShakeDuration;
+}
+
 AJakBridgeCameraActor::AJakBridgeCameraActor()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -74,6 +81,31 @@ void AJakBridgeCameraActor::Tick(float DeltaTime)
 	const JakBridgeFrameSlot& Curr = Bridge->GetCurrentFrame();
 	const JakBridgeFrameSlot& Prev = Bridge->GetPreviousFrame();
 	const float Alpha = Bridge->GetInterpolationAlpha();
+
+	FVector ShakeLocOffset = FVector::ZeroVector;
+	FRotator ShakeRotOffset = FRotator::ZeroRotator;
+	if (ShakeTimeRemaining > 0.0f)
+	{
+		ShakePhase += DeltaTime * 42.0f;
+		ShakeTimeRemaining = FMath::Max(0.0f, ShakeTimeRemaining - DeltaTime);
+		if (ShakeTimeRemaining > 0.0f)
+		{
+			const float Decay = FMath::Square(ShakeTimeRemaining / FMath::Max(ShakeDuration, 0.05f));
+			const float Amp = ShakeIntensityCm * Decay;
+			ShakeLocOffset = FVector(
+				FMath::Sin(ShakePhase * 1.13f) * Amp,
+				FMath::Cos(ShakePhase * 1.47f) * Amp,
+				FMath::Sin(ShakePhase * 1.91f) * Amp * 0.85f);
+			ShakeRotOffset = FRotator(
+				FMath::Sin(ShakePhase * 1.7f) * Amp * 0.09f,
+				FMath::Cos(ShakePhase * 1.3f) * Amp * 0.07f,
+				FMath::Sin(ShakePhase * 2.1f) * Amp * 0.14f);
+		}
+		else
+		{
+			ShakeIntensityCm = 0.0f;
+		}
+	}
 
 	FVector CurrLoc;
 	FRotator CurrRot;
@@ -180,13 +212,13 @@ void AJakBridgeCameraActor::Tick(float DeltaTime)
 
 				if (bFirstLock)
 				{
-					SetActorLocationAndRotation(DesiredLoc, DesiredRot);
+					SetActorLocationAndRotation(DesiredLoc + ShakeLocOffset, DesiredRot + ShakeRotOffset);
 				}
 				else
 				{
 					const FVector SmoothLoc = FMath::VInterpTo(GetActorLocation(), DesiredLoc, DeltaTime, 6.0f);
 					const FRotator SmoothRot = FMath::RInterpTo(GetActorRotation(), DesiredRot, DeltaTime, 6.0f);
-					SetActorLocationAndRotation(SmoothLoc, SmoothRot);
+					SetActorLocationAndRotation(SmoothLoc + ShakeLocOffset, SmoothRot + ShakeRotOffset);
 				}
 				CameraComponent->SetFieldOfView(LauncherFov);
 				CameraComponent->bConstrainAspectRatio = false;
@@ -255,9 +287,11 @@ void AJakBridgeCameraActor::Tick(float DeltaTime)
 					break;
 				}
 			}
-			if (CachedWorldManager.IsValid() && CachedWorldManager->HasLiveRacer())
+			if (CachedWorldManager.IsValid() && (CachedWorldManager->HasLiveRacer() || CachedWorldManager->HasLastRacerOrExplosionXf()))
 			{
-				const FTransform RXf = CachedWorldManager->GetLastRacerRootXf();
+				const FTransform RXf = CachedWorldManager->HasLiveRacer()
+					? CachedWorldManager->GetLastRacerRootXf()
+					: CachedWorldManager->GetLastExplosionOrRacerXf();
 				const FVector RFwd = RXf.GetRotation().GetAxisY().GetSafeNormal2D();
 				const FVector SafeFwd = RFwd.IsNearlyZero() ? FVector::ForwardVector : RFwd;
 				const FVector BikeCenter = RXf.GetLocation() - SafeFwd * 118.0f + FVector(0.0f, 0.0f, 55.0f);
@@ -276,7 +310,7 @@ void AJakBridgeCameraActor::Tick(float DeltaTime)
 		}
 		else
 		{
-			SetActorLocationAndRotation(OutLoc, OutRot);
+			SetActorLocationAndRotation(OutLoc + ShakeLocOffset, OutRot + ShakeRotOffset);
 			CameraComponent->SetFieldOfView(FMath::Clamp(OutFov + Bridge->GetFovOffsetDeg(), 45.0f, 110.0f));
 		}
 	}

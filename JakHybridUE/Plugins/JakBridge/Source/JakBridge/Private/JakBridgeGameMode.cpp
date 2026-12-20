@@ -792,7 +792,7 @@ void AJakBridgeGameMode::TickZoomerMarketingCapture()
 				WorldMgr->IsRidingZoomerLive() ? 1 : 0, *WorldMgr->GetLastRidingDebug());
 			FScreenshotRequest::RequestScreenshot(OutPath, false, false);
 		}
-		else if (Shot.bActionThrottle && MarketingTickCount == 6)
+		else if (Shot.bActionThrottle && MarketingTickCount >= 5 && MarketingTickCount <= 7)
 		{
 			Bridge->SetSyntheticInputOverride(true, JAK_BTN_SQUARE, 127, 127, 127, 127);
 		}

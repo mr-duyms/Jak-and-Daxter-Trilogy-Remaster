@@ -30,6 +30,8 @@ ROOT_FILES = [
     "JakHybridUE/JakHybridUE.uproject",
     "JakHybridUE/Plugins/JakBridge/JakBridge.uplugin",
     "docs/PLAYTEST_FEEDBACK_LOG.md",
+    "JakHybridUE/RawAssets/ZoomerSkins/zoomer_vfx_manifest.json",
+    "JakHybridUE/RawAssets/ZoomerSkins/jak2_pilot_poses.json",
 ]
 
 # (rel_dir, exclude_dirs, exclude_exts, exclude_prefixes)
@@ -58,6 +60,10 @@ STANDALONE_ROOT_FILES = [
     (
         "JakHybridUE/RawAssets/ZoomerSkins/zoomer_vfx_manifest.json",
         "JakHybridUE/RawAssets/ZoomerSkins/zoomer_vfx_manifest.json",
+    ),
+    (
+        "JakHybridUE/RawAssets/ZoomerSkins/jak2_pilot_poses.json",
+        "JakHybridUE/RawAssets/ZoomerSkins/jak2_pilot_poses.json",
     ),
 ]
 
@@ -90,7 +96,10 @@ def assert_allowed_entry(arcname: str) -> None:
         raise AssertionError(f"Forbidden secret/local config in hotfix zip: {norm}")
     for pref in FORBIDDEN_PREFIXES:
         if norm.startswith(pref) or f"/{pref}" in norm:
-            if pref == "RawAssets/" and norm == "JakHybridUE/RawAssets/ZoomerSkins/zoomer_vfx_manifest.json":
+            if pref == "RawAssets/" and norm in (
+                "JakHybridUE/RawAssets/ZoomerSkins/zoomer_vfx_manifest.json",
+                "JakHybridUE/RawAssets/ZoomerSkins/jak2_pilot_poses.json",
+            ):
                 continue
             raise AssertionError(f"Forbidden path prefix in hotfix zip: {norm}")
     if norm.endswith(".patch_") or ".patch_" in os.path.basename(norm):

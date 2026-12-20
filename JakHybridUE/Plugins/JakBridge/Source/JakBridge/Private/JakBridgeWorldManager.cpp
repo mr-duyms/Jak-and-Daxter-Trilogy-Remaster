@@ -1,5 +1,6 @@
 #include "JakBridgeWorldManager.h"
 #include "JakBridgeActorVisual.h"
+#include "JakBridgeCameraActor.h"
 #include "JakBridgeModule.h"
 #include "JakBridgeSubsystem.h"
 #include "JakCoordMath.h"
@@ -1392,7 +1393,7 @@ void AJakBridgeWorldManager::SetLobbyStudioEcoTest(int32 EcoTestIdx)
 
 void AJakBridgeWorldManager::SetLobbyStudioZoomerTest(int32 ZoomerTestIdx)
 {
-	LobbyStudioZoomerTestIdx = FMath::Clamp(ZoomerTestIdx, 0, 4);
+	LobbyStudioZoomerTestIdx = FMath::Clamp(ZoomerTestIdx, 0, 6);
 }
 
 void AJakBridgeWorldManager::SetLobbyStudioTimeOfDay(int32 TodPresetIdx)
@@ -2866,7 +2867,7 @@ void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
 void AJakBridgeWorldManager::SpawnAndTriggerZoomerExplosion(int32 InSkinIdx, const FTransform& BikeRootXf, const FVector& VelCmS)
 {
 	UWorld* World = GetWorld();
-	if (!World || InSkinIdx <= 0)
+	if (!World || InSkinIdx < 0)
 	{
 		return;
 	}
@@ -2881,6 +2882,10 @@ void AJakBridgeWorldManager::SpawnAndTriggerZoomerExplosion(int32 InSkinIdx, con
 	UStaticMesh* Stat = nullptr;
 	ResolveModelMeshes(TEXT("racer"), Skel, Stat);
 	ZoomerSkinIdx = SavedSkin;
+	if (!Skel && InSkinIdx == 0)
+	{
+		Skel = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/MercActors/racer/racer/SkeletalMeshes/racer.racer"));
+	}
 	if (!Skel)
 	{
 		return;
@@ -2892,6 +2897,14 @@ void AJakBridgeWorldManager::SpawnAndTriggerZoomerExplosion(int32 InSkinIdx, con
 	{
 		ExplodingZoomerVisual->ConfigureModel(TEXT("racer_explode"), Skel, nullptr);
 		ExplodingZoomerVisual->TriggerZoomerExplosion(InSkinIdx, BikeRootXf, VelCmS);
+		for (TActorIterator<AJakBridgeCameraActor> It(World); It; ++It)
+		{
+			if (AJakBridgeCameraActor* Cam = *It)
+			{
+				Cam->TriggerCameraShake(26.0f, 0.65f);
+				break;
+			}
+		}
 	}
 }
 
@@ -2962,6 +2975,19 @@ void AJakBridgeWorldManager::ResetForGameSwitch(EJakGameId NewGameId)
 		{
 			ZoomerBoatActor->SetActorHiddenInGame(true);
 		}
+		if (ExplodingZoomerVisual)
+		{
+			ExplodingZoomerVisual->Destroy();
+			ExplodingZoomerVisual = nullptr;
+		}
+		bHasLastLiveRacerXf = false;
+		bHasLiveRacer = false;
+		bWasRidingZoomerPrevFrame = false;
+		LastRidingZoomerTime = -100.0;
+		PrevFrameHealth = 3.0f;
+		LastStudioZoomerTestIdx = 0;
+		LastStudioExplodeSkinIdx = -1;
+		StudioExplodeCooldownSec = 0.0f;
 
 		// Restore new game's pooled actors & sublevel view immediately
 		ActiveGameId = NewGameId;
@@ -3050,6 +3076,19 @@ void AJakBridgeWorldManager::ResetForGameSwitch(EJakGameId NewGameId)
 	{
 		LobbyPreviewZoomer->SetActorHiddenInGame(true);
 	}
+	if (ExplodingZoomerVisual)
+	{
+		ExplodingZoomerVisual->Destroy();
+		ExplodingZoomerVisual = nullptr;
+	}
+	bHasLastLiveRacerXf = false;
+	bHasLiveRacer = false;
+	bWasRidingZoomerPrevFrame = false;
+	LastRidingZoomerTime = -100.0;
+	PrevFrameHealth = 3.0f;
+	LastStudioZoomerTestIdx = 0;
+	LastStudioExplodeSkinIdx = -1;
+	StudioExplodeCooldownSec = 0.0f;
 
 	UWorld* World = GetWorld();
 	for (const auto& Pair : StreamedLevels)
@@ -3293,7 +3332,8 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			if (bHasLastLiveRacerXf)
 			{
 				const float MoveDist = static_cast<float>(FVector::Dist(LastLiveRacerWorldXf.GetLocation(), RacerRootXf.GetLocation()));
-				if (MoveDist > 1200.0f && (bWasRidingZoomerPrevFrame || (NowWall - LastRidingZoomerTime) < 0.45) && ZoomerSkinIdx > 0)
+				const bool bHealthDamagedOrZero = (LiveHealth <= 0.01f || LiveHealth < PrevFrameHealth - 0.1f || PrevFrameHealth <= 0.01f);
+				if (MoveDist > 1200.0f && bHealthDamagedOrZero && (bWasRidingZoomerPrevFrame || (NowWall - LastRidingZoomerTime) < 0.45) && ZoomerSkinIdx > 0)
 				{
 					SpawnAndTriggerZoomerExplosion(ZoomerSkinIdx, LastLiveRacerWorldXf, LastLiveRacerVelCmS);
 				}
@@ -4006,6 +4046,14 @@ void AJakBridgeWorldManager::UpdateLobbyStudioPreview(const JakBridgeFrameSlot& 
 		if (bLobbyStudioWasActive)
 		{
 			bLobbyStudioWasActive = false;
+			if (ExplodingZoomerVisual)
+			{
+				ExplodingZoomerVisual->Destroy();
+				ExplodingZoomerVisual = nullptr;
+			}
+			LastStudioZoomerTestIdx = 0;
+			LastStudioExplodeSkinIdx = -1;
+			StudioExplodeCooldownSec = 0.0f;
 			LastAppliedTodHour = -100.0f;
 			if (CurrentEcoForm != 0)
 			{
@@ -4135,6 +4183,7 @@ void AJakBridgeWorldManager::UpdateLobbyStudioPreview(const JakBridgeFrameSlot& 
 	float BankRollDeg = 0.0f;
 	float PitchDeg = 0.0f;
 	bool bParkedIdle = true;
+	float StudioDamageAlpha = 0.0f;
 
 	switch (LobbyStudioZoomerTestIdx)
 	{
@@ -4161,9 +4210,20 @@ void AJakBridgeWorldManager::UpdateLobbyStudioPreview(const JakBridgeFrameSlot& 
 			PitchDeg = -6.0f;
 			bParkedIdle = false;
 			break;
+		case 5: // Overheat Smoke
+			Throttle = 0.45f;
+			bParkedIdle = false;
+			StudioDamageAlpha = 0.92f;
+			break;
+		case 6: // Explode!
+			Throttle = 0.85f;
+			bParkedIdle = false;
+			break;
 		default: // Idle Hover
 			break;
 	}
+
+	LobbyPreviewZoomer->SetZoomerDamageAlpha(StudioDamageAlpha);
 
 	// Face away from Jak (+CamRight) at a 3/4 angle so long front forks never brush Daxter AND rear thruster flame cones shine clearly!
 	const FVector FaceDir = (CamRight * 0.78f + CamDir * 0.62f).GetSafeNormal2D();
@@ -4175,12 +4235,46 @@ void AJakBridgeWorldManager::UpdateLobbyStudioPreview(const JakBridgeFrameSlot& 
 	const FVector PreviewRootLoc = LobbyPreviewZoomerLocUE + FaceDir * 118.0f;
 	const FTransform PreviewXf((BaseRot * TiltRot).GetNormalized(), PreviewRootLoc, FVector::OneVector);
 
-	LobbyPreviewZoomer->ApplyZoomerProceduralPoseAndVfx(
-		PreviewXf,
-		Steer,
-		BankRollDeg / 20.0f,
-		Throttle,
-		Brake,
-		static_cast<float>(LobbyStudioTimeSec),
-		bParkedIdle);
+	if (LobbyStudioZoomerTestIdx == 6)
+	{
+		const bool bJustEntered = (LastStudioZoomerTestIdx != 6) || (LastStudioExplodeSkinIdx != ZoomerSkinIdx);
+		const bool bExplodingNow = (ExplodingZoomerVisual && ExplodingZoomerVisual->IsZoomerExploding());
+		if (bJustEntered || (!bExplodingNow && StudioExplodeCooldownSec <= 0.0f))
+		{
+			SpawnAndTriggerZoomerExplosion(ZoomerSkinIdx, PreviewXf, FVector::ZeroVector);
+			LastStudioExplodeSkinIdx = ZoomerSkinIdx;
+			StudioExplodeCooldownSec = 1.15f;
+		}
+		if (ExplodingZoomerVisual && ExplodingZoomerVisual->IsZoomerExploding())
+		{
+			LobbyPreviewZoomer->SetActorHiddenInGame(true);
+		}
+		else
+		{
+			StudioExplodeCooldownSec -= FMath::Clamp(DeltaTime, 0.0f, 0.1f);
+			LobbyPreviewZoomer->SetActorHiddenInGame(false);
+			LobbyPreviewZoomer->ApplyZoomerProceduralPoseAndVfx(
+				PreviewXf, Steer, BankRollDeg / 20.0f, Throttle, Brake, static_cast<float>(LobbyStudioTimeSec), bParkedIdle);
+		}
+	}
+	else
+	{
+		if (ExplodingZoomerVisual)
+		{
+			ExplodingZoomerVisual->Destroy();
+			ExplodingZoomerVisual = nullptr;
+		}
+		LastStudioExplodeSkinIdx = -1;
+		StudioExplodeCooldownSec = 0.0f;
+		LobbyPreviewZoomer->SetActorHiddenInGame(false);
+		LobbyPreviewZoomer->ApplyZoomerProceduralPoseAndVfx(
+			PreviewXf,
+			Steer,
+			BankRollDeg / 20.0f,
+			Throttle,
+			Brake,
+			static_cast<float>(LobbyStudioTimeSec),
+			bParkedIdle);
+	}
+	LastStudioZoomerTestIdx = LobbyStudioZoomerTestIdx;
 }

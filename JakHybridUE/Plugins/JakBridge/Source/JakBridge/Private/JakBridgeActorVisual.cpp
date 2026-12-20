@@ -1583,6 +1583,11 @@ void AJakBridgeActorVisual::SetZoomerSkinIndex(int32 InSkinIdx)
 		ZoomerSkinIdx = Clamped;
 		bHasPrevZoomerRoot = false;
 	}
+	if (Clamped == 0)
+	{
+		HideZoomerVfxComponents();
+		ZoomerDamageAlpha = 0.0f;
+	}
 	if (ZoomerSkinIdx > 0 || ModelName.StartsWith(TEXT("racer"), ESearchCase::IgnoreCase))
 	{
 		PoseableMesh->SetBoundsScale(12.0f);
@@ -2336,8 +2341,9 @@ void AJakBridgeActorVisual::ApplyZoomerProceduralPoseAndVfx(
 	const FVector BikeRight = RootRot.GetAxisX().GetSafeNormal();
 	const float SpeedNorm = FMath::Clamp(SmoothedZoomerSpeed / 1400.0f, 0.0f, 1.0f);
 
-	// 1. Velocity-driven exhaust trails from Spec.Exhausts[]
-	const float ExhaustRate = bIsParkedIdle ? 6.0f : (14.0f + 26.0f * FMath::Max(EffThrottle, SpeedNorm));
+	// 1. Velocity-driven exhaust trails from Spec.Exhausts[] (quiet soft wisps at idle; fiery sparks when moving/boosting)
+	const bool bQuietIdle = bIsParkedIdle || (SpeedNorm < 0.12f && EffThrottle < 0.35f);
+	const float ExhaustRate = bQuietIdle ? 3.2f : (14.0f + 26.0f * FMath::Max(EffThrottle, SpeedNorm));
 	ZoomerExhaustEmitAccum += ExhaustRate * ParticleDt;
 	while (ZoomerExhaustEmitAccum >= 1.0f)
 	{
@@ -2348,11 +2354,16 @@ void AJakBridgeActorVisual::ApplyZoomerProceduralPoseAndVfx(
 			const FVector WorldEx = RootWorldXf.TransformPosition(LocalEx);
 			const FVector Jitter = FVector(FMath::FRandRange(-18.0f, 18.0f), FMath::FRandRange(-18.0f, 18.0f), FMath::FRandRange(-10.0f, 22.0f));
 			const FVector PVel = -BikeFwd * (180.0f + 520.0f * EffThrottle + 320.0f * SpeedNorm) + Jitter;
-			const bool bSpark = (FMath::FRand() < (0.35f + 0.4f * EffThrottle));
+			const bool bSpark = !bQuietIdle && (FMath::FRand() < (0.35f + 0.4f * EffThrottle));
 			if (bSpark)
 			{
 				SpawnZoomerParticle(WorldEx, PVel * 1.35f, FVector(0.28f, 0.05f, 0.05f), FVector(0.55f, 0.02f, 0.02f),
 					FLinearColor::White, Spec.ThrusterOuter, 9.0f, FMath::FRandRange(0.20f, 0.34f), -120.0f, true);
+			}
+			else if (bQuietIdle)
+			{
+				SpawnZoomerParticle(WorldEx, PVel * 0.42f, FVector(0.07f), FVector(0.22f),
+					Spec.ThrusterOuter * 0.50f, Spec.ThrusterOuter * 0.22f, 0.85f, FMath::FRandRange(0.22f, 0.36f), 35.0f, false);
 			}
 			else
 			{

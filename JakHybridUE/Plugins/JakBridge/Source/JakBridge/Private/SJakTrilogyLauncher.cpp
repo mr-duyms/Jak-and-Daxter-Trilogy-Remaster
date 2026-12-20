@@ -1511,7 +1511,7 @@ void SJakTrilogyLauncher::SetActiveDrawer(EJakLobbyDrawer Drawer)
 void SJakTrilogyLauncher::OpenStudioFromCLI(int32 InZoomerSkin, int32 InZoomerTest, int32 InEcoTest, int32 InTod, int32 InFocus, float InOrbitDeg)
 {
 	ZoomerSkinIdx = FMath::Clamp(InZoomerSkin, 0, AJakBridgeWorldManager::GetZoomerSkinCount() - 1);
-	StudioZoomerTestIdx = FMath::Clamp(InZoomerTest, 0, 4);
+	StudioZoomerTestIdx = FMath::Clamp(InZoomerTest, 0, 6);
 	StudioEcoTestIdx = FMath::Clamp(InEcoTest, 0, 6);
 	StudioTodIdx = FMath::Clamp(InTod, 0, 4);
 	StudioFocusIdx = FMath::Clamp(InFocus, 0, 2);
@@ -1568,7 +1568,7 @@ void SJakTrilogyLauncher::StepStudioRow(int32 StudioIdx, int32 StepDir)
 			StudioEcoTestIdx = (StudioEcoTestIdx + StepDir + 7) % 7;
 			break;
 		case 6: // Zoomer Drive Test
-			StudioZoomerTestIdx = (StudioZoomerTestIdx + StepDir + 5) % 5;
+			StudioZoomerTestIdx = (StudioZoomerTestIdx + StepDir + 7) % 7;
 			break;
 		case 7: // Lighting / ToD
 			StudioTodIdx = (StudioTodIdx + StepDir + 5) % 5;
@@ -1869,8 +1869,8 @@ void SJakTrilogyLauncher::RefreshSelectionVisuals()
 		TEXT("Normal"), TEXT("Dark Jak (Horned)"), TEXT("Light Jak (Radiant)"),
 		TEXT("Blue Eco Aura"), TEXT("Red Eco Aura"), TEXT("Yellow Eco Aura"), TEXT("Green Eco Aura")
 	};
-	static const TCHAR* kStudioZoomerTestLabels[5] = {
-		TEXT("Idle Hover"), TEXT("Full Boost"), TEXT("Steer Left"), TEXT("Steer Right"), TEXT("Airbrake")
+	static const TCHAR* kStudioZoomerTestLabels[7] = {
+		TEXT("Idle Hover"), TEXT("Full Boost"), TEXT("Steer Left"), TEXT("Steer Right"), TEXT("Airbrake"), TEXT("Overheat Smoke"), TEXT("Explode!")
 	};
 	static const TCHAR* kStudioTodLabels[5] = {
 		TEXT("Auto"), TEXT("Dawn (6:30)"), TEXT("Noon (12:30)"), TEXT("Sunset (17:45)"), TEXT("Night (22:30)")
@@ -1887,7 +1887,7 @@ void SJakTrilogyLauncher::RefreshSelectionVisuals()
 	if (StudioValueTexts[3].IsValid()) StudioValueTexts[3]->SetText(FText::FromString(AJakBridgeWorldManager::GetZoomerSkinLabel(ZoomerSkinIdx)));
 	if (StudioValueTexts[4].IsValid()) StudioValueTexts[4]->SetText(FText::FromString(bUseHighResEyes ? TEXT("HD Animated") : TEXT("PS2 Classic")));
 	if (StudioValueTexts[5].IsValid()) StudioValueTexts[5]->SetText(FText::FromString(kStudioEcoLabels[FMath::Clamp(StudioEcoTestIdx, 0, 6)]));
-	if (StudioValueTexts[6].IsValid()) StudioValueTexts[6]->SetText(FText::FromString(kStudioZoomerTestLabels[FMath::Clamp(StudioZoomerTestIdx, 0, 4)]));
+	if (StudioValueTexts[6].IsValid()) StudioValueTexts[6]->SetText(FText::FromString(kStudioZoomerTestLabels[FMath::Clamp(StudioZoomerTestIdx, 0, 6)]));
 	if (StudioValueTexts[7].IsValid()) StudioValueTexts[7]->SetText(FText::FromString(kStudioTodLabels[FMath::Clamp(StudioTodIdx, 0, 4)]));
 	if (StudioValueTexts[8].IsValid()) StudioValueTexts[8]->SetText(FText::FromString(kStudioFocusLabels[FMath::Clamp(StudioFocusIdx, 0, 2)]));
 	if (StudioOrbitValueText.IsValid()) StudioOrbitValueText->SetText(FText::FromString(FString::Printf(TEXT("%.0f°"), StudioOrbitDeg)));

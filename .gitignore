@@ -25,6 +25,10 @@ gamedata/
 /opengoal/
 JakHybridUE/Content/
 JakHybridUE/RawAssets/*
+!JakHybridUE/RawAssets/ZoomerSkins/
+JakHybridUE/RawAssets/ZoomerSkins/*
+!JakHybridUE/RawAssets/ZoomerSkins/zoomer_vfx_manifest.json
+!JakHybridUE/RawAssets/ZoomerSkins/jak2_pilot_poses.json
 Textures_For_AI_Upscale/
 Textures_For_AI_Upscale_Jak2/
 Textures_For_AI_Upscale_Jak3/

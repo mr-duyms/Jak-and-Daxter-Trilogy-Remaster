@@ -17,6 +17,7 @@ public:
 
 	void SetLobbyStudioCamera(bool bActive, float OrbitOffsetDeg, int32 FocusTarget);
 	void SetMarketingZoomerCam(bool bActive, float YawOffsetDeg = 35.0f, float DistCm = 460.0f, float HeightCm = 115.0f);
+	void TriggerCameraShake(float IntensityCm = 26.0f, float DurationSec = 0.65f);
 
 protected:
 	virtual void BeginPlay() override;
@@ -44,5 +45,9 @@ private:
 	float MarketingCamYawDeg = 35.0f;
 	float MarketingCamDistCm = 460.0f;
 	float MarketingCamHeightCm = 115.0f;
+	float ShakeTimeRemaining = 0.0f;
+	float ShakeDuration = 0.65f;
+	float ShakeIntensityCm = 0.0f;
+	float ShakePhase = 0.0f;
 	TWeakObjectPtr<class AJakBridgeWorldManager> CachedWorldManager;
 };
