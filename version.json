@@ -1,12 +1,13 @@
 {
-    "version":  "0.1.12-alpha",
+    "version":  "0.1.13-alpha",
     "released":  "2026-12-20",
     "changed_zips":  [
                          "00_Hotfix_Code_Binaries.zip",
-                         "Jak1_Standalone_NoEditor_v0.1.12-alpha.zip",
+                         "00_Hotfix_Standalone_Exe.zip",
+                         "Jak1_Standalone_NoEditor_v0.1.13-alpha.zip",
                          "07_Content_Patch_v0.1.11-alpha.zip"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.12-alpha",
-    "notes":  "First Standalone Windows .exe (Jak1_Standalone_NoEditor_v0.1.12-alpha.zip - 7.73 GB, NO 100 GB Unreal Engine 5.9 Editor install required! Boots straight into Trilogy Hub in ~2s with 455 cooked Jak 1 SkeletalMeshes, 31 skins, V15 Jak, high-res Daxter, L_village1 lobby diorama \u0026 music, and OpenGOAL auto-detection). Adds one-key in-game Bug Reporting ([F8]/[F12] capture + [F7] opens pre-filled GitHub Bug Report + highlights PNG in Explorer) and cooked-build AssetRegistry + packaged root-dir resolution.",
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.13-alpha",
+    "notes":  "Self-Contained Standalone .exe + Zero-Login In-Game Bug Reporting + Split Hotfixes! Bundles all legal ISC-licensed OpenGOAL extractor/compiler data (goal_src, decompiler/config, game/assets, shaders, custom_assets) + vc_redist.x64.exe so players need ZERO 100 GB Unreal Editor AND ZERO OpenGOAL Launcher install — just pick your legal PS2 .iso in the Hub Setup drawer (or auto-detect existing OpenGOAL data). All 4K/8K Jak 1 upgraded textures, 1K HD eyes, 31 skins, 7 Zoomer skins \u0026 449k grass tufts are cooked in. Adds zero-login in-game Bug Report modal ([F7] / Pause menu -\u003e Send Bug Report with PNG + sanitized log tail), cooked-chapter badges/guards in the Hub, split Editor (~30 MB) vs Standalone (~145 MB) hotfix zips, standalone-aware Setup.ps1/Update.ps1, and delta IoStore patch-pak tooling (tools/build_standalone_patch_pak.ps1).",
     "content_version":  "0.1.11-alpha"
 }
