@@ -41,6 +41,24 @@ public:
 	void SetDaxterSkinForGame(EJakGameId Game, int32 SkinIdx);
 	int32 GetDaxterSkinForGame(EJakGameId Game) const;
 
+	static int32 GetZoomerSkinCount();
+	static FString GetZoomerSkinLabel(int32 SkinIdx);
+
+	void SetZoomerSkin(int32 SkinIdx);
+	int32 GetZoomerSkin() const { return ZoomerSkinIdx; }
+
+	void SetLobbyStudioMode(bool bEnabled);
+	void SetLobbyStudioEcoTest(int32 EcoTestIdx);
+	void SetLobbyStudioZoomerTest(int32 ZoomerTestIdx);
+	void SetLobbyStudioTimeOfDay(int32 TodPresetIdx);
+	bool IsLobbyStudioMode() const { return bLobbyStudioMode; }
+	FVector GetLobbyPreviewZoomerLocationUE() const { return LobbyPreviewZoomerLocUE; }
+	bool HasLiveRacer() const { return bHasLiveRacer; }
+	bool IsRidingZoomerLive() const { return bIsRidingZoomerLive; }
+	FTransform GetLastRacerRootXf() const { return LastRacerRootXf; }
+	FVector GetLastRacerGoalMeters() const { return LastRacerGoalMeters; }
+	FString GetLastRidingDebug() const { return LastRidingDebug; }
+
 	void SetUseHighResEyes(bool bEnable);
 	bool GetUseHighResEyes() const { return bUseHighResEyes; }
 
@@ -80,6 +98,7 @@ private:
 	void UpdateEcoSprites(const struct JakBridgeFrameSlot& Frame);
 	void UpdateRiftGate(const struct JakBridgeFrameSlot& Frame, float DeltaTime);
 	void UpdateZoomerBoatVisual(const struct JakBridgeFrameSlot& Frame);
+	void UpdateLobbyStudioPreview(const struct JakBridgeFrameSlot& Frame, float DeltaTime);
 	void UpdateLobbyMusic(class UJakBridgeSubsystem* Bridge, float DeltaTime);
 	void PreloadOtherLobbySublevels(UWorld* World, EJakGameId CurrentGame);
 	void HideOrShowCachedSublevel(ULevelStreamingDynamic* Stream, bool bVisible);
@@ -154,6 +173,21 @@ private:
 	bool bUserAuthenticCharsPref = false;
 	int32 CharacterSkinIdx[4] = { 0, 0, 0, 0 };
 	int32 DaxterSkinIdx[4] = { 0, 0, 0, 0 };
+	int32 ZoomerSkinIdx = 0;
+	float ZoomerRiderBlendAlpha = 0.0f;
+	bool bHasLiveRacer = false;
+	bool bIsRidingZoomerLive = false;
+	FTransform LastRacerRootXf = FTransform::Identity;
+	FVector LastRacerGoalMeters = FVector::ZeroVector;
+	FString LastRidingDebug;
+	bool bLobbyStudioMode = false;
+	int32 LobbyStudioEcoTestIdx = 0;
+	int32 LobbyStudioZoomerTestIdx = 0;
+	int32 LobbyStudioTimeOfDayIdx = 0;
+	bool bLobbyStudioWasActive = false;
+	int32 LastPreviewZoomerSkinConfigured = -1;
+	FVector LobbyPreviewZoomerLocUE = FVector::ZeroVector;
+	double LobbyStudioTimeSec = 0.0;
 	bool bUseHighResEyes = true;
 	uint8 CurrentEcoForm = 0; // 0=Normal, 1=Dark Jak (horned mesh), 2=Light Jak (radiant tint/glow)
 	int32 FoliageDensityMode = 3; // 0=Off, 1=Low, 2=Normal, 3=Lush, 4=Ultra Lush
@@ -196,6 +230,9 @@ private:
 	TWeakObjectPtr<AActor> ZoomerBoatActor;
 	TWeakObjectPtr<class UStaticMeshComponent> ZoomerBoatMesh;
 	TWeakObjectPtr<class USkeletalMeshComponent> ZoomerBoatSkelMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AJakBridgeActorVisual> LobbyPreviewZoomer;
 
 	EJakGameId ActiveGameId = EJakGameId::Jak1;
 	int32 AutoVerifyShotFrame = 0;

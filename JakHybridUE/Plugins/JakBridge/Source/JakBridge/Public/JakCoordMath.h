@@ -186,4 +186,20 @@ namespace FJakCoordMath
 			OutHorizFovDeg = (Cam.fov_deg > 1.0f && Cam.fov_deg < 170.0f) ? Cam.fov_deg : 64.0f;
 		}
 	}
+
+	/**
+	 * Jak 1's `racer` bone 3 (`racer` joint) carries a fixed Maya bind rotation
+	 * q_gltf=(0.5,-0.5,-0.5,0.5) where Bone3_X=-Up, Bone3_Y=-Right, Bone3_Z=+Forward.
+	 * Un-rotates it into an upright UE5 bike frame (+X=Right, +Y=Forward, +Z=Up) at the same world origin.
+	 */
+	FORCEINLINE FTransform RacerBone3ToUprightBikeXf(const FTransform& Bone3Xf)
+	{
+		const FQuat Q = Bone3Xf.GetRotation();
+		const FVector BikeRight = -Q.GetAxisY();
+		const FVector BikeFwd   =  Q.GetAxisZ();
+		const FVector BikeUp    = -Q.GetAxisX();
+		FMatrix M = FMatrix::Identity;
+		M.SetAxes(&BikeRight, &BikeFwd, &BikeUp);
+		return FTransform(M.ToQuat().GetNormalized(), Bone3Xf.GetLocation(), FVector::OneVector);
+	}
 }

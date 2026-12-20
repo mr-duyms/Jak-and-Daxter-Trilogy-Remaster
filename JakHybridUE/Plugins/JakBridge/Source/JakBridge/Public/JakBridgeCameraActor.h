@@ -15,6 +15,9 @@ class JAKBRIDGE_API AJakBridgeCameraActor : public AActor
 public:
 	AJakBridgeCameraActor();
 
+	void SetLobbyStudioCamera(bool bActive, float OrbitOffsetDeg, int32 FocusTarget);
+	void SetMarketingZoomerCam(bool bActive, float YawOffsetDeg = 35.0f, float DistCm = 460.0f, float HeightCm = 115.0f);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
@@ -33,4 +36,13 @@ private:
 	EJakGameId LastAmbientGameId = EJakGameId::None;
 	uint64 LastAmbientFrameSeq = 0;
 	FVector LastAmbientJakLoc = FVector::ZeroVector;
+
+	bool bLobbyStudioCamera = false;
+	float StudioOrbitOffsetDeg = 0.0f;
+	int32 StudioFocusTarget = 0; // 0=All Three, 1=Jak & Daxter, 2=Zoomer
+	bool bMarketingZoomerCam = false;
+	float MarketingCamYawDeg = 35.0f;
+	float MarketingCamDistCm = 460.0f;
+	float MarketingCamHeightCm = 115.0f;
+	TWeakObjectPtr<class AJakBridgeWorldManager> CachedWorldManager;
 };

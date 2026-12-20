@@ -103,6 +103,9 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 	OnToggleDevModeDelegate = InArgs._OnToggleDevMode;
 	OnCharacterSkinChangedDelegate = InArgs._OnCharacterSkinChanged;
 	OnDaxterSkinChangedDelegate = InArgs._OnDaxterSkinChanged;
+	OnZoomerSkinChangedDelegate = InArgs._OnZoomerSkinChanged;
+	OnStudioStateChangedDelegate = InArgs._OnStudioStateChanged;
+	OnStudioCameraChangedDelegate = InArgs._OnStudioCameraChanged;
 	OnEyeModeChangedDelegate = InArgs._OnEyeModeChanged;
 	OnQuitDelegate = InArgs._OnQuit;
 	bDevModeEnabled = InArgs._bInitialDevMode;
@@ -271,6 +274,52 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 			];
 	};
 
+	auto BuildStudioRow = [&](int32 Idx, const FString& Lbl) -> TSharedRef<SWidget>
+	{
+		return SNew(SBorder)
+			.BorderImage(WhiteBrush)
+			.BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg)
+			.Padding(FMargin(10.0f, 7.0f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+				[
+					Idx == 1
+						? StaticCastSharedRef<SWidget>(SAssignNew(StudioJakSkinLabel, STextBlock).Text(FText::FromString(Lbl)).Font(OptLabelFont).ColorAndOpacity(JakTrilogyPalette::Parchment))
+						: (Idx == 2
+							? StaticCastSharedRef<SWidget>(SAssignNew(StudioDaxSkinLabel, STextBlock).Text(FText::FromString(Lbl)).Font(OptLabelFont).ColorAndOpacity(JakTrilogyPalette::Parchment))
+							: StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(FText::FromString(Lbl)).Font(OptLabelFont).ColorAndOpacity(JakTrilogyPalette::Parchment)))
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SButton).ButtonStyle(&DrawerBtnStyle).ContentPadding(FMargin(8.0f, 2.0f))
+						.OnClicked_Lambda([this, Idx]() { StepStudioRow(Idx, -1); return FReply::Handled(); })
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("<"))).Font(OptValueFont).ColorAndOpacity(JakTrilogyPalette::Parchment)
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[
+						SNew(SBox).WidthOverride(158.0f).HAlign(HAlign_Center)
+						[
+							SAssignNew(StudioValueTexts[Idx], STextBlock).Text(FText::FromString(TEXT("-"))).Font(OptValueFont).ColorAndOpacity(JakTrilogyPalette::Gold)
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SButton).ButtonStyle(&DrawerBtnStyle).ContentPadding(FMargin(8.0f, 2.0f))
+						.OnClicked_Lambda([this, Idx]() { StepStudioRow(Idx, 1); return FReply::Handled(); })
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT(">"))).Font(OptValueFont).ColorAndOpacity(JakTrilogyPalette::Parchment)
+						]
+					]
+				]
+			];
+	};
+
 	auto BuildOptionRow = [&](int32 OptIdx, const FString& Label) -> TSharedRef<SWidget>
 	{
 		return SNew(SBorder)
@@ -422,14 +471,17 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 		[
 			SNew(SHorizontalBox)
 
-			// Left Stylized Lobby Rail
+			// Left Stylized Lobby Rail (swaps cleanly with Skin & VFX Studio drawer so ~70% right stage stays wide open!)
 			+ SHorizontalBox::Slot()
 			.AutoWidth()
 			[
-				SNew(SBorder)
-				.BorderImage(WhiteBrush)
-				.BorderBackgroundColor(JakTrilogyPalette::LeftScrim)
-				.Padding(FMargin(44.0f, 34.0f, 36.0f, 28.0f))
+				SNew(SOverlay)
+				+ SOverlay::Slot()
+				[
+					SAssignNew(LeftRailBorder, SBorder)
+					.BorderImage(WhiteBrush)
+					.BorderBackgroundColor(JakTrilogyPalette::LeftScrim)
+					.Padding(FMargin(44.0f, 34.0f, 36.0f, 28.0f))
 				[
 					SNew(SBox)
 					.WidthOverride(520.0f)
@@ -599,7 +651,16 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 						+ SVerticalBox::Slot()
 						.AutoHeight()
 						[
-							BuildRailRow(4, TEXT("OPTIONS"),
+							BuildRailRow(4, TEXT("SKIN & VFX STUDIO"),
+								SAssignNew(StudioDrawerValueText, STextBlock)
+								.Text(FText::FromString(TEXT("SHOWCASE")))
+								.Font(RailBadgeFont)
+								.ColorAndOpacity(JakTrilogyPalette::AccentTeal))
+						]
+						+ SVerticalBox::Slot()
+						.AutoHeight()
+						[
+							BuildRailRow(5, TEXT("OPTIONS"),
 								SAssignNew(OptionsDrawerValueText, STextBlock)
 								.Text(FText::FromString(TEXT("SETTINGS")))
 								.Font(RailBadgeFont)
@@ -608,7 +669,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 						+ SVerticalBox::Slot()
 						.AutoHeight()
 						[
-							BuildRailRow(5, TEXT("SETUP & OVERRIDES"),
+							BuildRailRow(6, TEXT("SETUP & OVERRIDES"),
 								SAssignNew(SetupDrawerValueText, STextBlock)
 								.Text(FText::FromString(TEXT("ISO AND MODS")))
 								.Font(RailBadgeFont)
@@ -617,7 +678,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 						+ SVerticalBox::Slot()
 						.AutoHeight()
 						[
-							BuildRailRow(6, TEXT("QUIT TO DESKTOP"), TSharedPtr<SWidget>())
+							BuildRailRow(7, TEXT("QUIT TO DESKTOP"), TSharedPtr<SWidget>())
 						]
 
 						+ SVerticalBox::Slot()
@@ -701,6 +762,105 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 								.Text(FText::FromString(FString::Printf(TEXT("Build v%s   •   Updates & Changelog [U]"), *InstalledVersionStr)))
 								.Font(MetaFont)
 								.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
+							]
+						]
+						]
+					]
+				]
+				+ SOverlay::Slot()
+				.Padding(FMargin(20.0f, 22.0f, 0.0f, 22.0f))
+				[
+					SAssignNew(StudioDrawerBorder, SBorder)
+					.BorderImage(WhiteBrush)
+					.BorderBackgroundColor(JakTrilogyPalette::DrawerBg)
+					.Padding(FMargin(18.0f, 16.0f))
+					.Visibility(EVisibility::Collapsed)
+					[
+						SNew(SBox)
+						.WidthOverride(395.0f)
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot()
+							.AutoHeight()
+							.Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot()
+								.FillWidth(1.0f)
+								.VAlign(VAlign_Center)
+								[
+									SNew(STextBlock)
+									.Text(FText::FromString(TEXT("SKIN  &  VFX  STUDIO")))
+									.Font(OptHdrFont)
+									.ColorAndOpacity(JakTrilogyPalette::AccentTeal)
+								]
+								+ SHorizontalBox::Slot()
+								.AutoWidth()
+								[
+									SNew(SButton)
+									.ButtonStyle(&DrawerBtnStyle)
+									.ContentPadding(FMargin(10.0f, 4.0f))
+									.OnClicked_Lambda([this]()
+									{
+										SetActiveDrawer(EJakLobbyDrawer::None);
+										return FReply::Handled();
+									})
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("CLOSE")))
+										.Font(DrawerBtnFont)
+										.ColorAndOpacity(JakTrilogyPalette::Parchment)
+									]
+								]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 2.0f, 0.0f, 5.0f))
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("SKINS"))).Font(DrawerBtnFont).ColorAndOpacity(JakTrilogyPalette::Gold)
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 5.0f))[ BuildStudioRow(0, TEXT("Chapter Backdrop")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 5.0f))[ BuildStudioRow(1, TEXT("Jak Skin")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 5.0f))[ BuildStudioRow(2, TEXT("Daxter Skin")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 5.0f))[ BuildStudioRow(3, TEXT("Jak 1 Zoomer")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))[ BuildStudioRow(4, TEXT("Eye Textures")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 2.0f, 0.0f, 5.0f))[ SNew(STextBlock).Text(FText::FromString(TEXT("VFX  &  ANIMATION  TESTBENCH"))).Font(DrawerBtnFont).ColorAndOpacity(JakTrilogyPalette::Gold) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 5.0f))[ BuildStudioRow(5, TEXT("Jak Eco Form")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 5.0f))[ BuildStudioRow(6, TEXT("Zoomer Drive Test")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))[ BuildStudioRow(7, TEXT("Lighting / ToD")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 2.0f, 0.0f, 5.0f))[ SNew(STextBlock).Text(FText::FromString(TEXT("STUDIO  CAMERA"))).Font(DrawerBtnFont).ColorAndOpacity(JakTrilogyPalette::Gold) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 5.0f))[ BuildStudioRow(8, TEXT("Camera Focus")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 8.0f))
+							[
+								SNew(SBorder).BorderImage(WhiteBrush).BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg).Padding(FMargin(10.0f, 7.0f))
+								[
+									SNew(SHorizontalBox)
+									+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("Orbit  [Q/E or LB/RB]"))).Font(OptLabelFont).ColorAndOpacity(JakTrilogyPalette::Parchment)
+									]
+									+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
+									[
+										SNew(SButton).ButtonStyle(&DrawerBtnStyle).ContentPadding(FMargin(8.0f, 3.0f)).OnClicked_Lambda([this](){ AdjustStudioOrbit(-30.0f); return FReply::Handled(); })
+										[ SNew(STextBlock).Text(FText::FromString(TEXT("-30°"))).Font(OptValueFont).ColorAndOpacity(JakTrilogyPalette::Parchment) ]
+									]
+									+ SHorizontalBox::Slot().AutoWidth().Padding(FMargin(0.0f, 0.0f, 4.0f, 0.0f))
+									[
+										SNew(SButton).ButtonStyle(&DrawerBtnStyle).ContentPadding(FMargin(8.0f, 3.0f)).OnClicked_Lambda([this](){ AdjustStudioOrbit(0.0f, true); return FReply::Handled(); })
+										[ SAssignNew(StudioOrbitValueText, STextBlock).Text(FText::FromString(TEXT("0°"))).Font(OptValueFont).ColorAndOpacity(JakTrilogyPalette::Gold) ]
+									]
+									+ SHorizontalBox::Slot().AutoWidth()
+									[
+										SNew(SButton).ButtonStyle(&DrawerBtnStyle).ContentPadding(FMargin(8.0f, 3.0f)).OnClicked_Lambda([this](){ AdjustStudioOrbit(30.0f); return FReply::Handled(); })
+										[ SNew(STextBlock).Text(FText::FromString(TEXT("+30°"))).Font(OptValueFont).ColorAndOpacity(JakTrilogyPalette::Parchment) ]
+									]
+								]
+							]
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("Skin picks save automatically for gameplay. VFX, Drive & Time-of-Day tests reset cleanly when closing the Studio.")))
+								.Font(MetaFont)
+								.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
+								.AutoWrapText(true)
 							]
 						]
 					]
@@ -845,6 +1005,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(2, TEXT("Remaster Color Grade")) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(3, TEXT("Jak Skin")) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(4, TEXT("Daxter Skin")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(9, TEXT("Jak 1 Zoomer Skin")) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(5, TEXT("Eye Textures")) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(6, TEXT("HUD Visibility")) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(7, TEXT("OG Menu Overlay Mode")) ]
@@ -923,7 +1084,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 									.AutoHeight()
 									[
 										SNew(STextBlock)
-										.Text(FText::FromString(TEXT("1. EXTRACT LEGAL PS2 ISO (OPENGOAL BUILDER)")))
+										.Text(FText::FromString(TEXT("1. SELECT LEGAL PS2 ISO (NO OPENGOAL LAUNCHER NEEDED)")))
 										.Font(DrawerBtnFont)
 										.ColorAndOpacity(JakTrilogyPalette::AccentTeal)
 									]
@@ -958,7 +1119,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 											.ContentPadding(FMargin(12.0f, 6.0f))
 											.OnClicked(this, &SJakTrilogyLauncher::HandleRunSetupClicked)
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("RUN SETUP.PS1"))).Font(DrawerBtnFont).ColorAndOpacity(JakTrilogyPalette::Gold)
+												SNew(STextBlock).Text(FText::FromString(TEXT("RUN SETUP"))).Font(DrawerBtnFont).ColorAndOpacity(JakTrilogyPalette::Gold)
 											]
 										]
 										+ SHorizontalBox::Slot().AutoWidth()
@@ -1132,11 +1293,13 @@ void SJakTrilogyLauncher::Tick(const FGeometry& AllottedGeometry, const double I
 
 	if (JustPressed(JAK_BTN_L1))
 	{
-		CycleSelectedChapter(-1);
+		if (ActiveDrawer == EJakLobbyDrawer::Customize) AdjustStudioOrbit(-30.0f);
+		else CycleSelectedChapter(-1);
 	}
 	else if (JustPressed(JAK_BTN_R1))
 	{
-		CycleSelectedChapter(1);
+		if (ActiveDrawer == EJakLobbyDrawer::Customize) AdjustStudioOrbit(30.0f);
+		else CycleSelectedChapter(1);
 	}
 	else if (JustPressed(JAK_BTN_DLEFT))
 	{
@@ -1287,9 +1450,13 @@ void SJakTrilogyLauncher::ExecuteBackdropSwitch(EJakGameId TargetGame)
 
 void SJakTrilogyLauncher::StepFocusedRow(int32 StepDir)
 {
-	if (FocusedRowIdx == 4 && ActiveDrawer == EJakLobbyDrawer::Options)
+	if (FocusedRowIdx == 5 && ActiveDrawer == EJakLobbyDrawer::Options)
 	{
 		StepOptionRow(0, StepDir);
+	}
+	else if (FocusedRowIdx == 4 && ActiveDrawer == EJakLobbyDrawer::Customize)
+	{
+		StepStudioRow(3, StepDir);
 	}
 	else
 	{
@@ -1299,10 +1466,20 @@ void SJakTrilogyLauncher::StepFocusedRow(int32 StepDir)
 
 void SJakTrilogyLauncher::SetActiveDrawer(EJakLobbyDrawer Drawer)
 {
+	const bool bWasStudio = (ActiveDrawer == EJakLobbyDrawer::Customize);
 	ActiveDrawer = Drawer;
+	const bool bIsStudio = (ActiveDrawer == EJakLobbyDrawer::Customize);
+	if (LeftRailBorder.IsValid())
+	{
+		LeftRailBorder->SetVisibility(bIsStudio ? EVisibility::Collapsed : EVisibility::Visible);
+	}
 	if (LoadDrawerBorder.IsValid())
 	{
 		LoadDrawerBorder->SetVisibility(ActiveDrawer == EJakLobbyDrawer::LoadGame ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (StudioDrawerBorder.IsValid())
+	{
+		StudioDrawerBorder->SetVisibility(bIsStudio ? EVisibility::Visible : EVisibility::Collapsed);
 	}
 	if (OptionsDrawerBorder.IsValid())
 	{
@@ -1316,6 +1493,94 @@ void SJakTrilogyLauncher::SetActiveDrawer(EJakLobbyDrawer Drawer)
 	{
 		RefreshLoadSlots();
 	}
+	if (bWasStudio && !bIsStudio)
+	{
+		StudioEcoTestIdx = 0;
+		StudioZoomerTestIdx = 0;
+		StudioTodIdx = 0;
+		StudioFocusIdx = 0;
+		StudioOrbitDeg = 0.0f;
+	}
+	if (bWasStudio != bIsStudio)
+	{
+		PushStudioDelegates();
+	}
+	RefreshSelectionVisuals();
+}
+
+void SJakTrilogyLauncher::OpenStudioFromCLI(int32 InZoomerSkin, int32 InZoomerTest, int32 InEcoTest, int32 InTod, int32 InFocus, float InOrbitDeg)
+{
+	ZoomerSkinIdx = FMath::Clamp(InZoomerSkin, 0, AJakBridgeWorldManager::GetZoomerSkinCount() - 1);
+	StudioZoomerTestIdx = FMath::Clamp(InZoomerTest, 0, 4);
+	StudioEcoTestIdx = FMath::Clamp(InEcoTest, 0, 6);
+	StudioTodIdx = FMath::Clamp(InTod, 0, 4);
+	StudioFocusIdx = FMath::Clamp(InFocus, 0, 2);
+	StudioOrbitDeg = InOrbitDeg;
+	FocusedRowIdx = 4;
+	OnZoomerSkinChangedDelegate.ExecuteIfBound(ZoomerSkinIdx);
+	SetActiveDrawer(EJakLobbyDrawer::Customize);
+	PushStudioDelegates();
+	RefreshSelectionVisuals();
+}
+
+void SJakTrilogyLauncher::PushStudioDelegates() const
+{
+	const bool bActive = (ActiveDrawer == EJakLobbyDrawer::Customize);
+	OnStudioStateChangedDelegate.ExecuteIfBound(bActive, StudioEcoTestIdx, StudioZoomerTestIdx, StudioTodIdx);
+	OnStudioCameraChangedDelegate.ExecuteIfBound(bActive, StudioOrbitDeg, StudioFocusIdx);
+}
+
+void SJakTrilogyLauncher::AdjustStudioOrbit(float DeltaDeg, bool bReset)
+{
+	if (bReset)
+	{
+		StudioOrbitDeg = 0.0f;
+	}
+	else
+	{
+		StudioOrbitDeg = FMath::UnwindDegrees(StudioOrbitDeg + DeltaDeg);
+	}
+	PushStudioDelegates();
+	RefreshSelectionVisuals();
+}
+
+void SJakTrilogyLauncher::StepStudioRow(int32 StudioIdx, int32 StepDir)
+{
+	const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 3);
+	switch (StudioIdx)
+	{
+		case 0: // Chapter Backdrop
+			CycleSelectedChapter(StepDir);
+			return;
+		case 1: // Jak Skin
+			StepOptionRow(3, StepDir);
+			return;
+		case 2: // Daxter Skin
+			StepOptionRow(4, StepDir);
+			return;
+		case 3: // Jak 1 Zoomer Skin
+			StepOptionRow(9, StepDir);
+			return;
+		case 4: // Eye Textures
+			StepOptionRow(5, StepDir);
+			return;
+		case 5: // Jak Eco Form
+			StudioEcoTestIdx = (StudioEcoTestIdx + StepDir + 7) % 7;
+			break;
+		case 6: // Zoomer Drive Test
+			StudioZoomerTestIdx = (StudioZoomerTestIdx + StepDir + 5) % 5;
+			break;
+		case 7: // Lighting / ToD
+			StudioTodIdx = (StudioTodIdx + StepDir + 5) % 5;
+			break;
+		case 8: // Camera Focus
+			StudioFocusIdx = (StudioFocusIdx + StepDir + 3) % 3;
+			break;
+		default:
+			break;
+	}
+	(void)CapIdx;
+	PushStudioDelegates();
 	RefreshSelectionVisuals();
 }
 
@@ -1325,7 +1590,9 @@ void SJakTrilogyLauncher::RefreshGameBadgesAndOverrides()
 	{
 		for (int32 i = 0; i < 4; ++i)
 		{
-			bGameReady[i] = BridgeSubsystem->IsGameReady(static_cast<EJakGameId>(i + 1));
+			const EJakGameId GId = static_cast<EJakGameId>(i + 1);
+			bGameReady[i] = BridgeSubsystem->IsGameReady(GId);
+			bChapterCooked[i] = BridgeSubsystem->IsChapterContentAvailable(GId);
 		}
 
 		const FString RootDir = BridgeSubsystem->GetProjectRootDir();
@@ -1478,6 +1745,13 @@ void SJakTrilogyLauncher::StepOptionRow(int32 OptIdx, int32 StepDir)
 			bDevModeEnabled = !bDevModeEnabled;
 			OnToggleDevModeDelegate.ExecuteIfBound(bDevModeEnabled);
 			break;
+		case 9:
+		{
+			const int32 N = FMath::Max(1, AJakBridgeWorldManager::GetZoomerSkinCount());
+			ZoomerSkinIdx = (ZoomerSkinIdx + StepDir + N) % N;
+			OnZoomerSkinChangedDelegate.ExecuteIfBound(ZoomerSkinIdx);
+			break;
+		}
 		default:
 			break;
 	}
@@ -1511,8 +1785,16 @@ void SJakTrilogyLauncher::RefreshSelectionVisuals()
 	}
 	if (ChapterReadyBadgeText.IsValid())
 	{
-		ChapterReadyBadgeText->SetText(FText::FromString(bGameReady[CapIdx] ? TEXT("READY TO PLAY") : TEXT("NEEDS ISO SETUP")));
-		ChapterReadyBadgeText->SetColorAndOpacity(bGameReady[CapIdx] ? JakTrilogyPalette::ReadyGreen : JakTrilogyPalette::NeedsAmber);
+		if (!bChapterCooked[CapIdx])
+		{
+			ChapterReadyBadgeText->SetText(FText::FromString(TEXT("DOWNLOAD CHAPTER PACK TO PLAY")));
+			ChapterReadyBadgeText->SetColorAndOpacity(JakTrilogyPalette::ParchmentDim);
+		}
+		else
+		{
+			ChapterReadyBadgeText->SetText(FText::FromString(bGameReady[CapIdx] ? TEXT("READY TO PLAY") : TEXT("NEEDS ISO SETUP")));
+			ChapterReadyBadgeText->SetColorAndOpacity(bGameReady[CapIdx] ? JakTrilogyPalette::ReadyGreen : JakTrilogyPalette::NeedsAmber);
+		}
 	}
 	if (ChapterSubtitleText.IsValid())
 	{
@@ -1528,6 +1810,11 @@ void SJakTrilogyLauncher::RefreshSelectionVisuals()
 	{
 		LoadDrawerValueText->SetText(FText::FromString(ActiveDrawer == EJakLobbyDrawer::LoadGame ? TEXT("OPENED") : TEXT("SLOTS")));
 		LoadDrawerValueText->SetColorAndOpacity(ActiveDrawer == EJakLobbyDrawer::LoadGame ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim);
+	}
+	if (StudioDrawerValueText.IsValid())
+	{
+		StudioDrawerValueText->SetText(FText::FromString(ActiveDrawer == EJakLobbyDrawer::Customize ? TEXT("OPENED") : TEXT("SHOWCASE")));
+		StudioDrawerValueText->SetColorAndOpacity(ActiveDrawer == EJakLobbyDrawer::Customize ? JakTrilogyPalette::Gold : JakTrilogyPalette::AccentTeal);
 	}
 	if (OptionsDrawerValueText.IsValid())
 	{
@@ -1565,7 +1852,7 @@ void SJakTrilogyLauncher::RefreshSelectionVisuals()
 	if (OptionValueTexts[2].IsValid()) OptionValueTexts[2]->SetText(FText::FromString(kOptGradeLabels[FMath::Clamp(VisualGradeIdx, 0, 3)]));
 	if (OptionValueTexts[3].IsValid()) OptionValueTexts[3]->SetText(FText::FromString(AJakBridgeWorldManager::GetCharacterSkinLabel(Chapters[CapIdx].GameId, CharacterSkinIdx[CapIdx])));
 	if (OptionValueTexts[4].IsValid()) OptionValueTexts[4]->SetText(FText::FromString(AJakBridgeWorldManager::GetDaxterSkinLabel(Chapters[CapIdx].GameId, DaxterSkinIdx[CapIdx])));
-	if (OptionValueTexts[5].IsValid()) OptionValueTexts[5]->SetText(FText::FromString(bUseHighResEyes ? TEXT("HD Remastered") : TEXT("Live PS2 Animated")));
+	if (OptionValueTexts[5].IsValid()) OptionValueTexts[5]->SetText(FText::FromString(bUseHighResEyes ? TEXT("HD Animated") : TEXT("PS2 Classic")));
 	if (OptionValueTexts[6].IsValid()) OptionValueTexts[6]->SetText(FText::FromString(kOptHudModeLabels[FMath::Clamp(HudModeIdx, 0, 3)]));
 	if (OptionValueTexts[7].IsValid()) OptionValueTexts[7]->SetText(FText::FromString(kOptOverlayLabels[FMath::Clamp(OgOverlayModeIdx, 0, 2)]));
 	if (OptionValueTexts[8].IsValid())
@@ -1573,6 +1860,37 @@ void SJakTrilogyLauncher::RefreshSelectionVisuals()
 		OptionValueTexts[8]->SetText(FText::FromString(bDevModeEnabled ? TEXT("ON") : TEXT("OFF")));
 		OptionValueTexts[8]->SetColorAndOpacity(bDevModeEnabled ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim);
 	}
+	if (OptionValueTexts[9].IsValid())
+	{
+		OptionValueTexts[9]->SetText(FText::FromString(AJakBridgeWorldManager::GetZoomerSkinLabel(ZoomerSkinIdx)));
+	}
+
+	static const TCHAR* kStudioEcoLabels[7] = {
+		TEXT("Normal"), TEXT("Dark Jak (Horned)"), TEXT("Light Jak (Radiant)"),
+		TEXT("Blue Eco Aura"), TEXT("Red Eco Aura"), TEXT("Yellow Eco Aura"), TEXT("Green Eco Aura")
+	};
+	static const TCHAR* kStudioZoomerTestLabels[5] = {
+		TEXT("Idle Hover"), TEXT("Full Boost"), TEXT("Steer Left"), TEXT("Steer Right"), TEXT("Airbrake")
+	};
+	static const TCHAR* kStudioTodLabels[5] = {
+		TEXT("Auto"), TEXT("Dawn (6:30)"), TEXT("Noon (12:30)"), TEXT("Sunset (17:45)"), TEXT("Night (22:30)")
+	};
+	static const TCHAR* kStudioFocusLabels[3] = {
+		TEXT("All Three"), TEXT("Jak & Daxter"), TEXT("Zoomer Close-Up")
+	};
+	static const TCHAR* kStudioShortGame[4] = { TEXT("Jak 1"), TEXT("Jak II"), TEXT("Jak 3"), TEXT("Jak X") };
+	if (StudioJakSkinLabel.IsValid()) StudioJakSkinLabel->SetText(FText::FromString(kSkinRowGameNames[CapIdx]));
+	if (StudioDaxSkinLabel.IsValid()) StudioDaxSkinLabel->SetText(FText::FromString(kDaxRowGameNames[CapIdx]));
+	if (StudioValueTexts[0].IsValid()) StudioValueTexts[0]->SetText(FText::FromString(kStudioShortGame[CapIdx]));
+	if (StudioValueTexts[1].IsValid()) StudioValueTexts[1]->SetText(FText::FromString(AJakBridgeWorldManager::GetCharacterSkinLabel(Chapters[CapIdx].GameId, CharacterSkinIdx[CapIdx])));
+	if (StudioValueTexts[2].IsValid()) StudioValueTexts[2]->SetText(FText::FromString(AJakBridgeWorldManager::GetDaxterSkinLabel(Chapters[CapIdx].GameId, DaxterSkinIdx[CapIdx])));
+	if (StudioValueTexts[3].IsValid()) StudioValueTexts[3]->SetText(FText::FromString(AJakBridgeWorldManager::GetZoomerSkinLabel(ZoomerSkinIdx)));
+	if (StudioValueTexts[4].IsValid()) StudioValueTexts[4]->SetText(FText::FromString(bUseHighResEyes ? TEXT("HD Animated") : TEXT("PS2 Classic")));
+	if (StudioValueTexts[5].IsValid()) StudioValueTexts[5]->SetText(FText::FromString(kStudioEcoLabels[FMath::Clamp(StudioEcoTestIdx, 0, 6)]));
+	if (StudioValueTexts[6].IsValid()) StudioValueTexts[6]->SetText(FText::FromString(kStudioZoomerTestLabels[FMath::Clamp(StudioZoomerTestIdx, 0, 4)]));
+	if (StudioValueTexts[7].IsValid()) StudioValueTexts[7]->SetText(FText::FromString(kStudioTodLabels[FMath::Clamp(StudioTodIdx, 0, 4)]));
+	if (StudioValueTexts[8].IsValid()) StudioValueTexts[8]->SetText(FText::FromString(kStudioFocusLabels[FMath::Clamp(StudioFocusIdx, 0, 2)]));
+	if (StudioOrbitValueText.IsValid()) StudioOrbitValueText->SetText(FText::FromString(FString::Printf(TEXT("%.0f°"), StudioOrbitDeg)));
 }
 
 void SJakTrilogyLauncher::LaunchContinueTrilogy()
@@ -1581,15 +1899,53 @@ void SJakTrilogyLauncher::LaunchContinueTrilogy()
 	{
 		CampaignState = BridgeSubsystem->LoadTrilogyCampaign();
 	}
-	const EJakGameId GameToLaunch = CampaignState.bHasSavedProgress
-		? CampaignState.LastGame
-		: Chapters[FMath::Clamp(SelectedGameIdx, 0, 3)].GameId;
-	OnSelectGameDelegate.ExecuteIfBound(GameToLaunch, EJakLaunchMode::Continue, FString());
+	int32 LaunchIdx = FMath::Clamp(SelectedGameIdx, 0, 3);
+	if (CampaignState.bHasSavedProgress)
+	{
+		const int32 SavedIdx = FMath::Clamp(static_cast<int32>(CampaignState.LastGame) - 1, 0, 3);
+		if (bChapterCooked[SavedIdx])
+		{
+			LaunchIdx = SavedIdx;
+		}
+		else if (bChapterCooked[0])
+		{
+			LaunchIdx = 0;
+		}
+	}
+	if (!bChapterCooked[LaunchIdx])
+	{
+		SetupStatusMessage = TEXT("Chapter pack not installed yet. Extract Standalone_02/03/04_Chapter_*.zip from #playtest-downloads into this folder, then restart!");
+		if (SetupStatusText.IsValid()) SetupStatusText->SetText(FText::FromString(SetupStatusMessage));
+		return;
+	}
+	if (!bGameReady[LaunchIdx])
+	{
+		SelectedGameIdx = LaunchIdx;
+		SetupStatusMessage = TEXT("Select your PS2 .iso below (no OpenGOAL Launcher needed!) and click RUN SETUP.");
+		if (SetupStatusText.IsValid()) SetupStatusText->SetText(FText::FromString(SetupStatusMessage));
+		SetActiveDrawer(EJakLobbyDrawer::Setup);
+		return;
+	}
+	OnSelectGameDelegate.ExecuteIfBound(Chapters[LaunchIdx].GameId, EJakLaunchMode::Continue, FString());
 }
 
 void SJakTrilogyLauncher::ActivateRow(int32 RowIdx)
 {
-	const EJakGameId TargetGame = Chapters[FMath::Clamp(SelectedGameIdx, 0, 3)].GameId;
+	const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 3);
+	const EJakGameId TargetGame = Chapters[CapIdx].GameId;
+	if ((RowIdx == 1 || RowIdx == 3) && !bChapterCooked[CapIdx])
+	{
+		SetupStatusMessage = TEXT("Chapter pack not installed yet. Extract Standalone_02/03/04_Chapter_*.zip from #playtest-downloads into this folder, then restart!");
+		if (SetupStatusText.IsValid()) SetupStatusText->SetText(FText::FromString(SetupStatusMessage));
+		return;
+	}
+	if ((RowIdx == 1 || RowIdx == 3) && !bGameReady[CapIdx])
+	{
+		SetupStatusMessage = TEXT("Select your PS2 .iso below (no OpenGOAL Launcher needed!) and click RUN SETUP.");
+		if (SetupStatusText.IsValid()) SetupStatusText->SetText(FText::FromString(SetupStatusMessage));
+		SetActiveDrawer(EJakLobbyDrawer::Setup);
+		return;
+	}
 	switch (RowIdx)
 	{
 		case 0:
@@ -1605,12 +1961,15 @@ void SJakTrilogyLauncher::ActivateRow(int32 RowIdx)
 			OnSelectGameDelegate.ExecuteIfBound(TargetGame, EJakLaunchMode::OriginalTitle, FString());
 			break;
 		case 4:
-			SetActiveDrawer(ActiveDrawer == EJakLobbyDrawer::Options ? EJakLobbyDrawer::None : EJakLobbyDrawer::Options);
+			SetActiveDrawer(ActiveDrawer == EJakLobbyDrawer::Customize ? EJakLobbyDrawer::None : EJakLobbyDrawer::Customize);
 			break;
 		case 5:
-			SetActiveDrawer(ActiveDrawer == EJakLobbyDrawer::Setup ? EJakLobbyDrawer::None : EJakLobbyDrawer::Setup);
+			SetActiveDrawer(ActiveDrawer == EJakLobbyDrawer::Options ? EJakLobbyDrawer::None : EJakLobbyDrawer::Options);
 			break;
 		case 6:
+			SetActiveDrawer(ActiveDrawer == EJakLobbyDrawer::Setup ? EJakLobbyDrawer::None : EJakLobbyDrawer::Setup);
+			break;
+		case 7:
 			OnQuitDelegate.ExecuteIfBound();
 			break;
 		default:
@@ -1643,12 +2002,14 @@ FReply SJakTrilogyLauncher::OnKeyDown(const FGeometry& MyGeometry, const FKeyEve
 	}
 	if (Key == EKeys::Q || Key == EKeys::Gamepad_LeftShoulder)
 	{
-		CycleSelectedChapter(-1);
+		if (ActiveDrawer == EJakLobbyDrawer::Customize) AdjustStudioOrbit(-30.0f);
+		else CycleSelectedChapter(-1);
 		return FReply::Handled();
 	}
 	if (Key == EKeys::E || Key == EKeys::Gamepad_RightShoulder)
 	{
-		CycleSelectedChapter(1);
+		if (ActiveDrawer == EJakLobbyDrawer::Customize) AdjustStudioOrbit(30.0f);
+		else CycleSelectedChapter(1);
 		return FReply::Handled();
 	}
 	if (Key == EKeys::Left || Key == EKeys::A || Key == EKeys::Gamepad_DPad_Left)
@@ -1733,6 +2094,8 @@ void SJakTrilogyLauncher::LoadRemasterSettings()
 		DaxterSkinIdx[2] = FMath::Clamp(Val, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::Jak3) - 1);
 	if (Root->TryGetNumberField(TEXT("DaxterSkinJakX"), Val))
 		DaxterSkinIdx[3] = FMath::Clamp(Val, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::JakX) - 1);
+	if (Root->TryGetNumberField(TEXT("ZoomerSkinJak1"), Val))
+		ZoomerSkinIdx = FMath::Clamp(Val, 0, AJakBridgeWorldManager::GetZoomerSkinCount() - 1);
 	bool bHighRes = bUseHighResEyes;
 	if (Root->TryGetBoolField(TEXT("bUseHighResEyes"), bHighRes)) bUseHighResEyes = bHighRes;
 }
@@ -1763,6 +2126,7 @@ void SJakTrilogyLauncher::SaveRemasterSettings() const
 	Root->SetNumberField(TEXT("DaxterSkinJak2"), DaxterSkinIdx[1]);
 	Root->SetNumberField(TEXT("DaxterSkinJak3"), DaxterSkinIdx[2]);
 	Root->SetNumberField(TEXT("DaxterSkinJakX"), DaxterSkinIdx[3]);
+	Root->SetNumberField(TEXT("ZoomerSkinJak1"), ZoomerSkinIdx);
 	Root->SetBoolField(TEXT("bUseHighResEyes"), bUseHighResEyes);
 	Root->SetNumberField(TEXT("HudModeIdx"), HudModeIdx);
 	Root->SetNumberField(TEXT("OgOverlayModeIdx"), OgOverlayModeIdx);
@@ -1842,10 +2206,14 @@ FReply SJakTrilogyLauncher::HandleRunSetupClicked()
 		return FReply::Handled();
 	}
 
+	const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 3);
+	const EJakGameId SelectedGId = Chapters[CapIdx].GameId;
+	const FString GameArg = FString::Printf(TEXT(" -Game %s"), *UJakBridgeSubsystem::GetGameCliName(SelectedGId));
 	const FString Params = FString::Printf(
-		TEXT("-NoProfile -ExecutionPolicy Bypass -File \"%s\" -IsoPath \"%s\""),
+		TEXT("-NoProfile -ExecutionPolicy Bypass -File \"%s\" -IsoPath \"%s\"%s"),
 		*SetupPs1,
-		*SelectedIsoPath);
+		*SelectedIsoPath,
+		*GameArg);
 
 	uint32 ChildPid = 0;
 	SetupProcHandle = FPlatformProcess::CreateProc(

@@ -73,6 +73,83 @@ static FString NormalizeModelKey(const FString& ModelName)
 	return Key;
 }
 
+namespace
+{
+void QueryAssetsInPaths(
+	IAssetRegistry& AssetRegistry,
+	const TArray<FString>& RootPaths,
+	const TArray<FTopLevelAssetPath>& ClassPaths,
+	TArray<FAssetData>& OutAssets)
+{
+	OutAssets.Reset();
+	if (!FPlatformProperties::RequiresCookedData())
+	{
+		AssetRegistry.ScanPathsSynchronous(RootPaths, true);
+	}
+	else if (AssetRegistry.IsLoadingAssets())
+	{
+		AssetRegistry.WaitForCompletion();
+	}
+
+	FARFilter Filter;
+	for (const FString& P : RootPaths)
+	{
+		Filter.PackagePaths.Add(FName(*P));
+	}
+	Filter.bRecursivePaths = true;
+	Filter.bIncludeOnlyOnDiskAssets = false;
+	for (const FTopLevelAssetPath& C : ClassPaths)
+	{
+		Filter.ClassPaths.Add(C);
+	}
+	AssetRegistry.GetAssets(Filter, OutAssets);
+
+	if (OutAssets.IsEmpty())
+	{
+		TArray<FString> LowerPrefixes;
+		LowerPrefixes.Reserve(RootPaths.Num());
+		for (const FString& P : RootPaths)
+		{
+			FString Low = P.ToLower();
+			if (!Low.EndsWith(TEXT("/")))
+			{
+				Low += TEXT("/");
+			}
+			LowerPrefixes.Add(MoveTemp(Low));
+		}
+
+		TArray<FAssetData> AllAssets;
+		AssetRegistry.GetAllAssets(AllAssets, false);
+		UE_LOG(LogJakBridge, Log, TEXT("[AssetQuery] FARFilter returned 0; scanning %d AssetRegistry entries directly."), AllAssets.Num());
+		for (const FAssetData& AD : AllAssets)
+		{
+			if (!ClassPaths.Contains(AD.AssetClassPath))
+			{
+				continue;
+			}
+			const FString PkgLow = AD.PackageName.ToString().ToLower();
+			for (const FString& Pref : LowerPrefixes)
+			{
+				if (PkgLow.StartsWith(Pref))
+				{
+					OutAssets.Add(AD);
+					break;
+				}
+			}
+		}
+	}
+
+	if (FPlatformProperties::RequiresCookedData() && OutAssets.Num() > 0)
+	{
+		// Filter out assets belonging to unmounted optional chapter chunks (pakchunk2/3/4)
+		OutAssets.RemoveAllSwap([](const FAssetData& AD)
+		{
+			return !FPackageName::DoesPackageExist(AD.PackageName.ToString());
+		});
+	}
+}
+} // namespace
+
 void AJakBridgeWorldManager::ResolveDefaultAssets()
 {
 	FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
@@ -86,20 +163,11 @@ void AJakBridgeWorldManager::ResolveDefaultAssets()
 		const FString MercRoot = FString::Printf(TEXT("/Game/%s/MercActors"), *GameNs);
 		const FString SearchPrefix = FString::Printf(TEXT("/game/%s/mercactors/"), *GameNs.ToLower());
 
-		TArray<FString> ScanPaths = { MercRoot };
-		AssetRegistry.ScanPathsSynchronous(ScanPaths, true);
-
-		FARFilter Filter;
-		Filter.PackagePaths.Add(FName(*MercRoot));
-		Filter.bRecursivePaths = true;
-		Filter.ClassPaths.Add(USkeletalMesh::StaticClass()->GetClassPathName());
-		Filter.ClassPaths.Add(UStaticMesh::StaticClass()->GetClassPathName());
-
-		TArray<FAssetData> Assets;
-		AssetRegistry.GetAssets(Filter, Assets);
-
 		const FTopLevelAssetPath SkelClassPath = USkeletalMesh::StaticClass()->GetClassPathName();
 		const FTopLevelAssetPath StatClassPath = UStaticMesh::StaticClass()->GetClassPathName();
+
+		TArray<FAssetData> Assets;
+		QueryAssetsInPaths(AssetRegistry, { MercRoot }, { SkelClassPath, StatClassPath }, Assets);
 
 		for (const FAssetData& AssetData : Assets)
 		{
@@ -141,24 +209,12 @@ void AJakBridgeWorldManager::ResolveDefaultAssets()
 		TEXT("/Game/Props"),
 		TEXT("/Game/MercActors")
 	};
-	AssetRegistry.ScanPathsSynchronous(ScanPaths, true);
-
-	FARFilter Filter;
-	Filter.PackagePaths.Add(FName(TEXT("/Game/Characters")));
-	Filter.PackagePaths.Add(FName(TEXT("/Game/NPCs")));
-	Filter.PackagePaths.Add(FName(TEXT("/Game/Collectables")));
-	Filter.PackagePaths.Add(FName(TEXT("/Game/RiggedProps")));
-	Filter.PackagePaths.Add(FName(TEXT("/Game/Props")));
-	Filter.PackagePaths.Add(FName(TEXT("/Game/MercActors")));
-	Filter.bRecursivePaths = true;
-	Filter.ClassPaths.Add(USkeletalMesh::StaticClass()->GetClassPathName());
-	Filter.ClassPaths.Add(UStaticMesh::StaticClass()->GetClassPathName());
-
-	TArray<FAssetData> Assets;
-	AssetRegistry.GetAssets(Filter, Assets);
 
 	const FTopLevelAssetPath SkelClassPath = USkeletalMesh::StaticClass()->GetClassPathName();
 	const FTopLevelAssetPath StatClassPath = UStaticMesh::StaticClass()->GetClassPathName();
+
+	TArray<FAssetData> Assets;
+	QueryAssetsInPaths(AssetRegistry, ScanPaths, { SkelClassPath, StatClassPath }, Assets);
 
 	for (const FAssetData& AssetData : Assets)
 	{
@@ -655,7 +711,9 @@ void AJakBridgeWorldManager::BeginPlay()
 					FRotator(-42.0f, 55.0f, 0.0f),
 					MoonParams))
 			{
+#if WITH_EDITOR
 				Moon->SetActorLabel(TEXT("Jak_MoonLight"));
+#endif
 				if (UDirectionalLightComponent* MC = Cast<UDirectionalLightComponent>(Moon->GetLightComponent()))
 				{
 					MC->SetMobility(EComponentMobility::Movable);
@@ -905,6 +963,10 @@ void AJakBridgeWorldManager::LoadCharacterSettingsFromJson()
 	{
 		DaxterSkinIdx[3] = FMath::Clamp(Val, 0, GetDaxterSkinCount(EJakGameId::JakX) - 1);
 	}
+	if (Root->TryGetNumberField(TEXT("ZoomerSkinJak1"), Val))
+	{
+		ZoomerSkinIdx = FMath::Clamp(Val, 0, GetZoomerSkinCount() - 1);
+	}
 	bool bHighRes = true;
 	if (Root->TryGetBoolField(TEXT("bUseHighResEyes"), bHighRes))
 	{
@@ -913,9 +975,10 @@ void AJakBridgeWorldManager::LoadCharacterSettingsFromJson()
 	const int32 ActiveIdx = FMath::Clamp(static_cast<int32>(ActiveGameId) - 1, 0, 3);
 	bUseAuthenticCharacters = (CharacterSkinIdx[ActiveIdx] == GetCharacterSkinCount(ActiveGameId) - 1);
 	bUserAuthenticCharsPref = bUseAuthenticCharacters;
-	UE_LOG(LogJakBridge, Log, TEXT("[Settings] Loaded character skins: Jak=%d/%d/%d/%d | Daxter=%d/%d/%d/%d | HighResEyes=%d"),
+	UE_LOG(LogJakBridge, Log, TEXT("[Settings] Loaded character skins: Jak=%d/%d/%d/%d | Daxter=%d/%d/%d/%d | Zoomer=%d | HighResEyes=%d"),
 		CharacterSkinIdx[0], CharacterSkinIdx[1], CharacterSkinIdx[2], CharacterSkinIdx[3],
 		DaxterSkinIdx[0], DaxterSkinIdx[1], DaxterSkinIdx[2], DaxterSkinIdx[3],
+		ZoomerSkinIdx,
 		bUseHighResEyes ? 1 : 0);
 }
 
@@ -938,19 +1001,10 @@ void AJakBridgeWorldManager::ScanCharacterSkinAssets()
 		TEXT("/Game/JakX/MercActors/jak"),
 		TEXT("/Game/JakX/MercActors/jakb"),
 		TEXT("/Game/JakX/MercActors/jakc"),
+		TEXT("/Game/Vehicles/ZoomerSkins"),
 	};
-	AssetRegistry.ScanPathsSynchronous(ScanPaths, true);
-
-	FARFilter Filter;
-	for (const FString& P : ScanPaths)
-	{
-		Filter.PackagePaths.Add(FName(*P));
-	}
-	Filter.bRecursivePaths = true;
-	Filter.ClassPaths.Add(USkeletalMesh::StaticClass()->GetClassPathName());
-
 	TArray<FAssetData> Assets;
-	AssetRegistry.GetAssets(Filter, Assets);
+	QueryAssetsInPaths(AssetRegistry, ScanPaths, { USkeletalMesh::StaticClass()->GetClassPathName() }, Assets);
 
 	const FString SkinRoots[] = {
 		TEXT("/game/characters/skins/jak1_jakonehighres"),
@@ -962,6 +1016,9 @@ void AJakBridgeWorldManager::ScanCharacterSkinAssets()
 		TEXT("/game/characters/skins/jak3_authentic_jakb_c"),
 		TEXT("/game/characters/skins/jak3_authentic_daxter"),
 		TEXT("/game/characters/skins/jakx_authentic_jakd"),
+		TEXT("/game/characters/skins/jakx_jak1onjakd"),
+		TEXT("/game/characters/skins/jakx_jak2onjakd"),
+		TEXT("/game/characters/skins/jakx_jak3onjakd"),
 		TEXT("/game/characters/skins/jak1_daxterjakxpants"),
 		TEXT("/game/characters/skins/jak2_daxterjakxpants"),
 		TEXT("/game/characters/skins/jak3_daxterjakxpants"),
@@ -978,6 +1035,13 @@ void AJakBridgeWorldManager::ScanCharacterSkinAssets()
 		TEXT("/game/jakx/mercactors/jak/"),
 		TEXT("/game/jakx/mercactors/jakb/"),
 		TEXT("/game/jakx/mercactors/jakc/"),
+		TEXT("/game/vehicles/zoomerskins/jak2_bikea"),
+		TEXT("/game/vehicles/zoomerskins/jak2_bikeb"),
+		TEXT("/game/vehicles/zoomerskins/jak2_bikec"),
+		TEXT("/game/vehicles/zoomerskins/jak2_crimsonbike"),
+		TEXT("/game/vehicles/zoomerskins/jak2_racebikea"),
+		TEXT("/game/vehicles/zoomerskins/jak2_racebikeb"),
+		TEXT("/game/vehicles/zoomerskins/jak2_racebikec"),
 	};
 
 	for (const FAssetData& AD : Assets)
@@ -1043,6 +1107,20 @@ USkeletalMesh* AJakBridgeWorldManager::ResolveSkinOverrideMesh(EJakGameId Game, 
 				if (DaxIdx == 1) TargetRoot = TEXT("/game/characters/skins/jak1_daxterjakxpants");
 				else if (DaxIdx == 2) TargetRoot = TEXT("/game/characters/authenticdaxter");
 			}
+			else if (KeyLow == TEXT("racer") && ZoomerSkinIdx > 0)
+			{
+				static const TCHAR* kZoomerRoots[8] = {
+					nullptr,
+					TEXT("/game/vehicles/zoomerskins/jak2_bikea"),
+					TEXT("/game/vehicles/zoomerskins/jak2_bikeb"),
+					TEXT("/game/vehicles/zoomerskins/jak2_bikec"),
+					TEXT("/game/vehicles/zoomerskins/jak2_crimsonbike"),
+					TEXT("/game/vehicles/zoomerskins/jak2_racebikea"),
+					TEXT("/game/vehicles/zoomerskins/jak2_racebikeb"),
+					TEXT("/game/vehicles/zoomerskins/jak2_racebikec"),
+				};
+				TargetRoot = kZoomerRoots[FMath::Clamp(ZoomerSkinIdx, 0, 7)];
+			}
 			break;
 		case EJakGameId::Jak2:
 			if ((KeyLow == TEXT("jakb") || KeyLow == TEXT("jak-highres")) && SkinIdx > 0)
@@ -1073,9 +1151,9 @@ USkeletalMesh* AJakBridgeWorldManager::ResolveSkinOverrideMesh(EJakGameId Game, 
 		case EJakGameId::JakX:
 			if ((KeyLow == TEXT("jakd") || KeyLow == TEXT("jakd-hr-cred")) && SkinIdx > 0)
 			{
-				if (SkinIdx == 1) TargetRoot = TEXT("/game/jakx/mercactors/jak");
-				else if (SkinIdx == 2) TargetRoot = TEXT("/game/jakx/mercactors/jakb");
-				else if (SkinIdx == 3) TargetRoot = TEXT("/game/jakx/mercactors/jakc");
+				if (SkinIdx == 1) TargetRoot = TEXT("/game/characters/skins/jakx_jak1onjakd");
+				else if (SkinIdx == 2) TargetRoot = TEXT("/game/characters/skins/jakx_jak2onjakd");
+				else if (SkinIdx == 3) TargetRoot = TEXT("/game/characters/skins/jakx_jak3onjakd");
 				else if (SkinIdx == 4) TargetRoot = TEXT("/game/characters/skins/jakx_authentic_jakd");
 			}
 			else if ((KeyLow == TEXT("daxter") || KeyLow == TEXT("daxter-highres")) && DaxIdx > 0)
@@ -1127,7 +1205,7 @@ static bool IsSwappableCharacterKey(EJakGameId Game, const FString& NormKey)
 	switch (Game)
 	{
 		case EJakGameId::Jak1:
-			return NormKey == TEXT("eichar") || NormKey == TEXT("sidekick");
+			return NormKey == TEXT("eichar") || NormKey == TEXT("sidekick") || NormKey == TEXT("racer");
 		case EJakGameId::Jak2:
 			return NormKey == TEXT("jakb") || NormKey == TEXT("jak-highres") || NormKey == TEXT("daxter") || NormKey == TEXT("daxter-highres");
 		case EJakGameId::Jak3:
@@ -1179,6 +1257,10 @@ void AJakBridgeWorldManager::ApplyCharacterSkinToActiveAndPooledActors(EJakGameI
 			if (TargetSkel)
 			{
 				Visual->ConfigureModel(Visual->GetModelName(), TargetSkel, nullptr);
+				if (Game == EJakGameId::Jak1 && NormKey == TEXT("racer"))
+				{
+					Visual->SetZoomerSkinIndex(ZoomerSkinIdx);
+				}
 				SwappedCount++;
 				UE_LOG(LogJakBridge, Log, TEXT("[Skins] Swapped actor '%s' (game=%d skin=%d '%s') -> %s"),
 					*Visual->GetModelName(), static_cast<int32>(Game), SkinIdx,
@@ -1246,6 +1328,77 @@ int32 AJakBridgeWorldManager::GetDaxterSkinForGame(EJakGameId Game) const
 {
 	const int32 GameIdx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 3);
 	return FMath::Clamp(DaxterSkinIdx[GameIdx], 0, GetDaxterSkinCount(Game) - 1);
+}
+
+int32 AJakBridgeWorldManager::GetZoomerSkinCount()
+{
+	return 8;
+}
+
+FString AJakBridgeWorldManager::GetZoomerSkinLabel(int32 SkinIdx)
+{
+	switch (FMath::Clamp(SkinIdx, 0, 7))
+	{
+		case 0: return TEXT("Classic Jak 1 Zoomer");
+		case 1: return TEXT("Jak II Civilian (Bike A)");
+		case 2: return TEXT("Jak II Twin-Seat (Bike B)");
+		case 3: return TEXT("Jak II Sport (Bike C)");
+		case 4: return TEXT("Jak II Krimzon Guard");
+		case 5: return TEXT("Jak II Class 3 Racer");
+		case 6: return TEXT("Jak II Class 2 Racer");
+		case 7: return TEXT("Jak II Class 1 Racer");
+		default: return TEXT("Classic Jak 1 Zoomer");
+	}
+}
+
+void AJakBridgeWorldManager::SetZoomerSkin(int32 SkinIdx)
+{
+	const int32 Clamped = FMath::Clamp(SkinIdx, 0, GetZoomerSkinCount() - 1);
+	if (ZoomerSkinIdx == Clamped)
+	{
+		return;
+	}
+	ZoomerSkinIdx = Clamped;
+	LastPreviewZoomerSkinConfigured = -1;
+	UE_LOG(LogJakBridge, Log, TEXT("[Skins] SetZoomerSkin(%d '%s')"), Clamped, *GetZoomerSkinLabel(Clamped));
+	ApplyCharacterSkinToActiveAndPooledActors(EJakGameId::Jak1);
+}
+
+void AJakBridgeWorldManager::SetLobbyStudioMode(bool bEnabled)
+{
+	if (bLobbyStudioMode == bEnabled)
+	{
+		return;
+	}
+	bLobbyStudioMode = bEnabled;
+	if (!bLobbyStudioMode)
+	{
+		LobbyStudioEcoTestIdx = 0;
+		LobbyStudioZoomerTestIdx = 0;
+		LobbyStudioTimeOfDayIdx = 0;
+		LastAppliedTodHour = -100.0f;
+	}
+	else
+	{
+		LastPreviewZoomerSkinConfigured = -1;
+	}
+	UE_LOG(LogJakBridge, Log, TEXT("[LobbyStudio] Mode=%d"), bLobbyStudioMode ? 1 : 0);
+}
+
+void AJakBridgeWorldManager::SetLobbyStudioEcoTest(int32 EcoTestIdx)
+{
+	LobbyStudioEcoTestIdx = FMath::Clamp(EcoTestIdx, 0, 6);
+}
+
+void AJakBridgeWorldManager::SetLobbyStudioZoomerTest(int32 ZoomerTestIdx)
+{
+	LobbyStudioZoomerTestIdx = FMath::Clamp(ZoomerTestIdx, 0, 4);
+}
+
+void AJakBridgeWorldManager::SetLobbyStudioTimeOfDay(int32 TodPresetIdx)
+{
+	LobbyStudioTimeOfDayIdx = FMath::Clamp(TodPresetIdx, 0, 4);
+	LastAppliedTodHour = -100.0f;
 }
 
 void AJakBridgeWorldManager::SetUseHighResEyes(bool bEnable)
@@ -2846,6 +2999,10 @@ void AJakBridgeWorldManager::ResetForGameSwitch(EJakGameId NewGameId)
 	{
 		ZoomerBoatActor->SetActorHiddenInGame(true);
 	}
+	if (LobbyPreviewZoomer)
+	{
+		LobbyPreviewZoomer->SetActorHiddenInGame(true);
+	}
 
 	UWorld* World = GetWorld();
 	for (const auto& Pair : StreamedLevels)
@@ -2907,7 +3064,13 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 	SyncStreamingLevels(Frame);
 	UpdateLobbyMusic(Bridge, DeltaTime);
 	UpdateBiomeAtmosphere(Frame);
-	UpdateSunFromTimeOfDay(Frame.world.time_of_day);
+	float EffectiveTodHour = Frame.world.time_of_day;
+	if (Bridge->IsAmbientLauncherMode() && bLobbyStudioMode && LobbyStudioTimeOfDayIdx > 0)
+	{
+		static const float kStudioTodHours[5] = { 10.5f, 6.5f, 12.5f, 17.8f, 22.5f };
+		EffectiveTodHour = kStudioTodHours[FMath::Clamp(LobbyStudioTimeOfDayIdx, 0, 4)];
+	}
+	UpdateSunFromTimeOfDay(EffectiveTodHour);
 
 	const bool bDebugBones = (CVarJakDebugBones.GetValueOnGameThread() != 0);
 	const uint32 ActorCount = FMath::Min(Frame.actor_count, JAK_BRIDGE_MAX_ACTORS);
@@ -2932,6 +3095,7 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 
 	UTexture2D* LiveEyeAtlas = Bridge->GetLiveEyeAtlasTexture();
 	const uint64 ValidEyesMask = Bridge->GetValidEyesMask();
+	const JakBridgeEyeSlotAnim* LiveEyeAnims = Bridge->GetLiveEyeSlotAnims();
 
 	// Optional CLI test override (-JakForceEcoForm=dark|light) for automated Dark/Light Jak QA
 	uint32 EffTrilogyFlags = Frame.world.active_trilogy_flags;
@@ -2960,6 +3124,21 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 		EffTrilogyFlags |= JAK_TRILOGY_FLAG_LIGHT_JAK;
 		EffLightMorph = 1.0f;
 	}
+	if (Bridge->IsAmbientLauncherMode() && bLobbyStudioMode)
+	{
+		if (LobbyStudioEcoTestIdx == 1)
+		{
+			EffTrilogyFlags |= JAK_TRILOGY_FLAG_DARK_JAK;
+			EffDarkMorph = 1.0f;
+			EffLightMorph = 0.0f;
+		}
+		else if (LobbyStudioEcoTestIdx == 2)
+		{
+			EffTrilogyFlags |= JAK_TRILOGY_FLAG_LIGHT_JAK;
+			EffLightMorph = 1.0f;
+			EffDarkMorph = 0.0f;
+		}
+	}
 	const bool bDarkNow = ((EffTrilogyFlags & (JAK_TRILOGY_FLAG_DARK_JAK | JAK_TRILOGY_FLAG_DARK_SURGE)) != 0) || (EffDarkMorph >= 0.5f);
 	const bool bLightNow = !bDarkNow && (((EffTrilogyFlags & (JAK_TRILOGY_FLAG_LIGHT_JAK | JAK_TRILOGY_FLAG_LIGHT_GLIDE | JAK_TRILOGY_FLAG_LIGHT_FREEZE)) != 0) || (EffLightMorph >= 0.5f));
 	const uint8 DesiredEcoForm = bDarkNow ? 1 : (bLightNow ? 2 : 0);
@@ -2970,6 +3149,133 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			static_cast<int32>(ActiveGameId), static_cast<int32>(CurrentEcoForm), EffDarkMorph, EffLightMorph, EffTrilogyFlags);
 		ApplyCharacterSkinToActiveAndPooledActors(ActiveGameId);
 	}
+
+	bHasLiveRacer = false;
+	bIsRidingZoomerLive = false;
+	FVector ZoomerRiderWorldDelta = FVector::ZeroVector;
+	if (ActiveGameId == EJakGameId::Jak1 && !Bridge->IsAmbientLauncherMode())
+	{
+		const float Dt = World ? FMath::Clamp(World->GetDeltaSeconds(), 0.001f, 0.1f) : (1.0f / 60.0f);
+		const JakBridgeActor* RacerActor = nullptr;
+		const JakBridgeActor* JakActor = nullptr;
+		for (uint32 j = 0; j < ActorCount; ++j)
+		{
+			const JakBridgeActor& A = Frame.actors[j];
+			if ((A.flags & JAK_ACTOR_HUD_SPACE) != 0 || (A.flags & JAK_ACTOR_WORLD_BONES) == 0 || A.bone_count <= 3)
+			{
+				continue;
+			}
+			const FString K = NormalizeModelKey(UTF8_TO_TCHAR(A.model_name));
+			if (!RacerActor && K == TEXT("racer"))
+			{
+				RacerActor = &A;
+			}
+			else if (!JakActor && K == TEXT("eichar"))
+			{
+				JakActor = &A;
+			}
+			if (RacerActor && JakActor)
+			{
+				break;
+			}
+		}
+
+		bool bRidingZoomer = false;
+		FTransform RacerRootXf = FTransform::Identity;
+		if (RacerActor && static_cast<uint32>(RacerActor->bone_offset) + 3u < BonePoolUsed)
+		{
+			auto BlendActorRoot = [&](const JakBridgeActor* A) -> FTransform
+			{
+				const FTransform CurrXf = FJakCoordMath::GoalMat4ToUETransform(Frame.bone_pool[A->bone_offset + 3]);
+				if (bHasPrevValid && Alpha < 0.999f)
+				{
+					if (const uint32* PrevIdx = PrevActorById.Find(A->actor_id))
+					{
+						const JakBridgeActor& PA = PrevFrame.actors[*PrevIdx];
+						if (PA.bone_count == A->bone_count && (PA.flags & JAK_ACTOR_WORLD_BONES) != 0 &&
+							static_cast<uint32>(PA.bone_offset) + 3u < PrevBonePoolUsed)
+						{
+							const FTransform PrevXf = FJakCoordMath::GoalMat4ToUETransform(PrevFrame.bone_pool[PA.bone_offset + 3]);
+							if (FVector::DistSquared(PrevXf.GetLocation(), CurrXf.GetLocation()) < (250.0 * 250.0))
+							{
+								FQuat Q = FQuat::Slerp(PrevXf.GetRotation(), CurrXf.GetRotation(), Alpha);
+								Q.Normalize();
+								return FTransform(Q, FMath::Lerp(PrevXf.GetLocation(), CurrXf.GetLocation(), Alpha), FVector::OneVector);
+							}
+						}
+					}
+				}
+				return CurrXf;
+			};
+
+			RacerRootXf = FJakCoordMath::RacerBone3ToUprightBikeXf(BlendActorRoot(RacerActor));
+			LastRacerRootXf = RacerRootXf;
+			const float* RT = Frame.bone_pool[RacerActor->bone_offset + 3].m[3];
+			LastRacerGoalMeters = FVector(RT[0] / 4096.0f, RT[1] / 4096.0f, RT[2] / 4096.0f);
+			bHasLiveRacer = true;
+
+			if (JakActor && static_cast<uint32>(JakActor->bone_offset) + 3u < BonePoolUsed)
+			{
+				const FTransform JakRootXf = BlendActorRoot(JakActor);
+				const FVector LocalJak = RacerRootXf.InverseTransformPosition(JakRootXf.GetLocation());
+				const FVector RacerFwd = RacerRootXf.GetRotation().GetAxisY().GetSafeNormal2D();
+				const FVector JakFwd = JakRootXf.GetRotation().GetAxisY().GetSafeNormal2D();
+				const float FwdDot = FVector::DotProduct(RacerFwd, JakFwd);
+				bRidingZoomer = (FMath::Abs(LocalJak.X) < 85.0f && LocalJak.Y >= -160.0f && LocalJak.Y <= 40.0f &&
+					LocalJak.Z >= -80.0f && LocalJak.Z <= 95.0f && FwdDot > 0.55f);
+				LastRidingDebug = FString::Printf(
+					TEXT("LocalJak=(%.1f,%.1f,%.1f) Dot=%.2f RPos=(%.0f,%.0f,%.0f) JPos=(%.0f,%.0f,%.0f) riding=%d"),
+					LocalJak.X, LocalJak.Y, LocalJak.Z, FwdDot,
+					RacerRootXf.GetLocation().X, RacerRootXf.GetLocation().Y, RacerRootXf.GetLocation().Z,
+					JakRootXf.GetLocation().X, JakRootXf.GetLocation().Y, JakRootXf.GetLocation().Z,
+					bRidingZoomer ? 1 : 0);
+			}
+			else
+			{
+				LastRidingDebug = TEXT("NoJakActor");
+			}
+		}
+
+		bIsRidingZoomerLive = bRidingZoomer;
+		if (ZoomerSkinIdx > 0)
+		{
+			ZoomerRiderBlendAlpha = FMath::FInterpTo(ZoomerRiderBlendAlpha, bRidingZoomer ? 1.0f : 0.0f, Dt, 14.0f);
+			if (RacerActor && ZoomerRiderBlendAlpha > 0.001f)
+			{
+				const FVector LocalRiderOff = AJakBridgeActorVisual::GetZoomerRiderOffsetUE(ZoomerSkinIdx) * ZoomerRiderBlendAlpha;
+				ZoomerRiderWorldDelta = RacerRootXf.GetRotation().RotateVector(LocalRiderOff);
+			}
+		}
+		else
+		{
+			ZoomerRiderBlendAlpha = 0.0f;
+		}
+	}
+	else
+	{
+		ZoomerRiderBlendAlpha = 0.0f;
+	}
+
+	const bool bUseJak2PilotPose = (ActiveGameId == EJakGameId::Jak1 && !Bridge->IsAmbientLauncherMode() &&
+		ZoomerSkinIdx > 0 && ZoomerRiderBlendAlpha > 0.001f && bHasLiveRacer &&
+		AJakBridgeActorVisual::HasZoomerPilotPose(ZoomerSkinIdx));
+	float LiveZoomerSteering = 0.0f;
+	if (bUseJak2PilotPose)
+	{
+		for (const auto& Pair : ActiveActors)
+		{
+			if (Pair.Value && Pair.Value->GetZoomerSkinIndex() == ZoomerSkinIdx &&
+				Pair.Value->GetModelName().StartsWith(TEXT("racer"), ESearchCase::IgnoreCase))
+			{
+				LiveZoomerSteering = Pair.Value->GetLastZoomerSteering();
+				break;
+			}
+		}
+	}
+	bool bHasPilotChestDelta = false;
+	FTransform OldJakChestWorldXf = FTransform::Identity;
+	FTransform NewJakChestWorldXf = FTransform::Identity;
+	AJakBridgeActorVisual* SidekickVisualThisFrame = nullptr;
 
 	for (uint32 i = 0; i < ActorCount; ++i)
 	{
@@ -3014,11 +3320,31 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			UStaticMesh* Stat = nullptr;
 			ResolveModelMeshes(NormKey, Skel, Stat);
 			Visual->ConfigureModel(ModelName, Skel, Stat);
+			if (ActiveGameId == EJakGameId::Jak1 && NormKey == TEXT("racer"))
+			{
+				Visual->SetZoomerSkinIndex(ZoomerSkinIdx);
+			}
 			ActiveActors.Add(ActorData.actor_id, Visual);
 		}
-		else if (Visual->IsHidden())
+		else
 		{
-			Visual->SetActorHiddenInGame(false);
+			if (NormalizeModelKey(Visual->GetModelName()) != NormKey)
+			{
+				USkeletalMesh* Skel = nullptr;
+				UStaticMesh* Stat = nullptr;
+				ResolveModelMeshes(NormKey, Skel, Stat);
+				UE_LOG(LogJakBridge, Log, TEXT("[World] Live model swap actor_id=0x%x '%s' -> '%s'"),
+					ActorData.actor_id, *Visual->GetModelName(), *ModelName);
+				Visual->ConfigureModel(ModelName, Skel, Stat);
+				if (ActiveGameId == EJakGameId::Jak1 && NormKey == TEXT("racer"))
+				{
+					Visual->SetZoomerSkinIndex(ZoomerSkinIdx);
+				}
+			}
+			if (Visual->IsHidden())
+			{
+				Visual->SetActorHiddenInGame(false);
+			}
 		}
 
 		const JakBridgeActor* PrevActorPtr = nullptr;
@@ -3044,16 +3370,68 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			bDebugBones,
 			LiveEyeAtlas,
 			ValidEyesMask,
-			bUseHighResEyes);
+			bUseHighResEyes,
+			LiveEyeAnims);
+		if (bUseJak2PilotPose && NormKey == TEXT("eichar"))
+		{
+			bHasPilotChestDelta = Visual->ApplyZoomerPilotPoseOverride(
+				ZoomerSkinIdx,
+				LastRacerRootXf,
+				LiveZoomerSteering,
+				ZoomerRiderBlendAlpha,
+				&OldJakChestWorldXf,
+				&NewJakChestWorldXf);
+		}
+		else if (bUseJak2PilotPose && NormKey == TEXT("sidekick"))
+		{
+			SidekickVisualThisFrame = Visual;
+		}
+		else if (!ZoomerRiderWorldDelta.IsNearlyZero() && (NormKey == TEXT("eichar") || NormKey == TEXT("sidekick")))
+		{
+			Visual->AddActorWorldOffset(ZoomerRiderWorldDelta);
+		}
 		Visual->ApplyLiveCarTextures(Bridge, UTF8_TO_TCHAR(ActorData.level_name));
 
 		if (NormKey == TEXT("eichar") || NormKey == TEXT("jakb") || NormKey == TEXT("jakb-c") ||
 			NormKey == TEXT("jakb-normal") || NormKey == TEXT("jak-highres") ||
-			NormKey == TEXT("jakc-highres") || NormKey == TEXT("darkjak-highres"))
+			NormKey == TEXT("jakc-highres") || NormKey == TEXT("jakd") || NormKey == TEXT("jakd-hr-cred") ||
+			NormKey == TEXT("darkjak-highres"))
 		{
-			Visual->UpdateEcoGlow(Frame.world.eco_type, Frame.world.eco_level, Frame.world.dark_eco, Frame.world.light_eco, Frame.world.gun_type);
-			Visual->UpdateTrilogyPowerGlow(EffTrilogyFlags);
-			Visual->UpdateEcoTransformVisuals(EffDarkMorph, EffLightMorph, EffTrilogyFlags);
+			if (Bridge->IsAmbientLauncherMode() && bLobbyStudioMode)
+			{
+				uint8 StudioEcoType = JAK_ECO_NONE;
+				float StudioEcoLvl = 0.0f;
+				float StudioDark = 0.0f;
+				float StudioLight = 0.0f;
+				switch (LobbyStudioEcoTestIdx)
+				{
+					case 1: StudioEcoType = JAK_ECO_DARK;   StudioEcoLvl = 1.0f; StudioDark = 1.0f; break;
+					case 2: StudioEcoType = JAK_ECO_NONE;   StudioEcoLvl = 0.0f; StudioLight = 1.0f; break;
+					case 3: StudioEcoType = JAK_ECO_BLUE;   StudioEcoLvl = 1.0f; break;
+					case 4: StudioEcoType = JAK_ECO_RED;    StudioEcoLvl = 1.0f; break;
+					case 5: StudioEcoType = JAK_ECO_YELLOW; StudioEcoLvl = 1.0f; break;
+					case 6: StudioEcoType = JAK_ECO_GREEN;  StudioEcoLvl = 1.0f; break;
+					default: break;
+				}
+				Visual->UpdateEcoGlow(StudioEcoType, StudioEcoLvl, StudioDark, StudioLight, 0);
+				Visual->UpdateTrilogyPowerGlow(EffTrilogyFlags);
+				Visual->UpdateEcoTransformVisuals(EffDarkMorph, EffLightMorph, EffTrilogyFlags);
+			}
+			else
+			{
+				Visual->UpdateEcoGlow(Frame.world.eco_type, Frame.world.eco_level, Frame.world.dark_eco, Frame.world.light_eco, Frame.world.gun_type);
+				Visual->UpdateTrilogyPowerGlow(EffTrilogyFlags);
+				Visual->UpdateEcoTransformVisuals(EffDarkMorph, EffLightMorph, EffTrilogyFlags);
+			}
+		}
+	}
+
+	if (bHasPilotChestDelta && SidekickVisualThisFrame)
+	{
+		const FVector ChestDelta = NewJakChestWorldXf.GetLocation() - OldJakChestWorldXf.GetLocation();
+		if (!ChestDelta.IsNearlyZero())
+		{
+			SidekickVisualThisFrame->AddActorWorldOffset(ChestDelta);
 		}
 	}
 
@@ -3097,6 +3475,7 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 	UpdateEcoSprites(Frame);
 	UpdateRiftGate(Frame, DeltaTime);
 	UpdateZoomerBoatVisual(Frame);
+	UpdateLobbyStudioPreview(Frame, DeltaTime);
 
 	if (AutoVerifyBoatMode > 0)
 	{
@@ -3498,4 +3877,203 @@ void AJakBridgeWorldManager::UpdateZoomerBoatVisual(const JakBridgeFrameSlot& Fr
 		const FRotator BoatRot = FMatrix(OrthoRight, Fwd, UpTilted, FVector::ZeroVector).Rotator();
 		ZoomerBoatActor->SetActorLocationAndRotation(JakUE + FVector(0.0f, 0.0f, -65.0f), BoatRot);
 	}
+}
+
+void AJakBridgeWorldManager::UpdateLobbyStudioPreview(const JakBridgeFrameSlot& Frame, float DeltaTime)
+{
+	UWorld* World = GetWorld();
+	UGameInstance* GI = GetGameInstance();
+	UJakBridgeSubsystem* Bridge = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+	if (!World || !Bridge)
+	{
+		return;
+	}
+
+	const bool bActive = Bridge->IsAmbientLauncherMode() && bLobbyStudioMode;
+	if (!bActive)
+	{
+		if (LobbyPreviewZoomer)
+		{
+			LobbyPreviewZoomer->SetActorHiddenInGame(true);
+		}
+		if (bLobbyStudioWasActive)
+		{
+			bLobbyStudioWasActive = false;
+			LastAppliedTodHour = -100.0f;
+			if (CurrentEcoForm != 0)
+			{
+				CurrentEcoForm = 0;
+				ApplyCharacterSkinToActiveAndPooledActors(ActiveGameId);
+			}
+		}
+		return;
+	}
+
+	bLobbyStudioWasActive = true;
+	LobbyStudioTimeSec += FMath::Clamp(DeltaTime, 0.0f, 0.1f);
+
+	if (!LobbyPreviewZoomer)
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		LobbyPreviewZoomer = World->SpawnActor<AJakBridgeActorVisual>(AJakBridgeActorVisual::StaticClass(), FTransform::Identity, SpawnParams);
+		LastPreviewZoomerSkinConfigured = -1;
+	}
+	if (!LobbyPreviewZoomer)
+	{
+		return;
+	}
+
+	if (LastPreviewZoomerSkinConfigured != ZoomerSkinIdx)
+	{
+		ScanCharacterSkinAssets();
+		USkeletalMesh* ZoomerSkel = nullptr;
+		if (ZoomerSkinIdx > 0)
+		{
+			static const TCHAR* kZoomerRoots[8] = {
+				nullptr,
+				TEXT("/game/vehicles/zoomerskins/jak2_bikea"),
+				TEXT("/game/vehicles/zoomerskins/jak2_bikeb"),
+				TEXT("/game/vehicles/zoomerskins/jak2_bikec"),
+				TEXT("/game/vehicles/zoomerskins/jak2_crimsonbike"),
+				TEXT("/game/vehicles/zoomerskins/jak2_racebikea"),
+				TEXT("/game/vehicles/zoomerskins/jak2_racebikeb"),
+				TEXT("/game/vehicles/zoomerskins/jak2_racebikec"),
+			};
+			const FString RootKey(kZoomerRoots[FMath::Clamp(ZoomerSkinIdx, 0, 7)]);
+			if (TObjectPtr<USkeletalMesh>* Cached = SkinOverrideSkelCache.Find(RootKey))
+			{
+				ZoomerSkel = Cached->Get();
+			}
+			else if (const FSoftObjectPath* FoundPath = SkinFolderToSkelPath.Find(RootKey))
+			{
+				ZoomerSkel = Cast<USkeletalMesh>(FoundPath->TryLoad());
+				if (ZoomerSkel)
+				{
+					SkinOverrideSkelCache.Add(RootKey, ZoomerSkel);
+				}
+			}
+		}
+		else
+		{
+			if (const FSoftObjectPath* RacerPath = LobbyGameCaches[0].SkelMeshPaths.Find(TEXT("racer")))
+			{
+				ZoomerSkel = Cast<USkeletalMesh>(RacerPath->TryLoad());
+			}
+			if (!ZoomerSkel)
+			{
+				ZoomerSkel = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/MercActors/racer/racer/SkeletalMeshes/racer.racer"));
+			}
+			if (!ZoomerSkel)
+			{
+				FAssetRegistryModule& ARM = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
+				TArray<FString> ScanP = { TEXT("/Game/MercActors/racer") };
+				ARM.Get().ScanPathsSynchronous(ScanP, true);
+				FARFilter Flt;
+				Flt.PackagePaths.Add(FName(TEXT("/Game/MercActors/racer")));
+				Flt.bRecursivePaths = true;
+				Flt.ClassPaths.Add(USkeletalMesh::StaticClass()->GetClassPathName());
+				TArray<FAssetData> Found;
+				ARM.Get().GetAssets(Flt, Found);
+				if (Found.Num() > 0)
+				{
+					ZoomerSkel = Cast<USkeletalMesh>(Found[0].GetSoftObjectPath().TryLoad());
+				}
+			}
+		}
+
+		if (ZoomerSkel)
+		{
+			LobbyPreviewZoomer->ConfigureModel(TEXT("racer"), ZoomerSkel, nullptr);
+			LobbyPreviewZoomer->SetZoomerSkinIndex(ZoomerSkinIdx);
+			LastPreviewZoomerSkinConfigured = ZoomerSkinIdx;
+			UE_LOG(LogJakBridge, Log, TEXT("[LobbyStudio] Preview Zoomer ready (skin=%d '%s') -> %s"),
+				ZoomerSkinIdx, *GetZoomerSkinLabel(ZoomerSkinIdx), *ZoomerSkel->GetPathName());
+		}
+	}
+
+	LobbyPreviewZoomer->SetActorHiddenInGame(false);
+
+	const FVector JakLoc = FJakCoordMath::GoalPosToUE(Frame.world.jak_pos);
+	FVector CamDir = FJakCoordMath::GoalDirToUE(Frame.camera.inv_camera_rot[2]).GetSafeNormal2D();
+	if (CamDir.IsNearlyZero())
+	{
+		CamDir = FVector::ForwardVector;
+	}
+	const FVector ToJak2D = -CamDir;
+	const FVector CamRight = FVector::CrossProduct(FVector::UpVector, ToJak2D).GetSafeNormal();
+	const FVector TargetXY = JakLoc + CamRight * 300.0f - CamDir * 25.0f;
+
+	float GroundZ = static_cast<float>(JakLoc.Z);
+	FHitResult Hit;
+	FCollisionQueryParams QParams(TEXT("LobbyStudioGroundTrace"), false);
+	QParams.AddIgnoredActor(LobbyPreviewZoomer);
+	for (const auto& Pair : ActiveActors)
+	{
+		if (Pair.Value) QParams.AddIgnoredActor(Pair.Value.Get());
+	}
+	if (World->LineTraceSingleByChannel(Hit, FVector(TargetXY.X, TargetXY.Y, JakLoc.Z + 220.0f), FVector(TargetXY.X, TargetXY.Y, JakLoc.Z - 320.0f), ECC_WorldStatic, QParams))
+	{
+		GroundZ = Hit.ImpactPoint.Z;
+	}
+
+	static const float kHoverClearanceCm[8] = { 108.0f, 154.0f, 174.0f, 108.0f, 215.0f, 166.0f, 84.0f, 104.0f };
+	const float HoverBase = kHoverClearanceCm[FMath::Clamp(ZoomerSkinIdx, 0, 7)];
+	const float BobZ = FMath::Sin(static_cast<float>(LobbyStudioTimeSec) * 2.4f) * 6.5f;
+	LobbyPreviewZoomerLocUE = FVector(TargetXY.X, TargetXY.Y, GroundZ + HoverBase + BobZ);
+
+	float Steer = 0.0f;
+	float Throttle = 0.25f;
+	float Brake = 0.0f;
+	float BankRollDeg = 0.0f;
+	float PitchDeg = 0.0f;
+	bool bParkedIdle = true;
+
+	switch (LobbyStudioZoomerTestIdx)
+	{
+		case 1: // Full Boost
+			Throttle = 1.0f;
+			PitchDeg = 4.5f;
+			bParkedIdle = false;
+			break;
+		case 2: // Steer Left
+			Steer = -1.0f;
+			Throttle = 0.65f;
+			BankRollDeg = -14.0f;
+			bParkedIdle = false;
+			break;
+		case 3: // Steer Right
+			Steer = 1.0f;
+			Throttle = 0.65f;
+			BankRollDeg = 14.0f;
+			bParkedIdle = false;
+			break;
+		case 4: // Airbrake
+			Throttle = 0.14f;
+			Brake = 1.0f;
+			PitchDeg = -6.0f;
+			bParkedIdle = false;
+			break;
+		default: // Idle Hover
+			break;
+	}
+
+	// Face away from Jak (+CamRight) at a 3/4 angle so long front forks never brush Daxter AND rear thruster flame cones shine clearly!
+	const FVector FaceDir = (CamRight * 0.78f + CamDir * 0.62f).GetSafeNormal2D();
+	const float BaseYaw = FMath::RadiansToDegrees(FMath::Atan2(-FaceDir.X, FaceDir.Y));
+	const FQuat BaseRot = FRotator(0.0f, BaseYaw, 0.0f).Quaternion();
+	const FQuat TiltRot = (FQuat(FVector::YAxisVector, FMath::DegreesToRadians(BankRollDeg)) *
+		FQuat(FVector::XAxisVector, FMath::DegreesToRadians(PitchDeg))).GetNormalized();
+	// All 8 zoomers now have their visual hull centered at local Y ~= -118 cm behind bone 3 (+Y = FaceDir).
+	const FVector PreviewRootLoc = LobbyPreviewZoomerLocUE + FaceDir * 118.0f;
+	const FTransform PreviewXf((BaseRot * TiltRot).GetNormalized(), PreviewRootLoc, FVector::OneVector);
+
+	LobbyPreviewZoomer->ApplyZoomerProceduralPoseAndVfx(
+		PreviewXf,
+		Steer,
+		BankRollDeg / 20.0f,
+		Throttle,
+		Brake,
+		static_cast<float>(LobbyStudioTimeSec),
+		bParkedIdle);
 }

@@ -16,6 +16,9 @@ DECLARE_DELEGATE_RetVal_OneParam(bool, FOnJakTrilogyBackdropSwitch, EJakGameId);
 DECLARE_DELEGATE_OneParam(FOnJakTrilogyDevModeToggled, bool);
 DECLARE_DELEGATE_TwoParams(FOnJakTrilogyCharacterSkinChanged, EJakGameId, int32);
 DECLARE_DELEGATE_TwoParams(FOnJakTrilogyDaxterSkinChanged, EJakGameId, int32);
+DECLARE_DELEGATE_OneParam(FOnJakTrilogyZoomerSkinChanged, int32);
+DECLARE_DELEGATE_FourParams(FOnJakTrilogyStudioStateChanged, bool /*bActive*/, int32 /*EcoTest*/, int32 /*ZoomerTest*/, int32 /*TodIdx*/);
+DECLARE_DELEGATE_ThreeParams(FOnJakTrilogyStudioCameraChanged, bool /*bActive*/, float /*OrbitDeg*/, int32 /*FocusTarget*/);
 DECLARE_DELEGATE_OneParam(FOnJakTrilogyEyeModeChanged, bool);
 DECLARE_DELEGATE(FOnJakTrilogyQuit);
 
@@ -25,6 +28,7 @@ enum class EJakLobbyDrawer : uint8
 	LoadGame = 1,
 	Options = 2,
 	Setup = 3,
+	Customize = 4,
 };
 
 /**
@@ -48,6 +52,9 @@ public:
 		SLATE_EVENT(FOnJakTrilogyDevModeToggled, OnToggleDevMode)
 		SLATE_EVENT(FOnJakTrilogyCharacterSkinChanged, OnCharacterSkinChanged)
 		SLATE_EVENT(FOnJakTrilogyDaxterSkinChanged, OnDaxterSkinChanged)
+		SLATE_EVENT(FOnJakTrilogyZoomerSkinChanged, OnZoomerSkinChanged)
+		SLATE_EVENT(FOnJakTrilogyStudioStateChanged, OnStudioStateChanged)
+		SLATE_EVENT(FOnJakTrilogyStudioCameraChanged, OnStudioCameraChanged)
 		SLATE_EVENT(FOnJakTrilogyEyeModeChanged, OnEyeModeChanged)
 		SLATE_EVENT(FOnJakTrilogyQuit, OnQuit)
 	SLATE_END_ARGS()
@@ -56,6 +63,7 @@ public:
 
 	void Construct(const FArguments& InArgs);
 	void SyncExternalBackdropGame(EJakGameId NewGame);
+	void OpenStudioFromCLI(int32 InZoomerSkin, int32 InZoomerTest, int32 InEcoTest, int32 InTod, int32 InFocus, float InOrbitDeg);
 
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 	virtual bool SupportsKeyboardFocus() const override { return true; }
@@ -71,8 +79,8 @@ private:
 		FString ZoneBadge;
 	};
 
-	// 0:Continue, 1:New Game, 2:Load Game, 3:Original Title Menu, 4:Options, 5:Setup & Overrides, 6:Quit
-	static constexpr int32 NumMenuRows = 7;
+	// 0:Continue, 1:New Game, 2:Load Game, 3:Original Title Menu, 4:Skin & VFX Studio, 5:Options, 6:Setup & Overrides, 7:Quit
+	static constexpr int32 NumMenuRows = 8;
 
 	void SetFocusedRow(int32 NewIdx);
 	void StepFocusedRow(int32 StepDir);
@@ -85,6 +93,9 @@ private:
 	void RefreshGameBadgesAndOverrides();
 	void RefreshLoadSlots();
 	void StepOptionRow(int32 OptIdx, int32 StepDir);
+	void StepStudioRow(int32 StudioIdx, int32 StepDir);
+	void AdjustStudioOrbit(float DeltaDeg, bool bReset = false);
+	void PushStudioDelegates() const;
 	void ActivateRow(int32 RowIdx);
 	void LaunchContinueTrilogy();
 	void LoadRemasterSettings();
@@ -106,6 +117,9 @@ private:
 	FOnJakTrilogyDevModeToggled OnToggleDevModeDelegate;
 	FOnJakTrilogyCharacterSkinChanged OnCharacterSkinChangedDelegate;
 	FOnJakTrilogyDaxterSkinChanged OnDaxterSkinChangedDelegate;
+	FOnJakTrilogyZoomerSkinChanged OnZoomerSkinChangedDelegate;
+	FOnJakTrilogyStudioStateChanged OnStudioStateChangedDelegate;
+	FOnJakTrilogyStudioCameraChanged OnStudioCameraChangedDelegate;
 	FOnJakTrilogyEyeModeChanged OnEyeModeChangedDelegate;
 	FOnJakTrilogyQuit OnQuitDelegate;
 
@@ -123,12 +137,19 @@ private:
 	int32 VisualGradeIdx = 0;     // Auto Biome
 	int32 CharacterSkinIdx[4] = { 0, 0, 0, 0 };
 	int32 DaxterSkinIdx[4] = { 0, 0, 0, 0 };
+	int32 ZoomerSkinIdx = 0;
+	int32 StudioEcoTestIdx = 0;
+	int32 StudioZoomerTestIdx = 0;
+	int32 StudioTodIdx = 0;
+	int32 StudioFocusIdx = 0;
+	float StudioOrbitDeg = 0.0f;
 	bool bUseHighResEyes = true;
 	bool bUseAuthenticChars = false;
 	int32 HudModeIdx = 0;         // Auto-Hide (OG)
 	int32 OgOverlayModeIdx = 0;   // Auto (OG Menus & Cutscenes)
 	bool bDevModeEnabled = false;
 	bool bGameReady[4] = { false, false, false, false };
+	bool bChapterCooked[4] = { true, true, true, true };
 
 	FJakTrilogyCampaignState CampaignState;
 	FChapterMeta Chapters[4];
@@ -160,6 +181,7 @@ private:
 	TSharedPtr<STextBlock> RowTitleTexts[NumMenuRows];
 	TSharedPtr<STextBlock> ContinueValueText;
 	TSharedPtr<STextBlock> LoadDrawerValueText;
+	TSharedPtr<STextBlock> StudioDrawerValueText;
 	TSharedPtr<STextBlock> OptionsDrawerValueText;
 	TSharedPtr<STextBlock> SetupDrawerValueText;
 
@@ -177,7 +199,14 @@ private:
 	TSharedPtr<SBorder> OptionsDrawerBorder;
 	TSharedPtr<STextBlock> CharacterSkinRowLabel;
 	TSharedPtr<STextBlock> DaxterSkinRowLabel;
-	TSharedPtr<STextBlock> OptionValueTexts[9];
+	TSharedPtr<STextBlock> OptionValueTexts[10];
+
+	TSharedPtr<SBorder> LeftRailBorder;
+	TSharedPtr<SBorder> StudioDrawerBorder;
+	TSharedPtr<STextBlock> StudioJakSkinLabel;
+	TSharedPtr<STextBlock> StudioDaxSkinLabel;
+	TSharedPtr<STextBlock> StudioValueTexts[9];
+	TSharedPtr<STextBlock> StudioOrbitValueText;
 
 	TSharedPtr<SBorder> SetupDrawerBorder;
 	TSharedPtr<STextBlock> IsoPathText;

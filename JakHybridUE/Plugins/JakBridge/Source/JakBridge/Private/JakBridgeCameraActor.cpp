@@ -1,13 +1,30 @@
 #include "JakBridgeCameraActor.h"
 #include "JakBridgeModule.h"
 #include "JakBridgeSubsystem.h"
+#include "JakBridgeWorldManager.h"
 #include "JakCoordMath.h"
 
 #include "Camera/CameraComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
+
+void AJakBridgeCameraActor::SetLobbyStudioCamera(bool bActive, float OrbitOffsetDeg, int32 FocusTarget)
+{
+	bLobbyStudioCamera = bActive;
+	StudioOrbitOffsetDeg = OrbitOffsetDeg;
+	StudioFocusTarget = FMath::Clamp(FocusTarget, 0, 2);
+}
+
+void AJakBridgeCameraActor::SetMarketingZoomerCam(bool bActive, float YawOffsetDeg, float DistCm, float HeightCm)
+{
+	bMarketingZoomerCam = bActive;
+	MarketingCamYawDeg = YawOffsetDeg;
+	MarketingCamDistCm = DistCm;
+	MarketingCamHeightCm = HeightCm;
+}
 
 AJakBridgeCameraActor::AJakBridgeCameraActor()
 {
@@ -109,6 +126,73 @@ void AJakBridgeCameraActor::Tick(float DeltaTime)
 				AmbientStartTime = Now;
 			}
 
+			if (bLobbyStudioCamera)
+			{
+				FVector ZoomerLoc = JakLoc;
+				if (!CachedWorldManager.IsValid())
+				{
+					if (UWorld* World = GetWorld())
+					{
+						for (TActorIterator<AJakBridgeWorldManager> It(World); It; ++It)
+						{
+							CachedWorldManager = *It;
+							break;
+						}
+					}
+				}
+				if (CachedWorldManager.IsValid())
+				{
+					const FVector ZLoc = CachedWorldManager->GetLobbyPreviewZoomerLocationUE();
+					if (!ZLoc.IsNearlyZero(1.0))
+					{
+						ZoomerLoc = ZLoc;
+					}
+				}
+
+				FVector Pivot = (JakLoc + ZoomerLoc) * 0.5f;
+				float StudioDist = 1080.0f;
+				float StudioCamH = 140.0f;
+				float StudioLookH = 104.0f;
+				float StudioLeftShift = 160.0f;
+				if (StudioFocusTarget == 1) // Jak & Daxter Close-Up
+				{
+					Pivot = JakLoc;
+					StudioDist = 335.0f;
+					StudioCamH = 142.0f;
+					StudioLookH = 126.0f;
+					StudioLeftShift = 68.0f;
+				}
+				else if (StudioFocusTarget == 2) // Zoomer Close-Up
+				{
+					Pivot = ZoomerLoc;
+					StudioDist = 700.0f;
+					StudioCamH = 98.0f;
+					StudioLookH = 0.0f;
+					StudioLeftShift = 135.0f;
+				}
+
+				const FVector CamDir = AmbientBaseFront.RotateAngleAxis(-14.0f + StudioOrbitOffsetDeg, FVector::UpVector);
+				const FVector DesiredLoc = Pivot + CamDir * StudioDist + FVector(0.0f, 0.0f, StudioCamH);
+				const FVector ToPivot2D = (Pivot - DesiredLoc).GetSafeNormal2D();
+				const FVector CamRight = FVector::CrossProduct(FVector::UpVector, ToPivot2D).GetSafeNormal();
+				const FVector LookTarget = Pivot + FVector(0.0f, 0.0f, StudioLookH) - CamRight * StudioLeftShift;
+				const FRotator DesiredRot = (LookTarget - DesiredLoc).Rotation();
+
+				if (bFirstLock)
+				{
+					SetActorLocationAndRotation(DesiredLoc, DesiredRot);
+				}
+				else
+				{
+					const FVector SmoothLoc = FMath::VInterpTo(GetActorLocation(), DesiredLoc, DeltaTime, 6.0f);
+					const FRotator SmoothRot = FMath::RInterpTo(GetActorRotation(), DesiredRot, DeltaTime, 6.0f);
+					SetActorLocationAndRotation(SmoothLoc, SmoothRot);
+				}
+				CameraComponent->SetFieldOfView(LauncherFov);
+				CameraComponent->bConstrainAspectRatio = false;
+				return;
+			}
+
 			const float OrbitDeg = OrbitBaseDeg + FMath::Sin(static_cast<float>(Now - AmbientStartTime) * 0.20f) * 14.0f;
 			const FVector CamDir = AmbientBaseFront.RotateAngleAxis(OrbitDeg, FVector::UpVector);
 			const FVector DesiredLoc = JakLoc + CamDir * DistCm + FVector(0.0f, 0.0f, CamHeightCm);
@@ -146,17 +230,55 @@ void AJakBridgeCameraActor::Tick(float DeltaTime)
 			float PrevFov = 64.0f;
 			FJakCoordMath::GoalCameraToUE(Prev.camera, PrevLoc, PrevRot, PrevFov);
 
-			// Snap cleanly on camera cuts (> 300 cm jump)
-			if (FVector::DistSquared(PrevLoc, CurrLoc) < (300.0 * 300.0))
+			// Snap cleanly on camera cuts (> 120 cm jump, > 15 deg turn, or > 3 deg FOV snap)
+			const FQuat PrevQ = PrevRot.Quaternion();
+			const FQuat CurrQ = CurrRot.Quaternion();
+			const float AngDiffDeg = FMath::RadiansToDegrees(PrevQ.AngularDistance(CurrQ));
+			const float FovDiff = FMath::Abs(CurrFov - PrevFov);
+			if (FVector::DistSquared(PrevLoc, CurrLoc) < (120.0 * 120.0) &&
+				AngDiffDeg < 15.0f &&
+				FovDiff < 3.0f)
 			{
 				OutLoc = FMath::Lerp(PrevLoc, CurrLoc, Alpha);
-				OutRot = FQuat::Slerp(PrevRot.Quaternion(), CurrRot.Quaternion(), Alpha).Rotator();
+				OutRot = FQuat::Slerp(PrevQ, CurrQ, Alpha).Rotator();
 				OutFov = FMath::Lerp(PrevFov, CurrFov, Alpha);
 			}
 		}
 
-		SetActorLocationAndRotation(OutLoc, OutRot);
-		CameraComponent->SetFieldOfView(FMath::Clamp(OutFov + Bridge->GetFovOffsetDeg(), 45.0f, 110.0f));
+		if (bMarketingZoomerCam)
+		{
+			if (!CachedWorldManager.IsValid())
+			{
+				for (TActorIterator<AJakBridgeWorldManager> It(GetWorld()); It; ++It)
+				{
+					CachedWorldManager = *It;
+					break;
+				}
+			}
+			if (CachedWorldManager.IsValid() && CachedWorldManager->HasLiveRacer())
+			{
+				const FTransform RXf = CachedWorldManager->GetLastRacerRootXf();
+				const FVector RFwd = RXf.GetRotation().GetAxisY().GetSafeNormal2D();
+				const FVector SafeFwd = RFwd.IsNearlyZero() ? FVector::ForwardVector : RFwd;
+				const FVector BikeCenter = RXf.GetLocation() - SafeFwd * 118.0f + FVector(0.0f, 0.0f, 55.0f);
+				const FVector CamDir = SafeFwd.RotateAngleAxis(MarketingCamYawDeg, FVector::UpVector);
+				OutLoc = BikeCenter + CamDir * MarketingCamDistCm + FVector(0.0f, 0.0f, MarketingCamHeightCm);
+				OutRot = (BikeCenter + FVector(0.0f, 0.0f, 35.0f) - OutLoc).Rotation();
+				OutFov = 54.0f;
+				SetActorLocationAndRotation(OutLoc, OutRot);
+				CameraComponent->SetFieldOfView(OutFov);
+			}
+			else
+			{
+				SetActorLocationAndRotation(OutLoc, OutRot);
+				CameraComponent->SetFieldOfView(FMath::Clamp(OutFov + Bridge->GetFovOffsetDeg(), 45.0f, 110.0f));
+			}
+		}
+		else
+		{
+			SetActorLocationAndRotation(OutLoc, OutRot);
+			CameraComponent->SetFieldOfView(FMath::Clamp(OutFov + Bridge->GetFovOffsetDeg(), 45.0f, 110.0f));
+		}
 	}
 	if (!bLoggedFirstCameraLock)
 	{

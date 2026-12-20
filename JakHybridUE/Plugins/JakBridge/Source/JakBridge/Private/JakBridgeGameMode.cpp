@@ -4,8 +4,10 @@
 #include "JakBridgeModule.h"
 #include "JakBridgeSubsystem.h"
 #include "JakBridgeWorldManager.h"
+#include "JakCoordMath.h"
 #include "SJakTrilogyLauncher.h"
 
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -214,6 +216,12 @@ void AJakBridgeGameMode::BeginPlay()
 			}
 			Bridge->SetAmbientLauncherMode(false);
 			Bridge->StartBridgeForGame(TargetGame, StartLevel);
+			if (FParse::Value(FCommandLine::Get(), TEXT("JakAutoZoomerMarketing="), MarketingOutDir) && !MarketingOutDir.IsEmpty())
+			{
+				MarketingWarpName = TEXT("firecanyon-start");
+				FParse::Value(FCommandLine::Get(), TEXT("JakMarketingWarp="), MarketingWarpName);
+				bMarketingWarpSent = false;
+			}
 		}
 	}
 
@@ -223,6 +231,23 @@ void AJakBridgeGameMode::BeginPlay()
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		World->SpawnActor<AJakBridgeCameraActor>(AJakBridgeCameraActor::StaticClass(), FTransform::Identity, Params);
 		World->SpawnActor<AJakBridgeWorldManager>(AJakBridgeWorldManager::StaticClass(), FTransform::Identity, Params);
+
+		if (!MarketingOutDir.IsEmpty())
+		{
+			GAreScreenMessagesEnabled = false;
+			MarketingPhase = 0;
+			MarketingShotIdx = 0;
+			MarketingTickCount = 0;
+			bMarketingTeleported = false;
+			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Started capture -> %s"), *MarketingOutDir);
+			World->GetTimerManager().SetTimer(
+				MarketingCaptureTimerHandle,
+				this,
+				&AJakBridgeGameMode::TickZoomerMarketingCapture,
+				0.25f,
+				true);
+			return;
+		}
 
 		FString ShotPath;
 		if (FParse::Value(FCommandLine::Get(), TEXT("JakAutoShot="), ShotPath) && !ShotPath.IsEmpty() &&
@@ -271,6 +296,7 @@ void AJakBridgeGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		World->GetTimerManager().ClearTimer(LobbyCapturePollHandle);
 		World->GetTimerManager().ClearTimer(AutoShotTimerHandle);
 		World->GetTimerManager().ClearTimer(AutoExitTimerHandle);
+		World->GetTimerManager().ClearTimer(MarketingCaptureTimerHandle);
 	}
 	UnmountTrilogyLauncher();
 	Super::EndPlay(EndPlayReason);
@@ -400,6 +426,42 @@ void AJakBridgeGameMode::MountTrilogyLauncher()
 				}
 			}
 		})
+		.OnZoomerSkinChanged_Lambda([this](int32 SkinIdx)
+		{
+			if (UWorld* W = GetWorld())
+			{
+				for (TActorIterator<AJakBridgeWorldManager> It(W); It; ++It)
+				{
+					It->SetZoomerSkin(SkinIdx);
+					break;
+				}
+			}
+		})
+		.OnStudioStateChanged_Lambda([this](bool bActive, int32 EcoTestIdx, int32 ZoomerTestIdx, int32 TodIdx)
+		{
+			if (UWorld* W = GetWorld())
+			{
+				for (TActorIterator<AJakBridgeWorldManager> It(W); It; ++It)
+				{
+					It->SetLobbyStudioMode(bActive);
+					It->SetLobbyStudioEcoTest(EcoTestIdx);
+					It->SetLobbyStudioZoomerTest(ZoomerTestIdx);
+					It->SetLobbyStudioTimeOfDay(TodIdx);
+					break;
+				}
+			}
+		})
+		.OnStudioCameraChanged_Lambda([this](bool bActive, float OrbitDeg, int32 FocusTarget)
+		{
+			if (UWorld* W = GetWorld())
+			{
+				for (TActorIterator<AJakBridgeCameraActor> It(W); It; ++It)
+				{
+					It->SetLobbyStudioCamera(bActive, OrbitDeg, FocusTarget);
+					break;
+				}
+			}
+		})
 		.OnEyeModeChanged_Lambda([this](bool bHighResEyes)
 		{
 			if (UWorld* W = GetWorld())
@@ -465,6 +527,278 @@ void AJakBridgeGameMode::MountTrilogyLauncher()
 	if (FSlateApplication::IsInitialized())
 	{
 		FSlateApplication::Get().SetKeyboardFocus(LauncherWidget);
+	}
+
+	FString StudioShotPath;
+	if (FParse::Value(FCommandLine::Get(), TEXT("JakAutoStudioShot="), StudioShotPath) && !StudioShotPath.IsEmpty())
+	{
+		int32 ZSkin = 0, ZTest = 0, EcoTest = 0, TodIdx = 0, FocusIdx = 0;
+		float OrbitDeg = 0.0f;
+		float ShotSec = 8.5f;
+		FParse::Value(FCommandLine::Get(), TEXT("JakAutoStudioZoomer="), ZSkin);
+		FParse::Value(FCommandLine::Get(), TEXT("JakAutoStudioZoomerTest="), ZTest);
+		FParse::Value(FCommandLine::Get(), TEXT("JakAutoStudioEco="), EcoTest);
+		FParse::Value(FCommandLine::Get(), TEXT("JakAutoStudioTod="), TodIdx);
+		FParse::Value(FCommandLine::Get(), TEXT("JakAutoStudioFocus="), FocusIdx);
+		FParse::Value(FCommandLine::Get(), TEXT("JakAutoStudioOrbit="), OrbitDeg);
+		FParse::Value(FCommandLine::Get(), TEXT("JakAutoShotSec="), ShotSec);
+		ShotSec = FMath::Max(3.5f, ShotSec);
+
+		FTimerHandle OpenHandle;
+		World->GetTimerManager().SetTimer(
+			OpenHandle,
+			[this, ZSkin, ZTest, EcoTest, TodIdx, FocusIdx, OrbitDeg]()
+			{
+				if (LauncherWidget.IsValid())
+				{
+					LauncherWidget->OpenStudioFromCLI(ZSkin, ZTest, EcoTest, TodIdx, FocusIdx, OrbitDeg);
+				}
+			},
+			1.2f,
+			false);
+
+		World->GetTimerManager().SetTimer(
+			AutoShotTimerHandle,
+			[StudioShotPath]()
+			{
+				UE_LOG(LogJakBridge, Log, TEXT("[AutoStudioShot] Capturing %s"), *StudioShotPath);
+				FScreenshotRequest::RequestScreenshot(StudioShotPath, true, false);
+			},
+			ShotSec,
+			false);
+
+		World->GetTimerManager().SetTimer(
+			AutoExitTimerHandle,
+			[this]()
+			{
+				if (UGameInstance* GameInst = GetGameInstance())
+				{
+					if (UJakBridgeSubsystem* Bridge = GameInst->GetSubsystem<UJakBridgeSubsystem>())
+					{
+						Bridge->StopBridge();
+					}
+				}
+				FGenericPlatformMisc::RequestExit(false);
+			},
+			ShotSec + 1.5f,
+			false);
+	}
+}
+
+void AJakBridgeGameMode::TickZoomerMarketingCapture()
+{
+	UWorld* World = GetWorld();
+	UGameInstance* GI = GetGameInstance();
+	UJakBridgeSubsystem* Bridge = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+	if (!World || !Bridge)
+	{
+		return;
+	}
+
+	AJakBridgeWorldManager* WorldMgr = nullptr;
+	for (TActorIterator<AJakBridgeWorldManager> It(World); It; ++It)
+	{
+		WorldMgr = *It;
+		break;
+	}
+	AJakBridgeCameraActor* CamActor = nullptr;
+	for (TActorIterator<AJakBridgeCameraActor> It(World); It; ++It)
+	{
+		CamActor = *It;
+		break;
+	}
+	if (!WorldMgr || !CamActor)
+	{
+		return;
+	}
+
+	struct FMarketingShotSpec
+	{
+		int32 SkinIdx;
+		const TCHAR* Filename;
+		float YawDeg;
+		float DistCm;
+		float HeightCm;
+		bool bActionThrottle;
+	};
+	static const FMarketingShotSpec kShots[] = {
+		{ 1, TEXT("01_bikea_front34.png"),              52.0f, 760.0f, 130.0f, false },
+		{ 2, TEXT("02_bikeb_front34.png"),              52.0f, 760.0f, 130.0f, false },
+		{ 3, TEXT("03_bikec_front34.png"),              52.0f, 780.0f, 130.0f, false },
+		{ 4, TEXT("04_crimson_bike_front34.png"),       52.0f, 880.0f, 140.0f, false },
+		{ 5, TEXT("05_race_bike_a_front34.png"),        52.0f, 780.0f, 130.0f, false },
+		{ 6, TEXT("06_race_bike_b_front34.png"),        52.0f, 780.0f, 130.0f, false },
+		{ 7, TEXT("07_race_bike_c_front34.png"),        52.0f, 840.0f, 135.0f, false },
+		{ 4, TEXT("08_crimson_bike_action_rear34.png"), -132.0f, 820.0f, 175.0f, true },
+		{ 7, TEXT("09_race_bike_c_action_rear34.png"),  -132.0f, 780.0f, 165.0f, true },
+	};
+	constexpr int32 kNumShots = static_cast<int32>(UE_ARRAY_COUNT(kShots));
+
+	MarketingTickCount++;
+
+	if (MarketingPhase == 0) // Wait for village1+beach boot, send delayed warp to firecanyon-start, hold L3 unlock, configure skins
+	{
+		if (!Bridge->HasValidFrame())
+		{
+			return;
+		}
+		if (!bMarketingWarpSent)
+		{
+			if (Bridge->GetCurrentFrame().frame_seq >= 160u && !MarketingWarpName.IsEmpty())
+			{
+				bMarketingWarpSent = true;
+				Bridge->SendContinueWarp(MarketingWarpName);
+				UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Sent delayed warp '%s' at seq=%llu"),
+					*MarketingWarpName, Bridge->GetCurrentFrame().frame_seq);
+			}
+			return;
+		}
+
+		Bridge->SetSyntheticInputOverride(true, JAK_BTN_L3, 127, 127, 127, 127);
+		if (WorldMgr->HasLiveRacer() && WorldMgr->GetLastRacerGoalMeters().SizeSquared() > 1.0f)
+		{
+			WorldMgr->SetCharacterSkinForGame(EJakGameId::Jak1, 1); // Jak 2 Cutscene High-Res
+			WorldMgr->SetDaxterSkinForGame(EJakGameId::Jak1, 2);    // Jak 3 High-Res (Classic)
+			WorldMgr->SetUseHighResEyes(true);
+			WorldMgr->SetZoomerSkin(1);
+			Bridge->SendSetTimeOfDay(10.5f, true);
+			const FVector G = WorldMgr->GetLastRacerGoalMeters();
+			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Phase 0->1: Racer ready at OG=(%.2f, %.2f, %.2f) m (seq=%llu)"),
+				G.X, G.Y, G.Z, Bridge->GetCurrentFrame().frame_seq);
+			MarketingPhase = 1;
+			MarketingTickCount = 0;
+			bMarketingTeleported = false;
+			return;
+		}
+		if (MarketingTickCount >= 180)
+		{
+			UE_LOG(LogJakBridge, Error, TEXT("[MarketingCapture] Timeout waiting for racer (HasFrame=%d, HasRacer=%d, seq=%llu)"),
+				Bridge->HasValidFrame() ? 1 : 0, WorldMgr->HasLiveRacer() ? 1 : 0, Bridge->GetCurrentFrame().frame_seq);
+			Bridge->SetSyntheticInputOverride(false);
+			Bridge->StopBridge();
+			FGenericPlatformMisc::RequestExit(false);
+		}
+		return;
+	}
+
+	if (MarketingPhase == 1) // Unlock pad (L3), walk directly to pad (NO teleport), pulse CIRCLE near pad to mount
+	{
+		if (WorldMgr->IsRidingZoomerLive())
+		{
+			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Phase 1->2: Mounted zoomer at tick %d! (%s)"),
+				MarketingTickCount, *WorldMgr->GetLastRidingDebug());
+			Bridge->SetSyntheticInputOverride(false);
+			MarketingPhase = 2;
+			MarketingTickCount = 0;
+			return;
+		}
+
+		const JakBridgeFrameSlot& Frame = Bridge->GetCurrentFrame();
+		const FVector RacerPos = WorldMgr->GetLastRacerRootXf().GetLocation();
+		const FVector JakPos = FJakCoordMath::GoalPosToUE(Frame.world.jak_pos);
+		const float Dist2D = FVector::Dist2D(RacerPos, JakPos);
+		const FVector ToRacer = (RacerPos - JakPos).GetSafeNormal2D();
+		FVector CamLoc; FRotator CamRot; float CamFov = 64.0f;
+		FJakCoordMath::GoalCameraToUE(Frame.camera, CamLoc, CamRot, CamFov);
+		const FVector CamFwd = CamRot.Vector().GetSafeNormal2D();
+		const FVector CamRight = FVector::CrossProduct(FVector::UpVector, CamFwd).GetSafeNormal2D();
+		const float FwdAmt = FVector::DotProduct(ToRacer, CamFwd);
+		const float RightAmt = FVector::DotProduct(ToRacer, CamRight);
+		const uint8 LX = static_cast<uint8>(FMath::Clamp(127.0f + RightAmt * 118.0f, 0.0f, 255.0f));
+		const uint8 LY = static_cast<uint8>(FMath::Clamp(127.0f - FwdAmt * 118.0f, 0.0f, 255.0f));
+
+		if ((MarketingTickCount % 8) == 0)
+		{
+			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Phase1 tick=%d seq=%llu dist=%.0f LX=%u LY=%u mode=%d cut=%u: %s"),
+				MarketingTickCount, Frame.frame_seq, Dist2D, LX, LY,
+				static_cast<int32>(Frame.world.master_mode), Frame.camera.is_cutscene, *WorldMgr->GetLastRidingDebug());
+		}
+
+		if (MarketingTickCount < 120)
+		{
+			const uint16 Btn = JAK_BTN_L3 | ((Dist2D < 550.0f && (MarketingTickCount % 2) == 0) ? JAK_BTN_CIRCLE : 0);
+			Bridge->SetSyntheticInputOverride(true, Btn, LX, LY, 127, 127);
+		}
+		else
+		{
+			UE_LOG(LogJakBridge, Error, TEXT("[MarketingCapture] Failed to mount zoomer after 120 ticks!"));
+			Bridge->SetSyntheticInputOverride(false);
+			Bridge->StopBridge();
+			FGenericPlatformMisc::RequestExit(false);
+		}
+		return;
+	}
+
+	if (MarketingPhase == 2) // Clear pad slightly (steer left away from dark eco crate), then brake to a clean hover
+	{
+		if (MarketingTickCount <= 2)
+		{
+			Bridge->SetSyntheticInputOverride(true, JAK_BTN_CROSS, 90, 127, 127, 127);
+			const JakBridgeFrameSlot& F2 = Bridge->GetCurrentFrame();
+			const FVector J2 = FJakCoordMath::GoalPosToUE(F2.world.jak_pos);
+			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Phase2 tick=%d throttle JPos=(%.0f,%.0f,%.0f)"), MarketingTickCount, J2.X, J2.Y, J2.Z);
+			return;
+		}
+		if (MarketingTickCount <= 4)
+		{
+			Bridge->SetSyntheticInputOverride(true, JAK_BTN_SQUARE, 127, 127, 127, 127);
+			const JakBridgeFrameSlot& F2 = Bridge->GetCurrentFrame();
+			const FVector J2 = FJakCoordMath::GoalPosToUE(F2.world.jak_pos);
+			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Phase2 tick=%d brake JPos=(%.0f,%.0f,%.0f)"), MarketingTickCount, J2.X, J2.Y, J2.Z);
+			return;
+		}
+		Bridge->SetSyntheticInputOverride(false);
+		CamActor->SetMarketingZoomerCam(true, kShots[0].YawDeg, kShots[0].DistCm, kShots[0].HeightCm);
+		UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Phase 2->3: Capturing %d marketing shots"), kNumShots);
+		MarketingPhase = 3;
+		MarketingShotIdx = 0;
+		MarketingTickCount = 0;
+		return;
+	}
+
+	if (MarketingPhase == 3)
+	{
+		if (MarketingShotIdx >= kNumShots)
+		{
+			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Complete! Exiting."));
+			Bridge->SetSyntheticInputOverride(false);
+			Bridge->StopBridge();
+			FGenericPlatformMisc::RequestExit(false);
+			return;
+		}
+		const FMarketingShotSpec& Shot = kShots[MarketingShotIdx];
+		const int32 CaptureTick = Shot.bActionThrottle ? 4 : 5;
+		if (MarketingTickCount == 1)
+		{
+			WorldMgr->SetZoomerSkin(Shot.SkinIdx);
+			CamActor->SetMarketingZoomerCam(true, Shot.YawDeg, Shot.DistCm, Shot.HeightCm);
+			if (Shot.bActionThrottle)
+			{
+				Bridge->SetSyntheticInputOverride(true, JAK_BTN_CROSS, 105, 127, 127, 127);
+			}
+			else
+			{
+				Bridge->SetSyntheticInputOverride(false);
+			}
+		}
+		else if (MarketingTickCount == CaptureTick)
+		{
+			const FString OutPath = FPaths::Combine(MarketingOutDir, Shot.Filename);
+			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Shot %d/%d -> %s (skin=%d, riding=%d, %s)"),
+				MarketingShotIdx + 1, kNumShots, *OutPath, Shot.SkinIdx,
+				WorldMgr->IsRidingZoomerLive() ? 1 : 0, *WorldMgr->GetLastRidingDebug());
+			FScreenshotRequest::RequestScreenshot(OutPath, false, false);
+		}
+		else if (Shot.bActionThrottle && MarketingTickCount == 6)
+		{
+			Bridge->SetSyntheticInputOverride(true, JAK_BTN_SQUARE, 127, 127, 127, 127);
+		}
+		else if (MarketingTickCount >= 8)
+		{
+			Bridge->SetSyntheticInputOverride(false);
+			MarketingShotIdx++;
+			MarketingTickCount = 0;
+		}
 	}
 }
 

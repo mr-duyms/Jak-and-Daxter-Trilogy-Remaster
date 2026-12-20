@@ -131,12 +131,15 @@ public:
 	bool CopyLatestOverlay(TArray<uint8>& OutRGBA, uint32& OutWidth, uint32& OutHeight, bool& bOutActive, uint64& InOutLastSeq);
 	UTexture2D* GetLiveEyeAtlasTexture() const { return LiveEyeAtlasTexture; }
 	uint64 GetValidEyesMask() const { return ValidEyesMask; }
+	const JakBridgeEyeSlotAnim* GetLiveEyeSlotAnims() const { return LiveEyeSlotAnims; }
 	UTexture2D* FindLiveCarTexture(const FString& TexName, const FString& LevelName) const;
 	uint64 GetLiveCarTexSeq() const { return LastCarTexGlobalSeq; }
 	bool HasLiveCarPaintTex() const { return bHasLiveCarPaintTex; }
 	bool TransitionToTrilogyChapter(UWorld* World, EJakGameId TargetGame, bool bStoryIntro = false, const FString& OptionalCheckpoint = TEXT(""));
 	bool TransitionToTrilogyChapterWithMode(UWorld* World, EJakGameId TargetGame, EJakLaunchMode LaunchMode, const FString& OptionalCheckpoint = TEXT(""));
 	bool IsGameReady(EJakGameId Game) const;
+	bool IsChapterContentAvailable(EJakGameId Game) const;
+	static FString ResolveProjectRootDir();
 	FString GetProjectRootDir() const;
 	FString GetCampaignSavePath() const;
 	FJakTrilogyCampaignState LoadTrilogyCampaign() const;
@@ -189,6 +192,7 @@ private:
 	TMap<FString, TObjectPtr<UTexture2D>> LiveCarTextures;
 
 	TArray<uint8> EyeAtlasStagingRGBA;
+	JakBridgeEyeSlotAnim LiveEyeSlotAnims[JAK_EYE_MAX_SLOTS]{};
 	uint64 LastEyesSeq = 0;
 	uint64 ValidEyesMask = 0;
 	uint64 LastCarTexGlobalSeq = 0;
@@ -234,6 +238,8 @@ private:
 	double LastHzSampleTime = 0.0;
 	uint32 RepeatedFrameCount = 0;
 	float InterpAlpha = 1.0f;
+	bool bSubFrameInterpActive = false;
+	double InterpRenderSeq = 0.0;
 
 	double MouseLookAccumX = 0.0;
 	double MouseLookAccumY = 0.0;

@@ -532,6 +532,7 @@ void UJakBridgeSubsystem::CloseSharedMemory()
 	}
 	LastEyesSeq = 0;
 	ValidEyesMask = 0;
+	FMemory::Memzero(LiveEyeSlotAnims, sizeof(LiveEyeSlotAnims));
 	if (OverlayShmPtr)
 	{
 		UnmapViewOfFile(OverlayShmPtr);
@@ -748,6 +749,7 @@ void UJakBridgeSubsystem::StopIsolatedLobbyScene()
 	LastCarTexGlobalSeq = 0;
 	bHasLiveCarPaintTex = false;
 	ValidEyesMask = 0;
+	FMemory::Memzero(LiveEyeSlotAnims, sizeof(LiveEyeSlotAnims));
 }
 
 void UJakBridgeSubsystem::UploadIsolatedLobbyTextures(const FJakLobbySceneData& Scene)
@@ -1742,18 +1744,34 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 		RepeatedFrameCount++;
 	}
 
-	// Only sub-frame interpolate when UE5 is running strictly faster than 60Hz (~> 66 FPS)
-	// and frames are sequential; otherwise snap to CurrFrame (1.0f) to prevent backward-snap jitter.
+	// Hysteresis-gated monotonic phase-locked sub-frame interpolation clock.
+	// Prevents 0/1 ping-pong jitter when UE5 FPS hovers near 60 Hz and removes phase jumps on new frames.
 	const bool bSequential = bHasCurrFrame && bHasPrevFrame && (PrevFrame.frame_seq + 1 == CurrFrame.frame_seq);
-	const bool bFasterThanSim = (SmoothedUEDeltaTime < (1.0 / 66.0));
-	if (bSequential && bFasterThanSim)
+	if (!bSubFrameInterpActive && SmoothedUEDeltaTime < (1.0 / 70.0))
 	{
-		const float Computed = FMath::Clamp(static_cast<float>((Now - LastNewFrameWallTime) * 60.0), 0.0f, 1.0f);
-		InterpAlpha = bGotNew ? Computed : FMath::Max(InterpAlpha, Computed);
+		bSubFrameInterpActive = true;
+	}
+	else if (bSubFrameInterpActive && SmoothedUEDeltaTime > (1.0 / 63.0))
+	{
+		bSubFrameInterpActive = false;
+	}
+	if (bSequential && bSubFrameInterpActive)
+	{
+		const double CurrSeq = static_cast<double>(CurrFrame.frame_seq);
+		if (InterpRenderSeq < (CurrSeq - 1.5) || InterpRenderSeq > (CurrSeq + 0.5))
+		{
+			InterpRenderSeq = CurrSeq - 1.0;
+		}
+		const double PhaseErr = (CurrSeq - 0.5) - InterpRenderSeq;
+		const double EffHz = FMath::Clamp(60.0 + PhaseErr * 6.0, 57.0, 63.0);
+		InterpRenderSeq += static_cast<double>(FMath::Clamp(DeltaTime, 0.0f, 0.05f)) * EffHz;
+		InterpRenderSeq = FMath::Clamp(InterpRenderSeq, CurrSeq - 1.0, CurrSeq);
+		InterpAlpha = static_cast<float>(FMath::Clamp(InterpRenderSeq - (CurrSeq - 1.0), 0.0, 1.0));
 	}
 	else
 	{
 		InterpAlpha = 1.0f;
+		InterpRenderSeq = static_cast<double>(CurrFrame.frame_seq);
 	}
 
 	if (bHasCurrFrame)
@@ -1799,9 +1817,38 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 	}
 }
 
+FString UJakBridgeSubsystem::ResolveProjectRootDir()
+{
+	auto LooksLikeRoot = [](const FString& Candidate) -> bool
+	{
+		if (Candidate.IsEmpty())
+		{
+			return false;
+		}
+		return FPaths::FileExists(FPaths::Combine(Candidate, TEXT("opengoal/out/build/Release/bin/gk.exe")))
+			|| FPaths::FileExists(FPaths::Combine(Candidate, TEXT("external/opengoal/out/build/Release/bin/gk.exe")))
+			|| FPaths::FileExists(FPaths::Combine(Candidate, TEXT("version.json")));
+	};
+
+	const TArray<FString> Candidates = {
+		FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT(".."))),
+		FPaths::ConvertRelativePathToFull(FPaths::LaunchDir()),
+		FPaths::ConvertRelativePathToFull(FPaths::Combine(FPlatformProcess::BaseDir(), TEXT("../../.."))),
+		FPaths::ConvertRelativePathToFull(FPlatformProcess::BaseDir()),
+	};
+	for (const FString& Cand : Candidates)
+	{
+		if (LooksLikeRoot(Cand))
+		{
+			return Cand;
+		}
+	}
+	return Candidates[0];
+}
+
 FString UJakBridgeSubsystem::GetProjectRootDir() const
 {
-	return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("..")));
+	return ResolveProjectRootDir();
 }
 
 FString UJakBridgeSubsystem::GetCampaignSavePath() const
@@ -1815,6 +1862,11 @@ bool UJakBridgeSubsystem::IsGameReady(EJakGameId Game) const
 	const FString CliName = GetGameCliName(Game);
 	const FString DataDir = ResolveGameDataDir(RootDir, CliName);
 	return HasExtractedGameData(DataDir, CliName);
+}
+
+bool UJakBridgeSubsystem::IsChapterContentAvailable(EJakGameId Game) const
+{
+	return FPackageName::DoesPackageExist(GetLobbyCheckPackagePath(Game));
 }
 
 FJakTrilogyCampaignState UJakBridgeSubsystem::LoadTrilogyCampaign() const
@@ -2225,6 +2277,7 @@ void UJakBridgeSubsystem::UpdateLiveEyeAtlas()
 
 	LastEyesSeq = PubSeq;
 	ValidEyesMask = Mask;
+	FMemory::Memcpy(LiveEyeSlotAnims, EyesShmPtr->anim, sizeof(LiveEyeSlotAnims));
 
 	if (LiveEyeAtlasTexture && LiveEyeAtlasTexture->GetResource())
 	{

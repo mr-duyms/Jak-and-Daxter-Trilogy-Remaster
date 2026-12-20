@@ -14,14 +14,20 @@
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "GenericPlatform/GenericPlatformHttp.h"
 #include "GenericPlatform/GenericPlatformMisc.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
+#include "HttpModule.h"
 #include "InputCoreTypes.h"
+#include "Interfaces/IHttpRequest.h"
+#include "Interfaces/IHttpResponse.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
@@ -34,9 +40,12 @@
 #include "TextureResource.h"
 #include "UnrealClient.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Input/SMultiLineEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
 #include "Widgets/SWeakWidget.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -49,7 +58,27 @@ namespace
 {
 FString GetToolsOutputPath(const FString& Filename)
 {
-	return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT("../tools"), Filename));
+	return FPaths::ConvertRelativePathToFull(FPaths::Combine(UJakBridgeSubsystem::ResolveProjectRootDir(), TEXT("tools"), Filename));
+}
+
+FString ReadJsonVersionField(const FString& JsonPath, const FString& FieldName, const FString& Fallback)
+{
+	FString Text;
+	if (!FPaths::FileExists(JsonPath) || !FFileHelper::LoadFileToString(Text, *JsonPath))
+	{
+		return Fallback;
+	}
+	TSharedPtr<FJsonObject> Obj;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Text);
+	if (FJsonSerializer::Deserialize(Reader, Obj) && Obj.IsValid())
+	{
+		FString Val;
+		if (Obj->TryGetStringField(FieldName, Val) && !Val.IsEmpty())
+		{
+			return Val;
+		}
+	}
+	return Fallback;
 }
 
 constexpr float kTodHours[] = { -1.0f, 6.0f, 7.5f, 12.5f, 17.5f, 19.25f, 23.0f };
@@ -414,15 +443,18 @@ void AJakBridgeHUD::BeginPlay()
 	HudTexPowerCell      = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/OGHud/hud-powercell.hud-powercell"));
 	HudTexPowerCellOrbit = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/OGHud/hud-powercell-orbit.hud-powercell-orbit"));
 
-	TrilogyTexJakHead     = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-jak-head-01.hud-jak-head-01"));
-	TrilogyTexDarkJakHead = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-darkjak-head-01.hud-darkjak-head-01"));
-	TrilogyTexDarkSymbol  = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-darksymbol-lit-01.hud-darksymbol-lit-01"));
-	TrilogyTexSkullGem    = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-skullgem.hud-skullgem"));
-	TrilogyTexOrb         = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-orb.hud-orb"));
-	TrilogyTexGun[0]      = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-gun-yellow-01.hud-gun-yellow-01"));
-	TrilogyTexGun[1]      = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-gun-red-01.hud-gun-red-01"));
-	TrilogyTexGun[2]      = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-gun-blue-01.hud-gun-blue-01"));
-	TrilogyTexGun[3]      = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-gun-purple-01.hud-gun-purple-01"));
+	if (FPackageName::DoesPackageExist(TEXT("/Game/Jak2/UI/OGHud/hud-jak-head-01")))
+	{
+		TrilogyTexJakHead     = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-jak-head-01.hud-jak-head-01"));
+		TrilogyTexDarkJakHead = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-darkjak-head-01.hud-darkjak-head-01"));
+		TrilogyTexDarkSymbol  = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-darksymbol-lit-01.hud-darksymbol-lit-01"));
+		TrilogyTexSkullGem    = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-skullgem.hud-skullgem"));
+		TrilogyTexOrb         = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-orb.hud-orb"));
+		TrilogyTexGun[0]      = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-gun-yellow-01.hud-gun-yellow-01"));
+		TrilogyTexGun[1]      = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-gun-red-01.hud-gun-red-01"));
+		TrilogyTexGun[2]      = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-gun-blue-01.hud-gun-blue-01"));
+		TrilogyTexGun[3]      = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Jak2/UI/OGHud/hud-gun-purple-01.hud-gun-purple-01"));
+	}
 	FParse::Value(FCommandLine::Get(), TEXT("JakAutoMenuTab="), ActiveMenuTab);
 	ActiveMenuTab = FMath::Clamp(ActiveMenuTab, 0, 2);
 	FParse::Value(FCommandLine::Get(), TEXT("JakAutoWarpIdx="), AutoWarpIdx);
@@ -480,6 +512,12 @@ AJakBridgeWorldManager* AJakBridgeHUD::FindWorldManager()
 
 void AJakBridgeHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (ActiveBugReportRequest.IsValid())
+	{
+		ActiveBugReportRequest->CancelRequest();
+		ActiveBugReportRequest.Reset();
+	}
+	CloseBugReportModal(GetOwningPlayerController(), nullptr);
 	UnmountOgPillBar();
 	UnmountMenuWidget();
 	Super::EndPlay(EndPlayReason);
@@ -632,10 +670,10 @@ int32 AJakBridgeHUD::GetTabRowCount(int32 TabIdx) const
 {
 	switch (TabIdx)
 	{
-		case 0:  return 23; // Settings (+ Jak Skin + Daxter Skin + Eye Textures + Open Original PS2 Menu + Return to Trilogy Hub + Quit to Desktop)
-		case 1:  return IsJak1Active() ? 15 : 14; // Dev Options + Zoomer Boat + Cross-Game Powers + Chapter Jump
+		case 0:  return 24; // Settings (+ Jak Skin + Daxter Skin + Zoomer Skin + Eye Textures + Open Original PS2 Menu + Return to Trilogy Hub + Quit to Desktop)
+		case 1:  return IsJak1Active() ? 16 : 15; // Dev Options + Send Bug Report + Zoomer Boat + Cross-Game Powers + Chapter Jump
 		case 2:  return 2;  // Progress & Saves actions
-		default: return 23;
+		default: return 24;
 	}
 }
 
@@ -643,12 +681,12 @@ bool AJakBridgeHUD::IsValueRow(int32 TabIdx, int32 RowIdx) const
 {
 	if (TabIdx == 0)
 	{
-		return (RowIdx >= 1 && RowIdx <= 19);
+		return (RowIdx >= 1 && RowIdx <= 20);
 	}
 	if (TabIdx == 1)
 	{
 		const int32 EffIdx = (!IsJak1Active() && RowIdx >= 1) ? (RowIdx + 1) : RowIdx;
-		return (EffIdx == 0 || EffIdx == 1 || (EffIdx >= 3 && EffIdx <= 7) || (EffIdx >= 10 && EffIdx <= 14));
+		return (EffIdx == 0 || EffIdx == 1 || (EffIdx >= 3 && EffIdx <= 7) || (EffIdx >= 11 && EffIdx <= 15));
 	}
 	return false;
 }
@@ -754,12 +792,17 @@ void AJakBridgeHUD::SaveRemasterSettings() const
 	Root->SetNumberField(TEXT("DaxterSkinJak2"), DaxterSkinIdx[1]);
 	Root->SetNumberField(TEXT("DaxterSkinJak3"), DaxterSkinIdx[2]);
 	Root->SetNumberField(TEXT("DaxterSkinJakX"), DaxterSkinIdx[3]);
+	Root->SetNumberField(TEXT("ZoomerSkinJak1"), ZoomerSkinIdx);
 	Root->SetBoolField(TEXT("bUseHighResEyes"), bUseHighResEyes);
 	Root->SetNumberField(TEXT("HudModeIdx"), HudModeIdx);
 	Root->SetNumberField(TEXT("OgOverlayModeIdx"), OgOverlayModeIdx);
 	Root->SetNumberField(TEXT("TimeOfDayPresetIdx"), TimeOfDayPresetIdx);
 	Root->SetNumberField(TEXT("FovModeIdx"), FovModeIdx);
 	Root->SetBoolField(TEXT("bDevCoordsOverlay"), bDevCoordsOverlay);
+	if (!CachedReporterHandle.IsEmpty())
+	{
+		Root->SetStringField(TEXT("ReporterHandle"), CachedReporterHandle);
+	}
 
 	FString OutJson;
 	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJson);
@@ -839,6 +882,8 @@ void AJakBridgeHUD::LoadRemasterSettings(APlayerController* PC, UJakBridgeSubsys
 		DaxterSkinIdx[2] = FMath::Clamp(SkinVal, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::Jak3) - 1);
 	if (Root->TryGetNumberField(TEXT("DaxterSkinJakX"), SkinVal))
 		DaxterSkinIdx[3] = FMath::Clamp(SkinVal, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::JakX) - 1);
+	if (Root->TryGetNumberField(TEXT("ZoomerSkinJak1"), SkinVal))
+		ZoomerSkinIdx = FMath::Clamp(SkinVal, 0, AJakBridgeWorldManager::GetZoomerSkinCount() - 1);
 	bool bHighRes = bUseHighResEyes;
 	if (Root->TryGetBoolField(TEXT("bUseHighResEyes"), bHighRes)) bUseHighResEyes = bHighRes;
 	HudModeIdx = ReadIdx(TEXT("HudModeIdx"), HudModeIdx, UE_ARRAY_COUNT(kHudModeLabels) - 1);
@@ -847,6 +892,7 @@ void AJakBridgeHUD::LoadRemasterSettings(APlayerController* PC, UJakBridgeSubsys
 	FovModeIdx = ReadIdx(TEXT("FovModeIdx"), FovModeIdx, UE_ARRAY_COUNT(kFovLabels) - 1);
 	bool bDevCoords = bDevCoordsOverlay;
 	if (Root->TryGetBoolField(TEXT("bDevCoordsOverlay"), bDevCoords)) bDevCoordsOverlay = bDevCoords;
+	Root->TryGetStringField(TEXT("ReporterHandle"), CachedReporterHandle);
 	if ((Bridge && Bridge->IsDevModeEnabled()) || FParse::Param(FCommandLine::Get(), TEXT("JakDevMode")))
 	{
 		bDevCoordsOverlay = true;
@@ -876,6 +922,7 @@ void AJakBridgeHUD::LoadRemasterSettings(APlayerController* PC, UJakBridgeSubsys
 		WM->SetDaxterSkinForGame(EJakGameId::Jak2, DaxterSkinIdx[1]);
 		WM->SetDaxterSkinForGame(EJakGameId::Jak3, DaxterSkinIdx[2]);
 		WM->SetDaxterSkinForGame(EJakGameId::JakX, DaxterSkinIdx[3]);
+		WM->SetZoomerSkin(ZoomerSkinIdx);
 		WM->SetUseHighResEyes(bUseHighResEyes);
 	}
 	if (Bridge)
@@ -897,8 +944,18 @@ void AJakBridgeHUD::CaptureBugSnapshot(const JakBridgeFrameSlot& Frame, bool bIn
 	const EJakGameId GId = Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1;
 	const FString GameCli = UJakBridgeSubsystem::GetGameCliName(GId);
 
-	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectDir(), TEXT(".."), TEXT("BugReports")));
+	const FString RootDir = UJakBridgeSubsystem::ResolveProjectRootDir();
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::Combine(RootDir, TEXT("BugReports")));
 	IFileManager::Get().MakeDirectory(*Dir, true);
+
+	const FString CodeVersion = ReadJsonVersionField(FPaths::Combine(RootDir, TEXT("version.json")), TEXT("version"), TEXT("unknown"));
+	const FString ContentVersion = ReadJsonVersionField(FPaths::Combine(FPaths::ProjectContentDir(), TEXT("content_version.json")), TEXT("content_version"), TEXT("unknown"));
+#if WITH_EDITOR
+	const bool bIsPackaged = false;
+#else
+	const bool bIsPackaged = true;
+#endif
+	const FString GpuBrand = FPlatformMisc::GetPrimaryGPUBrand();
 
 	const FDateTime NowUtc = FDateTime::Now();
 	const FString Stamp = NowUtc.ToString(TEXT("%Y%m%d_%H%M%S"));
@@ -947,12 +1004,21 @@ void AJakBridgeHUD::CaptureBugSnapshot(const JakBridgeFrameSlot& Frame, bool bIn
 	CamRotObj->SetNumberField(TEXT("roll"), CamRot.Roll);
 
 	TSharedRef<FJsonObject> Obj = MakeShared<FJsonObject>();
+	const FString ContinueStr = Frame.world.current_continue[0] ? FString(UTF8_TO_TCHAR(Frame.world.current_continue)) : TEXT("");
+	const FString ReproCli = FString::Printf(
+		TEXT("-JakGame=%s -JakAutoContinue=%s-start -JakAutoTeleport=%.2f,%.2f,%.2f -JakAutoVerifyToD=%.2f"),
+		*GameCli, *CleanLevel, Jx, Jy, Jz, Frame.world.time_of_day);
+
 	Obj->SetStringField(TEXT("game"), GameCli);
+	Obj->SetStringField(TEXT("code_version"), CodeVersion);
+	Obj->SetStringField(TEXT("content_version"), ContentVersion);
+	Obj->SetBoolField(TEXT("packaged"), bIsPackaged);
+	Obj->SetStringField(TEXT("gpu"), GpuBrand);
 	Obj->SetStringField(TEXT("timestamp"), NowUtc.ToIso8601());
 	Obj->SetStringField(TEXT("screenshot"), ImgPath);
 	Obj->SetArrayField(TEXT("active_levels"), ActiveLvlsJson);
 	Obj->SetStringField(TEXT("primary_level"), Primary);
-	Obj->SetStringField(TEXT("continue"), Frame.world.current_continue[0] ? FString(UTF8_TO_TCHAR(Frame.world.current_continue)) : TEXT(""));
+	Obj->SetStringField(TEXT("continue"), ContinueStr);
 	Obj->SetNumberField(TEXT("time_of_day"), Frame.world.time_of_day);
 	Obj->SetStringField(TEXT("visual_grade"), kVisualGradeLabels[FMath::Clamp(VisualGradeIdx, 0, 3)]);
 	Obj->SetNumberField(TEXT("fps"), UEFps);
@@ -967,9 +1033,7 @@ void AJakBridgeHUD::CaptureBugSnapshot(const JakBridgeFrameSlot& Frame, bool bIn
 	});
 	Obj->SetObjectField(TEXT("cam_rot"), CamRotObj);
 	Obj->SetNumberField(TEXT("cam_fov"), EffectiveFov);
-	Obj->SetStringField(TEXT("repro_cli"), FString::Printf(
-		TEXT("-JakGame=%s -JakAutoContinue=%s-start -JakAutoTeleport=%.2f,%.2f,%.2f -JakAutoVerifyToD=%.2f"),
-		*GameCli, *CleanLevel, Jx, Jy, Jz, Frame.world.time_of_day));
+	Obj->SetStringField(TEXT("repro_cli"), ReproCli);
 
 	FString OutJson;
 	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&OutJson);
@@ -988,10 +1052,496 @@ void AJakBridgeHUD::CaptureBugSnapshot(const JakBridgeFrameSlot& Frame, bool bIn
 	}
 
 	FScreenshotRequest::RequestScreenshot(ImgPath, bIncludeHud, false);
-	BugToastText = FString::Printf(TEXT("Saved BugReports/%s.png  (%s @ %.1f, %.1f, %.1fm)"),
-		*BaseName, *Primary, Jx, Jy, Jz);
-	BugToastUntilWall = FPlatformTime::Seconds() + 5.0;
+
+	LastBugImgPath = ImgPath;
+	LastBugGameCli = GameCli;
+	LastBugTitle = FString::Printf(TEXT("[Bug] %s — %s (%s)"), *GameCli.ToUpper(), *Primary, *CodeVersion);
+	LastBugMetaSummary = FString::Printf(
+		TEXT("File: %s.png   |   Game: %s   |   Level: %s (%.1f, %.1f, %.1f m)   |   v%s / content v%s   |   %s"),
+		*BaseName, *GameCli.ToUpper(), *Primary, Jx, Jy, Jz, *CodeVersion, *ContentVersion, *GpuBrand);
+	LastBugDiscordMarkdown = FString::Printf(
+		TEXT("- **Game:** `%s`\n")
+		TEXT("- **Code / Content Version:** `v%s` / `v%s` (%s)\n")
+		TEXT("- **GPU:** `%s`\n")
+		TEXT("- **Area / Coords:** `%s` (`%.2f, %.2f, %.2f m`, continue: `%s`, ToD: `%.2f`, FPS: `%.1f`)\n")
+		TEXT("- **Repro CLI:** `%s`"),
+		*GameCli, *CodeVersion, *ContentVersion,
+		bIsPackaged ? TEXT("Standalone .exe") : TEXT("UE Editor"),
+		*GpuBrand, *Primary, Jx, Jy, Jz, *ContinueStr, Frame.world.time_of_day, UEFps, *ReproCli);
+	LastBugBody = FString::Printf(
+		TEXT("## In-Game Bug Report\n")
+		TEXT("- **Game:** `%s`\n")
+		TEXT("- **Code / Content Version:** `v%s` / `v%s` (%s)\n")
+		TEXT("- **GPU:** `%s`\n")
+		TEXT("- **Area / Coords:** `%s` (`%.2f, %.2f, %.2f m`, continue: `%s`, ToD: `%.2f`, FPS: `%.1f`)\n")
+		TEXT("- **Screenshot file:** `%s.png` *(drag & drop from the Explorer window that opened!)*\n")
+		TEXT("- **Repro CLI:** `%s`\n\n")
+		TEXT("### What happened?\n_(Describe the issue here)_\n"),
+		*GameCli, *CodeVersion, *ContentVersion,
+		bIsPackaged ? TEXT("Standalone .exe") : TEXT("UE Editor"),
+		*GpuBrand, *Primary, Jx, Jy, Jz, *ContinueStr, Frame.world.time_of_day, UEFps,
+		*BaseName, *ReproCli);
+
+	BugToastText = FString::Printf(TEXT("Saved BugReports/%s.png — Press [F7] to Send Bug Report"),
+		*BaseName);
+	BugToastUntilWall = FPlatformTime::Seconds() + 8.0;
 	UE_LOG(LogJakBridge, Log, TEXT("[BugCapture] %s  |  meta: %s"), *ImgPath, *JsonPath);
+}
+
+static FString ResolveBugReportWebhookUrl()
+{
+	const FString RootDir = UJakBridgeSubsystem::ResolveProjectRootDir();
+	const FString Candidates[] = {
+		FPaths::Combine(RootDir, TEXT("bug_report_config.json")),
+		FPaths::Combine(RootDir, TEXT("tools"), TEXT("bug_report_webhook.local.json")),
+	};
+	for (const FString& Path : Candidates)
+	{
+		FString JsonStr;
+		if (!FPaths::FileExists(Path) || !FFileHelper::LoadFileToString(JsonStr, *Path))
+		{
+			continue;
+		}
+		TSharedPtr<FJsonObject> Obj;
+		const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
+		if (FJsonSerializer::Deserialize(Reader, Obj) && Obj.IsValid())
+		{
+			FString Url;
+			if (Obj->TryGetStringField(TEXT("webhook_url"), Url) && Url.StartsWith(TEXT("https://discord.com/api/webhooks/")))
+			{
+				return Url.TrimStartAndEnd();
+			}
+		}
+	}
+	return FString();
+}
+
+static FString BuildSanitizedLogTailUtf8()
+{
+	const FString GameLogFilePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Logs"), TEXT("JakHybridUE.log"));
+	FString FullLog;
+	if (!FPaths::FileExists(GameLogFilePath) || !FFileHelper::LoadFileToString(FullLog, *GameLogFilePath))
+	{
+		return TEXT("No JakHybridUE.log found.");
+	}
+	TArray<FString> Lines;
+	FullLog.ParseIntoArrayLines(Lines, false);
+	const int32 StartIdx = FMath::Max(0, Lines.Num() - 45);
+	FString Tail;
+	for (int32 i = StartIdx; i < Lines.Num(); ++i)
+	{
+		Tail += Lines[i] + TEXT("\n");
+	}
+	if (Tail.Len() > 6000)
+	{
+		Tail = Tail.Right(6000);
+	}
+	// Redact local Windows user profile folder names before sending
+	const FString UserProfile = FPlatformMisc::GetEnvironmentVariable(TEXT("USERPROFILE"));
+	if (!UserProfile.IsEmpty())
+	{
+		Tail.ReplaceInline(*UserProfile, TEXT("C:\\Users\\<redacted>"), ESearchCase::IgnoreCase);
+		FString UserProfileFwd = UserProfile;
+		UserProfileFwd.ReplaceInline(TEXT("\\"), TEXT("/"));
+		Tail.ReplaceInline(*UserProfileFwd, TEXT("C:/Users/<redacted>"), ESearchCase::IgnoreCase);
+	}
+	return Tail;
+}
+
+static void AppendMultipartText(TArray<uint8>& OutBytes, const FString& Boundary, const FString& Name, const FString& Value)
+{
+	const FString Header = FString::Printf(
+		TEXT("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n"),
+		*Boundary, *Name, *Value);
+	FTCHARToUTF8 Utf8(*Header);
+	OutBytes.Append(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
+}
+
+static void AppendMultipartFile(TArray<uint8>& OutBytes, const FString& Boundary, const FString& FieldName, const FString& FileName, const FString& ContentType, const TArray<uint8>& FileBytes)
+{
+	const FString Header = FString::Printf(
+		TEXT("--%s\r\nContent-Disposition: form-data; name=\"%s\"; filename=\"%s\"\r\nContent-Type: %s\r\n\r\n"),
+		*Boundary, *FieldName, *FileName, *ContentType);
+	FTCHARToUTF8 Utf8(*Header);
+	OutBytes.Append(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
+	OutBytes.Append(FileBytes);
+	const char* CrLf = "\r\n";
+	OutBytes.Append(reinterpret_cast<const uint8*>(CrLf), 2);
+}
+
+void AJakBridgeHUD::SubmitLastBugReport(const JakBridgeFrameSlot* OptionalFrame)
+{
+	if (LastBugImgPath.IsEmpty() && OptionalFrame)
+	{
+		CaptureBugSnapshot(*OptionalFrame, true);
+	}
+	if (LastBugBody.IsEmpty())
+	{
+		BugToastText = TEXT("Press [F8] / [F12] first to capture a bug snapshot");
+		BugToastUntilWall = FPlatformTime::Seconds() + 5.0;
+		return;
+	}
+
+	const FString Labels = LastBugGameCli.IsEmpty()
+		? TEXT("bug,triage-needed")
+		: FString::Printf(TEXT("bug,triage-needed,%s"), *LastBugGameCli);
+	const FString Url = FString::Printf(
+		TEXT("https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new?template=bug_report.md&title=%s&labels=%s&body=%s"),
+		*FGenericPlatformHttp::UrlEncode(LastBugTitle),
+		*FGenericPlatformHttp::UrlEncode(Labels),
+		*FGenericPlatformHttp::UrlEncode(LastBugBody));
+
+	FPlatformProcess::LaunchURL(*Url, nullptr, nullptr);
+
+	if (!LastBugImgPath.IsEmpty())
+	{
+		FString WinImgPath = LastBugImgPath;
+		FPaths::MakePlatformFilename(WinImgPath);
+		const FString ExplorerArgs = FString::Printf(TEXT("/select,\"%s\""), *WinImgPath);
+		FPlatformProcess::CreateProc(TEXT("explorer.exe"), *ExplorerArgs, true, false, false, nullptr, 0, nullptr, nullptr);
+	}
+
+	BugToastText = TEXT("Opened GitHub Bug Form + BugReports folder (drag PNG to attach)");
+	BugToastUntilWall = FPlatformTime::Seconds() + 8.0;
+	UE_LOG(LogJakBridge, Log, TEXT("[BugSubmit] Opened GitHub bug form for %s"), *LastBugImgPath);
+}
+
+void AJakBridgeHUD::OpenBugReportModal(APlayerController* PC, UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot* OptionalFrame)
+{
+	if (bBugReportModalOpen)
+	{
+		return;
+	}
+	if (LastBugImgPath.IsEmpty() && OptionalFrame)
+	{
+		CaptureBugSnapshot(*OptionalFrame, true);
+	}
+	if (LastBugBody.IsEmpty())
+	{
+		BugToastText = TEXT("Press [F8] / [F12] first to capture a bug snapshot");
+		BugToastUntilWall = FPlatformTime::Seconds() + 5.0;
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	if (!Viewport)
+	{
+		SubmitLastBugReport(OptionalFrame);
+		return;
+	}
+
+	bBugReportModalOpen = true;
+	bBugReportSubmitting = false;
+	if (Bridge)
+	{
+		Bridge->SetMenuPaused(true);
+	}
+
+	const bool bHasWebhook = !ResolveBugReportWebhookUrl().IsEmpty();
+	const FLinearColor PanelBg(0.03f, 0.045f, 0.065f, 0.96f);
+	const FLinearColor CardBg(0.06f, 0.085f, 0.12f, 1.0f);
+	const FLinearColor Gold(0.91f, 0.725f, 0.28f, 1.0f);
+	const FLinearColor Teal(0.28f, 0.80f, 0.76f, 1.0f);
+	const FLinearColor Parchment(0.95f, 0.92f, 0.84f, 1.0f);
+	const FSlateBrush* SolidBrush = FCoreStyle::Get().GetBrush("WhiteBrush");
+
+	BugReportModalHost =
+		SNew(SBorder)
+		.BorderImage(SolidBrush)
+		.BorderBackgroundColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f))
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
+		[
+			SNew(SBox)
+			.WidthOverride(640.0f)
+			[
+				SNew(SBorder)
+				.BorderImage(SolidBrush)
+				.BorderBackgroundColor(PanelBg)
+				.Padding(FMargin(22.0f, 18.0f))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(TEXT("SEND IN-GAME BUG REPORT")))
+						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
+						.ColorAndOpacity(Gold)
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(LastBugMetaSummary))
+						.Font(FCoreStyle::GetDefaultFontStyle("Regular", 9))
+						.ColorAndOpacity(Teal)
+						.AutoWrapText(true)
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(TEXT("Your Discord Name (optional — remembered for future reports):")))
+						.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
+						.ColorAndOpacity(Parchment)
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+					[
+						SAssignNew(BugAuthorEditBox, SEditableTextBox)
+						.Text(FText::FromString(CachedReporterHandle))
+						.HintText(FText::FromString(TEXT("@your_discord_handle")))
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(TEXT("What happened?")))
+						.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
+						.ColorAndOpacity(Parchment)
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
+					[
+						SNew(SBox)
+						.HeightOverride(120.0f)
+						[
+							SAssignNew(BugDescEditBox, SMultiLineEditableTextBox)
+							.HintText(FText::FromString(TEXT("Describe what broke, or how to reproduce it...")))
+						]
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+					[
+						SAssignNew(BugModalStatusText, STextBlock)
+						.Text(FText::FromString(bHasWebhook
+							? TEXT("Sends screenshot + coords/GPU/version + sanitized log tail straight to #bug-reports & GitHub (no login required!).")
+							: TEXT("Direct webhook not configured in this build — click OPEN GITHUB FORM to report in your browser.")))
+						.Font(FCoreStyle::GetDefaultFontStyle("Regular", 9))
+						.ColorAndOpacity(Parchment)
+						.AutoWrapText(true)
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)
+						[
+							SNew(SButton)
+							.IsEnabled_Lambda([this, bHasWebhook]() { return bHasWebhook && !bBugReportSubmitting; })
+							.OnClicked_Lambda([this]()
+							{
+								SubmitBugReportViaWebhook();
+								return FReply::Handled();
+							})
+							.ContentPadding(FMargin(14, 7))
+							[
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("SEND DIRECTLY (NO LOGIN)")))
+								.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
+								.ColorAndOpacity(Gold)
+							]
+						]
+						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)
+						[
+							SNew(SButton)
+							.OnClicked_Lambda([this]()
+							{
+								if (BugAuthorEditBox.IsValid())
+								{
+									CachedReporterHandle = BugAuthorEditBox->GetText().ToString().TrimStartAndEnd();
+									SaveRemasterSettings();
+								}
+								SubmitLastBugReport(nullptr);
+								UGameInstance* GI = GetGameInstance();
+								UJakBridgeSubsystem* Sub = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+								CloseBugReportModal(GetOwningPlayerController(), Sub);
+								return FReply::Handled();
+							})
+							.ContentPadding(FMargin(12, 7))
+							[
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("OPEN GITHUB FORM (BROWSER)")))
+								.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
+							]
+						]
+						+ SHorizontalBox::Slot().AutoWidth()
+						[
+							SNew(SButton)
+							.OnClicked_Lambda([this]()
+							{
+								UGameInstance* GI = GetGameInstance();
+								UJakBridgeSubsystem* Sub = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+								CloseBugReportModal(GetOwningPlayerController(), Sub);
+								return FReply::Handled();
+							})
+							.ContentPadding(FMargin(12, 7))
+							[
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("CANCEL [ESC]")))
+								.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
+							]
+						]
+					]
+				]
+			]
+		];
+
+	Viewport->AddViewportWidgetContent(BugReportModalHost.ToSharedRef(), 80);
+
+	if (PC)
+	{
+		PC->SetShowMouseCursor(true);
+		FInputModeGameAndUI Mode;
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Mode.SetHideCursorDuringCapture(false);
+		if (BugDescEditBox.IsValid())
+		{
+			Mode.SetWidgetToFocus(BugDescEditBox);
+		}
+		PC->SetInputMode(Mode);
+	}
+}
+
+void AJakBridgeHUD::CloseBugReportModal(APlayerController* PC, UJakBridgeSubsystem* Bridge)
+{
+	if (BugReportModalHost.IsValid())
+	{
+		if (UWorld* World = GetWorld())
+		{
+			if (UGameViewportClient* Viewport = World->GetGameViewport())
+			{
+				Viewport->RemoveViewportWidgetContent(BugReportModalHost.ToSharedRef());
+			}
+		}
+		BugReportModalHost.Reset();
+	}
+	BugAuthorEditBox.Reset();
+	BugDescEditBox.Reset();
+	BugModalStatusText.Reset();
+	bBugReportModalOpen = false;
+	bBugReportSubmitting = false;
+
+	if (Bridge && !bMenuOpen && !bWarpGateMenuOpen)
+	{
+		Bridge->SetMenuPaused(false);
+	}
+	if (PC && !bMenuOpen)
+	{
+		PC->SetShowMouseCursor(false);
+		FInputModeGameOnly Mode;
+		PC->SetInputMode(Mode);
+	}
+}
+
+void AJakBridgeHUD::SubmitBugReportViaWebhook()
+{
+	const FString WebhookUrl = ResolveBugReportWebhookUrl();
+	if (WebhookUrl.IsEmpty())
+	{
+		if (BugModalStatusText.IsValid())
+		{
+			BugModalStatusText->SetText(FText::FromString(TEXT("Webhook missing — click OPEN GITHUB FORM instead.")));
+		}
+		return;
+	}
+
+	const FString Author = BugAuthorEditBox.IsValid()
+		? BugAuthorEditBox->GetText().ToString().TrimStartAndEnd()
+		: CachedReporterHandle;
+	const FString Desc = BugDescEditBox.IsValid()
+		? BugDescEditBox->GetText().ToString().TrimStartAndEnd()
+		: FString();
+	if (!Author.IsEmpty())
+	{
+		CachedReporterHandle = Author;
+		SaveRemasterSettings();
+	}
+
+	const FString TesterDisplay = Author.IsEmpty() ? TEXT("anonymous-playtester") : Author;
+	const FString DescDisplay = Desc.IsEmpty() ? TEXT("(no description entered)") : Desc;
+	FString Content = FString::Printf(
+		TEXT("What happened: %s\n- **Tester:** `%s`\n%s"),
+		*DescDisplay,
+		*TesterDisplay,
+		*LastBugDiscordMarkdown);
+	if (Content.Len() > 1950)
+	{
+		Content = Content.Left(1945) + TEXT("...");
+	}
+
+	TSharedRef<FJsonObject> PayloadObj = MakeShared<FJsonObject>();
+	PayloadObj->SetStringField(TEXT("username"), TEXT("In-Game Bug Reporter"));
+	PayloadObj->SetStringField(TEXT("content"), Content);
+	FString PayloadJson;
+	TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> JsonWriter =
+		TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&PayloadJson);
+	FJsonSerializer::Serialize(PayloadObj, JsonWriter);
+
+	const FString Boundary = FString::Printf(TEXT("----JakBugBoundary%lld"), FDateTime::UtcNow().GetTicks());
+	TArray<uint8> BodyBytes;
+	AppendMultipartText(BodyBytes, Boundary, TEXT("payload_json"), PayloadJson);
+
+	if (!LastBugImgPath.IsEmpty() && FPaths::FileExists(LastBugImgPath))
+	{
+		TArray<uint8> PngBytes;
+		if (FFileHelper::LoadFileToArray(PngBytes, *LastBugImgPath) && PngBytes.Num() > 0)
+		{
+			AppendMultipartFile(BodyBytes, Boundary, TEXT("files[0]"), FPaths::GetCleanFilename(LastBugImgPath), TEXT("image/png"), PngBytes);
+		}
+	}
+
+	const FString LogTail = BuildSanitizedLogTailUtf8();
+	FTCHARToUTF8 LogUtf8(*LogTail);
+	TArray<uint8> LogBytes;
+	LogBytes.Append(reinterpret_cast<const uint8*>(LogUtf8.Get()), LogUtf8.Length());
+	AppendMultipartFile(BodyBytes, Boundary, TEXT("files[1]"), TEXT("JakHybridUE_tail.log"), TEXT("text/plain; charset=utf-8"), LogBytes);
+
+	const FString Footer = FString::Printf(TEXT("--%s--\r\n"), *Boundary);
+	FTCHARToUTF8 FooterUtf8(*Footer);
+	BodyBytes.Append(reinterpret_cast<const uint8*>(FooterUtf8.Get()), FooterUtf8.Length());
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
+	ActiveBugReportRequest = Req;
+	Req->SetURL(WebhookUrl);
+	Req->SetVerb(TEXT("POST"));
+	Req->SetTimeout(20.0f);
+	Req->SetHeader(TEXT("Content-Type"), FString::Printf(TEXT("multipart/form-data; boundary=%s"), *Boundary));
+	Req->SetContent(BodyBytes);
+
+	bBugReportSubmitting = true;
+	if (BugModalStatusText.IsValid())
+	{
+		BugModalStatusText->SetText(FText::FromString(TEXT("Sending bug report...")));
+	}
+
+	TWeakObjectPtr<AJakBridgeHUD> WeakThis(this);
+	Req->OnProcessRequestComplete().BindLambda(
+		[WeakThis](FHttpRequestPtr /*Request*/, FHttpResponsePtr Response, bool bSucceeded)
+		{
+			AJakBridgeHUD* Self = WeakThis.Get();
+			if (!Self)
+			{
+				return;
+			}
+			Self->ActiveBugReportRequest.Reset();
+			Self->bBugReportSubmitting = false;
+
+			const int32 Code = Response.IsValid() ? Response->GetResponseCode() : 0;
+			if (bSucceeded && Code >= 200 && Code < 300)
+			{
+				UGameInstance* GI = Self->GetGameInstance();
+				UJakBridgeSubsystem* Sub = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+				Self->CloseBugReportModal(Self->GetOwningPlayerController(), Sub);
+				Self->BugToastText = TEXT("Bug report sent! Auto-logged to #bug-reports & GitHub.");
+				Self->BugToastUntilWall = FPlatformTime::Seconds() + 8.0;
+				UE_LOG(LogJakBridge, Log, TEXT("[BugSubmit] Webhook POST succeeded (HTTP %d)"), Code);
+			}
+			else
+			{
+				if (Self->BugModalStatusText.IsValid())
+				{
+					Self->BugModalStatusText->SetText(FText::FromString(
+						FString::Printf(TEXT("Send failed (HTTP %d) — try OPEN GITHUB FORM (BROWSER) instead."), Code)));
+				}
+				UE_LOG(LogJakBridge, Warning, TEXT("[BugSubmit] Webhook POST failed (ok=%d code=%d)"), bSucceeded ? 1 : 0, Code);
+			}
+		});
+	Req->ProcessRequest();
 }
 
 void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem* Bridge, int32 StepDir, bool bFromConfirm)
@@ -1109,14 +1659,24 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				}
 				break;
 			}
-			case 15: // Eye Textures
+			case 15: // Jak 1 Zoomer Skin
+			{
+				const int32 N = FMath::Max(1, AJakBridgeWorldManager::GetZoomerSkinCount());
+				ZoomerSkinIdx = (ZoomerSkinIdx + StepDir + N) % N;
+				if (AJakBridgeWorldManager* WM = FindWorldManager())
+				{
+					WM->SetZoomerSkin(ZoomerSkinIdx);
+				}
+				break;
+			}
+			case 16: // Eye Textures
 				bUseHighResEyes = !bUseHighResEyes;
 				if (AJakBridgeWorldManager* WM = FindWorldManager())
 				{
 					WM->SetUseHighResEyes(bUseHighResEyes);
 				}
 				break;
-			case 16: // HUD Visibility
+			case 17: // HUD Visibility
 			{
 				const int32 N = UE_ARRAY_COUNT(kHudModeLabels);
 				HudModeIdx = (HudModeIdx + StepDir + N) % N;
@@ -1127,7 +1687,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				HudCurrentAlpha = bHideGameplayHud ? 0.0f : 1.0f;
 				break;
 			}
-			case 17: // OG Overlay Mode
+			case 18: // OG Overlay Mode
 			{
 				const int32 N = UE_ARRAY_COUNT(kOgOverlayLabels);
 				OgOverlayModeIdx = (OgOverlayModeIdx + StepDir + N) % N;
@@ -1137,7 +1697,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				}
 				break;
 			}
-			case 18: // Time of Day
+			case 19: // Time of Day
 			{
 				const int32 N = UE_ARRAY_COUNT(kTodHours);
 				TimeOfDayPresetIdx = (TimeOfDayPresetIdx + StepDir + N) % N;
@@ -1148,7 +1708,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				}
 				break;
 			}
-			case 19: // Camera FOV
+			case 20: // Camera FOV
 			{
 				const int32 N = UE_ARRAY_COUNT(kFovLabels);
 				FovModeIdx = (FovModeIdx + StepDir + N) % N;
@@ -1158,14 +1718,14 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				}
 				break;
 			}
-			case 20: // Open Original PS2 Menu
+			case 21: // Open Original PS2 Menu
 				if (bFromConfirm)
 				{
 					SetMenuOpen(PC, Bridge, false);
 					if (Bridge) Bridge->PulseOpenGoalStart();
 				}
 				break;
-			case 21: // Return to Trilogy Hub
+			case 22: // Return to Trilogy Hub
 				if (bFromConfirm)
 				{
 					SetMenuOpen(PC, Bridge, false);
@@ -1176,7 +1736,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 					}
 				}
 				break;
-			case 22: // Quit to Desktop
+			case 23: // Quit to Desktop
 				if (bFromConfirm)
 				{
 					if (Bridge) Bridge->StopBridge();
@@ -1186,7 +1746,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 			default:
 				break;
 		}
-		if (SelectedIndex >= 1 && SelectedIndex <= 19)
+		if (SelectedIndex >= 1 && SelectedIndex <= 20)
 		{
 			SaveRemasterSettings();
 		}
@@ -1272,41 +1832,48 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 					CaptureBugSnapshot(Bridge->GetCurrentFrame(), true);
 				}
 				break;
-			case 9: // Restart OpenGOAL Bridge
+			case 9: // Send Bug Report (F7)
+				if (bFromConfirm && Bridge && Bridge->HasValidFrame())
+				{
+					SetMenuOpen(PC, Bridge, false);
+					OpenBugReportModal(PC, Bridge, &Bridge->GetCurrentFrame());
+				}
+				break;
+			case 10: // Restart OpenGOAL Bridge
 				if (bFromConfirm && Bridge)
 				{
 					Bridge->RestartBridge();
 					SetMenuOpen(PC, Bridge, false);
 				}
 				break;
-			case 10: // Drive Boat (Zoomer Physics) [B]
+			case 11: // Drive Boat (Zoomer Physics) [B]
 				if (Bridge && Bridge->GetActiveGameId() == EJakGameId::Jak1)
 				{
 					Bridge->SendBoatZoomerMode(-1);
 				}
 				break;
-			case 11: // Dark Jak Surge [Z]
+			case 12: // Dark Jak Surge [Z]
 				if (Bridge && Bridge->HasValidFrame())
 				{
 					const bool bDarkOn = (Bridge->GetCurrentFrame().world.active_trilogy_flags & JAK_TRILOGY_FLAG_DARK_SURGE) != 0;
 					Bridge->SendTrilogyPower(bDarkOn ? TEXT("dark:0") : TEXT("dark:1"));
 				}
 				break;
-			case 12: // Light Jak Glide [G / Hold Space]
+			case 13: // Light Jak Glide [G / Hold Space]
 				if (Bridge && Bridge->HasValidFrame())
 				{
 					const bool bGlideOn = (Bridge->GetCurrentFrame().world.active_trilogy_flags & JAK_TRILOGY_FLAG_LIGHT_GLIDE) != 0;
 					Bridge->SendTrilogyPower(bGlideOn ? TEXT("glide:0") : TEXT("glide:1"));
 				}
 				break;
-			case 13: // Light Jak Flash Freeze [X]
+			case 14: // Light Jak Flash Freeze [X]
 				if (Bridge && Bridge->HasValidFrame())
 				{
 					const bool bFreezeOn = (Bridge->GetCurrentFrame().world.active_trilogy_flags & JAK_TRILOGY_FLAG_LIGHT_FREEZE) != 0;
 					Bridge->SendTrilogyPower(bFreezeOn ? TEXT("freeze:0") : TEXT("freeze:1"));
 				}
 				break;
-			case 14: // Trilogy Chapter Jump
+			case 15: // Trilogy Chapter Jump
 			{
 				const int32 N = UE_ARRAY_COUNT(kTrilogyJumpLabels);
 				if (bFromConfirm)
@@ -1965,7 +2532,8 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 			{ EJakMenuRowKind::Stepper, TEXT("Frame Rate Limit"),       kMaxFpsLabels[FMath::Clamp(MaxFpsIdx, 0, 3)] },
 			{ EJakMenuRowKind::Stepper, TEXT("Jak Skin"),               AJakBridgeWorldManager::GetCharacterSkinLabel(Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1, CharacterSkinIdx[FMath::Clamp(static_cast<int32>(Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1) - 1, 0, 3)]) },
 			{ EJakMenuRowKind::Stepper, TEXT("Daxter Skin"),            AJakBridgeWorldManager::GetDaxterSkinLabel(Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1, DaxterSkinIdx[FMath::Clamp(static_cast<int32>(Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1) - 1, 0, 3)]) },
-			{ EJakMenuRowKind::Stepper, TEXT("Eye Textures"),           bUseHighResEyes ? TEXT("HD Remastered") : TEXT("Live PS2 Animated") },
+			{ EJakMenuRowKind::Stepper, TEXT("Jak 1 Zoomer Skin"),      AJakBridgeWorldManager::GetZoomerSkinLabel(ZoomerSkinIdx) },
+			{ EJakMenuRowKind::Stepper, TEXT("Eye Textures"),           bUseHighResEyes ? TEXT("HD Animated") : TEXT("PS2 Classic") },
 			{ EJakMenuRowKind::Stepper, TEXT("HUD Visibility"),         kHudModeLabels[FMath::Clamp(HudModeIdx, 0, 3)] },
 			{ EJakMenuRowKind::Stepper, TEXT("OG Overlay Mode"),        kOgOverlayLabels[FMath::Clamp(OgOverlayModeIdx, 0, 2)] },
 			{ EJakMenuRowKind::Stepper, TEXT("Time of Day"),            kTodLabels[FMath::Clamp(TimeOfDayPresetIdx, 0, 6)] },
@@ -2003,6 +2571,7 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 			{ EJakMenuRowKind::Stepper, TEXT("UE5 Perf Overlay"),               kPerfLabels[PerfOverlayIdx] },
 			{ EJakMenuRowKind::Stepper, TEXT("Lumen GI & Reflections"),         bLumenEnabled ? TEXT("On (PS5)") : TEXT("Off (Fast)") },
 			{ EJakMenuRowKind::Action,  TEXT("Capture Bug Snapshot (F8/F12)"),  TEXT("") },
+			{ EJakMenuRowKind::Action,  TEXT("Send Bug Report (F7)"),           TEXT("") },
 			{ EJakMenuRowKind::Action,  TEXT("Restart OpenGOAL Bridge (gk.exe)"), TEXT("") },
 			{ EJakMenuRowKind::Stepper, TEXT("Drive Boat (Zoomer Physics) [B]"), (GId == EJakGameId::Jak1) ? (bBoatOn ? TEXT("On") : TEXT("Off")) : TEXT("Jak 1 Only") },
 			{ EJakMenuRowKind::Stepper, TEXT("Dark Jak Surge [Z]"),              bDarkOn ? TEXT("On") : TEXT("Off") },
@@ -2582,6 +3151,12 @@ void AJakBridgeHUD::DrawHUD()
 {
 	Super::DrawHUD();
 
+	static const bool bMarketingNoHud = (FCString::Stristr(FCommandLine::Get(), TEXT("JakAutoZoomerMarketing=")) != nullptr);
+	if (bMarketingNoHud)
+	{
+		return;
+	}
+
 	if (UWorld* W = GetWorld())
 	{
 		if (W->GetMapName().Contains(TEXT("L_JakTrilogy_Launcher")))
@@ -2660,9 +3235,22 @@ void AJakBridgeHUD::DrawHUD()
 		((PrevSdlButtons & (JAK_BTN_L3 | JAK_BTN_R3)) != (JAK_BTN_L3 | JAK_BTN_R3));
 	const bool bUeBugChord = PC && PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick) && PC->IsInputKeyDown(EKeys::Gamepad_RightThumbstick) &&
 		(PC->WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick) || PC->WasInputKeyJustPressed(EKeys::Gamepad_RightThumbstick));
+	if (bBugReportModalOpen)
+	{
+		if (PC && PC->WasInputKeyJustPressed(EKeys::Escape))
+		{
+			CloseBugReportModal(PC, Bridge);
+		}
+		PrevSdlButtons = CurrSdl;
+		return;
+	}
 	if ((PC && (PC->WasInputKeyJustPressed(EKeys::F8) || PC->WasInputKeyJustPressed(EKeys::F12))) || bSdlBugChord || bUeBugChord)
 	{
 		CaptureBugSnapshot(Frame, true);
+	}
+	if (PC && PC->WasInputKeyJustPressed(EKeys::F7))
+	{
+		OpenBugReportModal(PC, Bridge, &Frame);
 	}
 	if (PC && PC->WasInputKeyJustPressed(EKeys::F4))
 	{

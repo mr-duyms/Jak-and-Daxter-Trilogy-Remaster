@@ -27,6 +27,7 @@ private:
 	bool SwitchLobbyBackdropGame(EJakGameId TargetGame);
 	void AdvanceLobbyCaptureQueue();
 	void PollLobbyCaptureQueue();
+	void TickZoomerMarketingCapture();
 
 	TSharedPtr<SJakTrilogyLauncher> LauncherWidget;
 	TSharedPtr<SWidget> LauncherViewportHost;
@@ -34,6 +35,14 @@ private:
 	FTimerHandle LobbyCapturePollHandle;
 	FTimerHandle AutoShotTimerHandle;
 	FTimerHandle AutoExitTimerHandle;
+	FTimerHandle MarketingCaptureTimerHandle;
+	FString MarketingOutDir;
+	FString MarketingWarpName = TEXT("firecanyon-start");
+	int32 MarketingPhase = 0;
+	int32 MarketingShotIdx = 0;
+	int32 MarketingTickCount = 0;
+	bool bMarketingWarpSent = false;
+	bool bMarketingTeleported = false;
 	TArray<EJakGameId> CaptureQueue;
 	int32 CaptureQueueIdx = 0;
 	double CaptureGameStartSec = 0.0;

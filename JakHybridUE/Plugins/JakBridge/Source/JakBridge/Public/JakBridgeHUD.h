@@ -2,12 +2,17 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Interfaces/IHttpRequest.h"
 #include "JakBridgeShared.h"
 #include "JakBridgeSubsystem.h"
 #include "JakBridgeHUD.generated.h"
 
 class AJakBridgeWorldManager;
 class APlayerController;
+class SEditableTextBox;
+class SMultiLineEditableTextBox;
+class STextBlock;
+class SWidget;
 class UJakBridgeSubsystem;
 class UTexture2D;
 
@@ -44,6 +49,10 @@ private:
 	void SaveRemasterSettings() const;
 	void LoadRemasterSettings(APlayerController* PC, UJakBridgeSubsystem* Bridge);
 	void CaptureBugSnapshot(const JakBridgeFrameSlot& Frame, bool bIncludeHud);
+	void SubmitLastBugReport(const JakBridgeFrameSlot* OptionalFrame);
+	void OpenBugReportModal(APlayerController* PC, UJakBridgeSubsystem* Bridge, const JakBridgeFrameSlot* OptionalFrame);
+	void CloseBugReportModal(APlayerController* PC, UJakBridgeSubsystem* Bridge);
+	void SubmitBugReportViaWebhook();
 	AJakBridgeWorldManager* FindWorldManager();
 
 	void DrawInGameHUD(const JakBridgeFrameSlot& Frame, UJakBridgeSubsystem* Bridge, float UEFps, const FString& CtrlName, bool bForceRevealHud);
@@ -64,6 +73,7 @@ private:
 	bool bUseAuthenticChars = false;
 	int32 CharacterSkinIdx[4] = { 0, 0, 0, 0 };
 	int32 DaxterSkinIdx[4] = { 0, 0, 0, 0 };
+	int32 ZoomerSkinIdx = 0;
 	bool bUseHighResEyes = true;
 	bool bUseAuthenticOGHud = true;
 	bool bHideGameplayHud = false;
@@ -74,6 +84,20 @@ private:
 	bool bDevCoordsOverlay = false;
 	FString BugToastText;
 	double BugToastUntilWall = 0.0;
+	FString LastBugImgPath;
+	FString LastBugTitle;
+	FString LastBugBody;
+	FString LastBugGameCli;
+	FString LastBugMetaSummary;
+	FString LastBugDiscordMarkdown;
+	FString CachedReporterHandle;
+	bool bBugReportModalOpen = false;
+	bool bBugReportSubmitting = false;
+	TSharedPtr<SWidget> BugReportModalHost;
+	TSharedPtr<SEditableTextBox> BugAuthorEditBox;
+	TSharedPtr<SMultiLineEditableTextBox> BugDescEditBox;
+	TSharedPtr<STextBlock> BugModalStatusText;
+	TSharedPtr<IHttpRequest, ESPMode::ThreadSafe> ActiveBugReportRequest;
 
 	// Dynamic Auto-Hide HUD state (0=Auto-Hide OG, 1=Always On OG, 2=Remaster Minimal, 3=Hidden)
 	int32 HudModeIdx = 0;
