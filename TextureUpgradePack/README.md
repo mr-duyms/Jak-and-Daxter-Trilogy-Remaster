@@ -1,6 +1,6 @@
 # Jak & Daxter Trilogy Remaster + Jak X — Unified Texture Upgrade Pack
 
-Last generated: `2026-12-20T03:11:14Z`
+Last generated: `2026-12-20T03:32:10Z`
 
 > **Check the live tracker before starting** so nobody duplicates work:
 > https://mr-duyms.github.io/Jak-and-Daxter-Trilogy-Remaster/tracker.html
@@ -35,8 +35,8 @@ TextureUpgradePack/
 | Game | Characters & Mobs Complete | Characters & Mobs Outstanding | World Texture PNGs Remaining |
 |---|---:|---:|---:|
 | **Jak 1** | 68 / 71 | 3 | 1,395 |
-| **Jak II** | 11 / 78 | 67 | 2,341 |
-| **Jak 3** | 6 / 95 | 89 | 1,236 |
+| **Jak II** | 9 / 73 | 64 | 2,341 |
+| **Jak 3** | 4 / 73 | 69 | 1,236 |
 | **Jak X** | 1 / 22 | 21 | 2,953 |
 | **Shared Eyes** | 52 / 52 | 0 | — |
 

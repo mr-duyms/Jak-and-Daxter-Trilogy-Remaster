@@ -11,6 +11,7 @@ Run via active-RHI UnrealEditor.exe (NO -unattended):
 """
 from __future__ import annotations
 
+import os
 import sys
 import traceback
 from pathlib import Path
@@ -105,7 +106,7 @@ def main() -> int:
         ("jak2:crimson-guard", HR_DIR / "jak2" / "crimson-guard_pbr.glb", "/Game/Jak2/MercActors/crimson-guard", J2 / "crimson-guard-highres" / "hybrid", "T_CrimsonGuardHighres_Hybrid", None),
         ("jak2:crimson-guard-lowres", HR_DIR / "jak2" / "crimson-guard-lowres_pbr.glb", "/Game/Jak2/MercActors/crimson-guard-lowres", J2 / "crimson-guard-highres" / "hybrid_lowres", "T_CrimsonGuardHighres_Hybrid", None),
         ("jak2:crimson-guard-highres", RAW_DIR / "Jak2" / "MercActors" / "crimson-guard-highres.glb", "/Game/Jak2/MercActors/crimson-guard-highres", J2 / "crimson-guard-highres" / "hybrid_hr", "T_CrimsonGuardHighres_Hybrid", None),
-        ("jak3:crimson-guard", HR_DIR / "jak3" / "crimson-guard_pbr.glb", "/Game/Jak3/MercActors/crimson-guard", J3 / "crimson-guard-highres" / "hybrid", "T_CrimsonGuardHighres_Hybrid", None),
+        ("jak3:crimson-guard", HR_DIR / "jak3" / "crimson-guard_pbr.glb", "/Game/Jak3/MercActors/crimson-guard", RAW_DIR / "Textures" / "CharacterHybrid_Jak3" / "crimson-guard-highres", "T_CrimsonGuardHighres_Hybrid", None),
         # Dark Jak horned (3 exact per-mesh bakes; Jak3_DarkJakHighRes already preserved separately!)
         ("jak1:darkjak", HR_DIR / "jak1" / "darkjak_highres_jak1_pbr.glb", "/Game/Characters/Skins/Jak1_DarkJakHighRes", J2 / "darkjak-highres" / "hybrid_j1", "T_DarkjakHighres_Hybrid", _eye("darkjak_eye")),
         ("jak2:darkjak", HR_DIR / "jak2" / "darkjak_highres_jak2_pbr.glb", "/Game/Characters/Skins/Jak2_DarkJakHighRes", J2 / "darkjak-highres" / "hybrid", "T_DarkjakHighres_Hybrid", _eye("darkjak_eye")),
@@ -115,7 +116,7 @@ def main() -> int:
         # Ashelin (3 exact per-mesh bakes)
         ("jak3:ashelin", HR_DIR / "jak3" / "ashelin_pbr.glb", "/Game/Jak3/MercActors/ashelin", J3 / "ashelin-highres" / "hybrid", "T_AshelinHighres_Hybrid", _eye("ashelin_eye")),
         ("jak3:ashelin-highres", RAW_DIR / "Jak3" / "MercActors" / "ashelin-highres.glb", "/Game/Jak3/MercActors/ashelin-highres", J3 / "ashelin-highres" / "hybrid_hr", "T_AshelinHighres_Hybrid", _eye("ashelin_eye")),
-        ("jak2:ashelin", HR_DIR / "jak2" / "ashelin_pbr.glb", "/Game/Jak2/MercActors/ashelin", J2 / "ashelin-highres" / "hybrid", "T_AshelinHighres_Hybrid", _eye("ashelin_eye")),
+        ("jak2:ashelin", HR_DIR / "jak2" / "ashelin_pbr.glb", "/Game/Jak2/MercActors/ashelin", RAW_DIR / "Textures" / "CharacterHybrid_Jak2" / "ashelin-highres", "T_AshelinHighres_Hybrid", _eye("ashelin_eye")),
         # Jak 3 Desert Armor (2 exact per-mesh bakes)
         ("jak3:jakb-c", HR_DIR / "jak3" / "jakb-c_pbr.glb", "/Game/Jak3/MercActors/jakb-c", J3 / "jakc-highres" / "hybrid", "T_JakcHighres_Hybrid", _eye("01_jak_eye")),
         ("jak3:jakc-highres", RAW_DIR / "Jak3" / "MercActors" / "jakc-highres.glb", "/Game/Jak3/MercActors/jakc-highres", J3 / "jakc-highres" / "hybrid_hr", "T_JakcHighres_Hybrid", _eye("01_jak_eye")),
@@ -126,6 +127,12 @@ def main() -> int:
         ("jak2:daxter_pants", HR_DIR / "jak2" / "daxter_jakx_pants_pbr.glb", "/Game/Characters/Skins/Jak2_DaxterJakXPants", JX / "dax-hr-cred" / "hybrid_pants_jak2", "T_DaxHrCred_Hybrid", _eye("02_daxter_eye")),
         ("jak3:daxter_pants", HR_DIR / "jak3" / "daxter_jakx_pants_pbr.glb", "/Game/Characters/Skins/Jak3_DaxterJakXPants", JX / "dax-hr-cred" / "hybrid_pants_jak3", "T_DaxHrCred_Hybrid", _eye("02_daxter_eye")),
     ]
+
+    want_env = os.environ.get("JAK_V10_ONLY", "").strip()
+    if want_env:
+        want = {x.strip() for x in want_env.split(",") if x.strip()}
+        targets = [t for t in targets if t[0] in want]
+        pf.log(f"[V10Wire] JAK_V10_ONLY filter active: {[t[0] for t in targets]}")
 
     ok = 0
     for tag, glb, ue_dest, tex_dir, stem, eye_t in targets:

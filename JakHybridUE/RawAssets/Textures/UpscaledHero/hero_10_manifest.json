@@ -294,13 +294,22 @@
         "H": "T_JakUp_12_village_leafy_ground_H.png",
         "ORM": "T_JakUp_12_village_leafy_ground_ORM.png"
       },
-      "preview_file": "Textures_For_AI_Upscale/_Already_Upscaled_Hero_10/12_village_leafy_ground.png",
+      "preview_file": "TextureUpgradePack/Jak1/World_Textures/_Already_Upscaled_Hero_10/12_village_leafy_ground.png",
       "uv_normal_strength": 0.9,
       "uv_ao_strength": 0.62,
       "uv_rough_strength": 0.9,
-      "base_roughness": 0.88,
+      "base_roughness": 0.86,
       "pom_height_ratio": 0.01,
-      "specular": 0.36
+      "specular": 0.36,
+      "size": [
+        4096,
+        4096
+      ],
+      "raw_source": "Area1Surfaces/raw_uploads/tra-grass.png (OKLab tone-matched 0.68)",
+      "uv_tiling_scale": 1.4,
+      "uv_tiling_by_substring": {
+        "vil1-jng-leafyground": 2.0
+      }
     }
   ]
 }

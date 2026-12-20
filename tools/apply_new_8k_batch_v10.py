@@ -1,10 +1,11 @@
 """Bake the 6 newly added 8K (8192x8192) character turnarounds onto their matching
-high-res gameplay and cutscene meshes at crisp 4K PBR atlas resolution (`--atlas-size 4096`),
+high-res gameplay and cutscene meshes at full zero-downscale PBR atlas resolution
+(`--atlas-size 0`, auto-resolving to 8192x8192 for 8K inputs and 4096x4096 for <=4K),
 including Jak 1/2/3 horned Dark Jak and Jak 1/2/3/X Pants Daxter.
 
 Usage:
   blender.exe --background --threads 8 --python-exit-code 1 `
-    --python tools/apply_new_8k_batch_v10.py -- --atlas-size 4096 --audit-dir <path>
+    --python tools/apply_new_8k_batch_v10.py -- --atlas-size 0 --audit-dir <path>
 """
 from __future__ import annotations
 
@@ -44,9 +45,10 @@ def parse_args() -> argparse.Namespace:
     argv = sys.argv
     argv = argv[argv.index("--") + 1 :] if "--" in argv else []
     p = argparse.ArgumentParser()
-    p.add_argument("--atlas-size", type=int, default=4096)
+    p.add_argument("--atlas-size", type=int, default=0, help="0 = auto zero-downscale (8192 for >4K inputs, 4096 for <=4K)")
     p.add_argument("--audit-dir", required=True)
     p.add_argument("--only", default="")
+    p.add_argument("--summary-name", default="", help="Optional summary filename for parallel shard safety")
     return p.parse_args(argv)
 
 
@@ -61,8 +63,8 @@ def main() -> int:
 
     results: list[dict] = []
     # Re-use UV caches when multiple target GLBs share the exact same mesh topology
-    j2_specs, _ = tcp._configure_game_context("jak2")
-    j3_specs, _ = tcp._configure_game_context("jak3")
+    j2_specs, _ = tcp._configure_game_context("jak2", include_shared_dupes=True)
+    j3_specs, _ = tcp._configure_game_context("jak3", include_shared_dupes=True)
     jx_specs, _ = jxp.build_jakx_registry()
 
     def _safe_run(label: str, fn):
@@ -415,7 +417,15 @@ def main() -> int:
                 ),
             )
 
-    sum_p = audit_dir / "batch_v10_summary.json"
+    if args.summary_name:
+        sum_name = args.summary_name
+    elif want:
+        import hashlib
+        tag = hashlib.md5(",".join(sorted(want)).encode("utf-8")).hexdigest()[:8]
+        sum_name = f"batch_v10_summary_{tag}.json"
+    else:
+        sum_name = "batch_v10_summary.json"
+    sum_p = audit_dir / sum_name
     sum_p.write_text(json.dumps(results, indent=2), encoding="utf-8")
     ok_cnt = sum(1 for r in results if r.get("status") == "OK")
     print(f"\n=== BATCH V10 DONE: {ok_cnt}/{len(results)} OK -> {sum_p} ===", flush=True)

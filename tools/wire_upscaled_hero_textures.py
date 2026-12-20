@@ -114,8 +114,13 @@ def import_hero_textures(hero_sets: list[dict]) -> dict[str, dict[str, unreal.Te
                 tex.set_editor_property("address_y", unreal.TextureAddress.TA_WRAP)
                 changed = True
 
-        if not bool(tex.get_editor_property("never_stream")):
-            tex.set_editor_property("never_stream", True)
+        if hasattr(unreal, "TextureGroup"):
+            if tex.get_editor_property("lod_group") != unreal.TextureGroup.TEXTUREGROUP_WORLD:
+                tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD)
+                changed = True
+
+        if bool(tex.get_editor_property("never_stream")):
+            tex.set_editor_property("never_stream", False)
             changed = True
 
         if changed:
@@ -270,6 +275,15 @@ def main() -> None:
                 )
                 mel.set_material_instance_scalar_parameter_value(
                     obj, "DetailAOStrength", 0.0
+                )
+                tiling_val = float(rule.get("uv_tiling_scale", 1.0))
+                mi_low = obj.get_name().lower()
+                for sub_key, sub_tile in (rule.get("uv_tiling_by_substring") or {}).items():
+                    if str(sub_key).lower() in mi_low:
+                        tiling_val = float(sub_tile)
+                        break
+                mel.set_material_instance_scalar_parameter_value(
+                    obj, "UVTilingScale", tiling_val
                 )
                 mel.set_material_instance_scalar_parameter_value(
                     obj, "DetailRoughStrength", 0.0

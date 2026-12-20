@@ -8,12 +8,15 @@ updates texture_manifest.csv & READMEs, and cleans up 01_Area1_Sandover_Hub/.
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
 import json
+import math
 import shutil
 import sys
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +27,7 @@ TOOLS_DIR = REPO_ROOT / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
-from tone_match_and_bake_pbr import bake_normal_and_roughness
+from tone_match_and_bake_pbr import bake_multiscale_pbr_maps, tone_match_oklab
 
 from texture_pack_paths import JAK1_WORLD_DIR
 
@@ -93,15 +96,40 @@ CATEGORY_PBR_DEFAULTS = {
 }
 
 
-def _target_po2_size(w: int, h: int) -> tuple[int, int]:
+def _nearest_po2(val: int, lo: int = 512, hi: int = 8192) -> int:
+    val = max(lo, min(hi, int(val)))
+    p_lo = 1 << (val.bit_length() - 1)
+    p_hi = min(hi, p_lo << 1)
+    if p_lo < lo:
+        return lo
+    # Choose nearest Po2 in log space so 5760 -> 4096, 2880 -> 2048, 3072 -> 4096
+    if p_hi > p_lo and (val / p_lo) >= math.sqrt(2.0):
+        return p_hi
+    return p_lo
+
+
+def _target_po2_size(w: int, h: int, max_dim: int = 8192) -> tuple[int, int]:
+    """Zero-downscale power-of-2 sizing up to max_dim (never caps 4K/8K uploads to 2K)."""
     aspect = w / max(h, 1)
+    hi = min(8192, max_dim)
     if aspect >= 3.0:
-        return (2048, 512)
+        if w >= 6000:
+            return (hi, max(512, hi // 4))
+        tw = min(hi, 4096) if w >= 3000 else max(1024, _nearest_po2(w, 512, hi))
+        return (tw, max(256, tw // 4))
     if aspect >= 1.5:
-        return (2048, 1024)
+        tw = min(hi, 8192) if w >= 6000 else (min(hi, 4096) if w >= 3000 else max(1024, _nearest_po2(w, 512, hi)))
+        return (tw, max(512, tw // 2))
+    if aspect <= 0.34:
+        if h >= 6000:
+            return (max(512, hi // 4), hi)
+        th = min(hi, 4096) if h >= 3000 else max(1024, _nearest_po2(h, 512, hi))
+        return (max(256, th // 4), th)
     if aspect <= 0.67:
-        return (1024, 2048)
-    return (2048, 2048)
+        th = min(hi, 8192) if h >= 6000 else (min(hi, 4096) if h >= 3000 else max(1024, _nearest_po2(h, 512, hi)))
+        return (max(512, th // 2), th)
+    side = min(hi, 8192) if max(w, h) >= 6000 else (min(hi, 4096) if max(w, h) >= 3000 else max(1024, _nearest_po2(max(w, h), 512, hi)))
+    return (side, side)
 
 
 def _sample_corner_bg(orig_png: Path | None) -> tuple[int, int, int]:
@@ -139,23 +167,10 @@ def _to_clean_rgb(src_path: Path, orig_png: Path | None) -> Image.Image:
 def _bake_pbr_maps(
     albedo_rgb: Image.Image, bump_strength: float, base_rough: float
 ) -> tuple[Image.Image, Image.Image]:
-    nrm_img, rough_img = bake_normal_and_roughness(
+    # 4-octave multiscale PBR preserving ORM.R=AO, ORM.G=Roughness, ORM.B=Height (for HLSL POM!)
+    nrm_img, _rough_img, orm_img, _height_img = bake_multiscale_pbr_maps(
         albedo_rgb, bump_strength=bump_strength, base_rough=base_rough
     )
-    # Multi-scale cavity AO packed into ORM.R (G=Roughness, B=Metallic=0)
-    lum = np.asarray(albedo_rgb.convert("L"), dtype=np.float32) / 255.0
-    blurred = (
-        np.asarray(
-            albedo_rgb.convert("L").filter(ImageFilter.GaussianBlur(radius=6.0)),
-            dtype=np.float32,
-        )
-        / 255.0
-    )
-    cavity = np.clip(0.88 + (lum - blurred) * 1.45, 0.45, 1.0)
-    ao_u8 = np.clip(np.round(cavity * 255.0), 0, 255).astype(np.uint8)
-    rough_u8 = np.asarray(rough_img, dtype=np.uint8)
-    metal_u8 = np.zeros_like(ao_u8, dtype=np.uint8)
-    orm_img = Image.fromarray(np.stack([ao_u8, rough_u8, metal_u8], axis=-1), mode="RGB")
     return nrm_img, orm_img
 
 
@@ -197,7 +212,169 @@ def _remove_empty_dirs(root: Path) -> None:
         pass
 
 
+def _find_raw_upload(entry: dict[str, object]) -> Path:
+    candidates: list[str] = [str(entry["stem"])]
+    for ms in entry.get("match_stems", []):  # type: ignore[union-attr]
+        s = str(ms)
+        if s not in candidates:
+            candidates.append(s)
+    for stem in candidates:
+        for ext in (".png", ".jpg", ".jpeg", ".webp"):
+            p = RAW_UPLOADS_DIR / f"{stem}{ext}"
+            if p.is_file():
+                return p
+    # Case-insensitive fallback
+    by_low = {p.stem.lower(): p for p in RAW_UPLOADS_DIR.iterdir() if p.is_file()}
+    for stem in candidates:
+        if stem.lower() in by_low:
+            return by_low[stem.lower()]
+    raise FileNotFoundError(
+        f"No raw upload found in {RAW_UPLOADS_DIR} for stem={entry['stem']} (tried {candidates})"
+    )
+
+
+def _restage_one_entry(entry: dict[str, object]) -> dict[str, object]:
+    primary_stem = str(entry["stem"])
+    category = str(entry.get("category", "03_Walls_Architecture_And_Floors"))
+    pbr_cfg = dict(CATEGORY_PBR_DEFAULTS.get(category, CATEGORY_PBR_DEFAULTS["03_Walls_Architecture_And_Floors"]))
+    raw_dst = _find_raw_upload(entry)
+
+    # Optional PS2 original reference for alpha-compositing fallback
+    orig_png: Path | None = None
+    for cand_p in ARCH_UPSCALED_DIR.rglob(f"{primary_stem}.png"):
+        if cand_p.is_file():
+            orig_png = cand_p
+            break
+
+    with Image.open(raw_dst) as im:
+        rw, rh = im.size
+
+    rgb_img = _to_clean_rgb(raw_dst, orig_png)
+    target_w, target_h = _target_po2_size(*rgb_img.size)
+    if rgb_img.size != (target_w, target_h):
+        rgb_img = rgb_img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+    bump_strength = float(pbr_cfg["bump_strength"])
+    base_rough = float(entry.get("base_roughness", pbr_cfg["base_rough"]))
+    nrm_img, orm_img = _bake_pbr_maps(rgb_img, bump_strength=bump_strength, base_rough=base_rough)
+
+    ue_prefix = str(entry["ue_prefix"])
+    bc_name = f"{ue_prefix}_BC.png"
+    n_name = f"{ue_prefix}_N.png"
+    orm_name = f"{ue_prefix}_ORM.png"
+
+    STAGED_DIR.mkdir(parents=True, exist_ok=True)
+    PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    rgb_img.save(STAGED_DIR / bc_name, format="PNG")
+    nrm_img.save(STAGED_DIR / n_name, format="PNG")
+    orm_img.save(STAGED_DIR / orm_name, format="PNG")
+    rgb_img.save(PREVIEW_DIR / f"{primary_stem}.png", format="PNG")
+
+    updated = dict(entry)
+    updated["size"] = [target_w, target_h]
+    updated["raw_size"] = [rw, rh]
+    updated["mode"] = "RGB"
+    updated["uv_tiling_scale"] = 1.35 if primary_stem == "tra-grass" else float(entry.get("uv_tiling_scale", 1.0))
+    updated["files"] = {"BC": bc_name, "N": n_name, "ORM": orm_name}
+    updated["preview_file"] = (
+        f"TextureUpgradePack/Jak1/World_Textures/_Already_Upscaled_Area1_Surfaces/{primary_stem}.png"
+    )
+    return updated
+
+
+def restage_from_raw(workers: int = 10) -> None:
+    manifest_path = STAGED_DIR / "area1_surfaces_manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Missing existing manifest: {manifest_path}")
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    entries: list[dict[str, object]] = list(data["surface_sets"])
+    print(f"[Area1Restage] Re-staging {len(entries)} Area 1 sets at full 4K/8K Po2 with {workers} workers...", flush=True)
+
+    results_by_stem: dict[str, dict[str, object]] = {}
+    with ProcessPoolExecutor(max_workers=max(1, int(workers))) as ex:
+        futs = {ex.submit(_restage_one_entry, e): str(e["stem"]) for e in entries}
+        for i, fut in enumerate(as_completed(futs), 1):
+            res = fut.result()
+            st = str(res["stem"])
+            results_by_stem[st] = res
+            print(f"  [{i:02d}/{len(entries)}] {st}: {res['raw_size']} -> {res['size']} (tiling={res['uv_tiling_scale']})", flush=True)
+
+    ordered = [results_by_stem[str(e["stem"])] for e in entries]
+    data["surface_sets"] = ordered
+    manifest_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    print(f"[Area1Restage] Updated {manifest_path} with {len(ordered)} full-res sets (ORM.B=Height preserved).", flush=True)
+
+
+def upgrade_leafyground_4k() -> None:
+    hero_dir = REPO_ROOT / "JakHybridUE" / "RawAssets" / "Textures" / "UpscaledHero"
+    hero_manifest_path = hero_dir / "hero_10_manifest.json"
+    backup_dir = hero_dir / "_backup_2k_leafyground"
+    hero_preview = AI_DIR / "_Already_Upscaled_Hero_10" / "12_village_leafy_ground.png"
+    prefix = "T_JakUp_12_village_leafy_ground"
+    channels = ("BC", "N", "R", "H", "ORM")
+
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    for ch in channels:
+        src = hero_dir / f"{prefix}_{ch}.png"
+        dst = backup_dir / f"{prefix}_{ch}.png"
+        if src.is_file() and not dst.is_file():
+            shutil.copy2(src, dst)
+
+    ref_bc_path = backup_dir / f"{prefix}_BC.png"
+    src_grass_path = _find_raw_upload({"stem": "tra-grass", "match_stems": ["tra-grass"]})
+    if not ref_bc_path.is_file():
+        raise FileNotFoundError(f"Missing 2K leafyground reference backup: {ref_bc_path}")
+
+    with Image.open(src_grass_path) as s_im, Image.open(ref_bc_path) as r_im:
+        src_rgb = s_im.convert("RGB")
+        tw, th = _target_po2_size(*src_rgb.size)
+        if src_rgb.size != (tw, th):
+            src_rgb = src_rgb.resize((tw, th), Image.Resampling.LANCZOS)
+        matched_rgba = tone_match_oklab(src_rgb, r_im.convert("RGB"), strength=0.68)
+        bc_rgb = matched_rgba.convert("RGB")
+
+    nrm_img, rough_img, orm_img, height_img = bake_multiscale_pbr_maps(
+        bc_rgb, bump_strength=2.6, base_rough=0.86
+    )
+
+    bc_rgb.save(hero_dir / f"{prefix}_BC.png", format="PNG")
+    nrm_img.save(hero_dir / f"{prefix}_N.png", format="PNG")
+    rough_img.save(hero_dir / f"{prefix}_R.png", format="PNG")
+    height_img.save(hero_dir / f"{prefix}_H.png", format="PNG")
+    orm_img.save(hero_dir / f"{prefix}_ORM.png", format="PNG")
+    hero_preview.parent.mkdir(parents=True, exist_ok=True)
+    bc_rgb.save(hero_preview, format="PNG")
+
+    if hero_manifest_path.is_file():
+        hdata = json.loads(hero_manifest_path.read_text(encoding="utf-8"))
+        for entry in hdata.get("hero_sets", []):
+            if entry.get("key") == "12_village_leafy_ground":
+                entry["size"] = [tw, th]
+                entry["raw_source"] = "Area1Surfaces/raw_uploads/tra-grass.png (OKLab tone-matched 0.68)"
+                entry["base_roughness"] = 0.86
+                entry["uv_tiling_scale"] = 1.4
+                entry["uv_tiling_by_substring"] = {"vil1-jng-leafyground": 2.0}
+                entry["preview_file"] = "TextureUpgradePack/Jak1/World_Textures/_Already_Upscaled_Hero_10/12_village_leafy_ground.png"
+                break
+        hero_manifest_path.write_text(json.dumps(hdata, indent=2), encoding="utf-8")
+
+    print(f"[LeafyGround4K] Upgraded {prefix} to {tw}x{th} (tone-matched from tra-grass.png, ORM.B=Height intact, tiling=2.0 Sandover / 1.4 Beach+Jungle).", flush=True)
+
+
 def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--restage-from-raw", action="store_true", help="Re-stage existing 53 Area 1 sets from raw_uploads at full 4K/8K Po2.")
+    ap.add_argument("--upgrade-leafyground-4k", action="store_true", help="Upgrade T_JakUp_12_village_leafy_ground to tone-matched 4K tra-grass.")
+    ap.add_argument("--workers", type=int, default=10, help="Parallel worker count for --restage-from-raw.")
+    args = ap.parse_args()
+
+    if args.restage_from_raw or args.upgrade_leafyground_4k:
+        if args.restage_from_raw:
+            restage_from_raw(workers=args.workers)
+        if args.upgrade_leafyground_4k:
+            upgrade_leafyground_4k()
+        return
+
     STAGED_DIR.mkdir(parents=True, exist_ok=True)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     RAW_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)

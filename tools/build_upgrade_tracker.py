@@ -166,6 +166,14 @@ def collect_characters() -> list[dict]:
         ("jakx", jxp.build_jakx_registry()[0], JAKX_CHARS_DIR, RAW_DIR / "Textures" / "CharacterHybrid_JakX"),
     ]
 
+    # Build reverse map from canonical (game, char_id) -> list of games sharing this identical mesh
+    shared_by_canon: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for (dg, _did), canon in tcp.SHARED_DUPLICATE_MAP.items():
+        if dg != canon[0]:
+            lbl = GAME_LABELS.get(dg, dg)
+            if lbl not in shared_by_canon[canon]:
+                shared_by_canon[canon].append(lbl)
+
     for game, specs, chars_dir, hybrid_dir in game_configs:
         pack_base = GAME_PACK_PATHS[game]["chars"]
         for cid, sp in sorted(specs.items(), key=lambda kv: (kv[1].category, kv[0])):
@@ -200,6 +208,10 @@ def collect_characters() -> list[dict]:
                 status = "Pending"
                 res = ""
                 notes_parts.append("Awaiting ortho turnaround render")
+
+            extra_games = shared_by_canon.get((game, cid))
+            if extra_games:
+                notes_parts.append(f"Shared mesh with {', '.join(extra_games)} (1 turnaround upgrades both)")
 
             items.append({
                 "id": f"{game}:char:{cid}",

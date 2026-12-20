@@ -186,8 +186,13 @@ def import_area1_textures(
                 tex.set_editor_property("address_y", unreal.TextureAddress.TA_WRAP)
                 changed = True
 
-        if not bool(tex.get_editor_property("never_stream")):
-            tex.set_editor_property("never_stream", True)
+        if hasattr(unreal, "TextureGroup"):
+            if tex.get_editor_property("lod_group") != unreal.TextureGroup.TEXTUREGROUP_WORLD:
+                tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD)
+                changed = True
+
+        if bool(tex.get_editor_property("never_stream")):
+            tex.set_editor_property("never_stream", False)
             changed = True
 
         if changed:
@@ -298,6 +303,9 @@ def main() -> None:
                 )
                 mel.set_material_instance_scalar_parameter_value(
                     obj, "DetailAOStrength", 0.0
+                )
+                mel.set_material_instance_scalar_parameter_value(
+                    obj, "UVTilingScale", float(entry.get("uv_tiling_scale", 1.0))
                 )
                 mel.set_material_instance_scalar_parameter_value(
                     obj, "DetailRoughStrength", 0.0

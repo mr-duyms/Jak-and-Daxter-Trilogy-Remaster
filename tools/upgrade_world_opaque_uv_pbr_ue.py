@@ -186,6 +186,8 @@ def upgrade_world_opaque_material() -> unreal.Material:
         opaque, unreal.MaterialExpressionTextureCoordinate, -2100, -300
     )
     uv0.set_editor_property("coordinate_index", 0)
+    uv_tiling = pf._scalar_param(opaque, "UVTilingScale", 1.0, -2100, -400)
+    uv0_tiled = pf._mul(opaque, uv0, uv_tiling, -1900, -300)
 
     # ------------------------------------------------------------------
     # 0. Real HLSL Parallax Occlusion Mapping (POM) + Self-Shadowing on ORM.B
@@ -316,7 +318,7 @@ for (int s = 1; s <= 4; ++s)
 float selfShadow = lerp(1.0f, 1.0f - occ * 0.36f, angleFade * distFade);
 return float3(finalUV.x, finalUV.y, selfShadow);""",
     )
-    pf._link(uv0, pom_node, "UV")
+    pf._link(uv0_tiled, pom_node, "UV")
     pf._link(uv_orm_obj, pom_node, "ORMObj")
     pf._link(view_ts, pom_node, "ViewTS")
     pf._link(pom_ratio, pom_node, "HeightRatio")
