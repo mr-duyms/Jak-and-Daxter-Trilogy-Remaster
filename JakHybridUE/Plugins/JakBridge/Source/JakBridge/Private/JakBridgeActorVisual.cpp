@@ -1337,6 +1337,22 @@ void AJakBridgeActorVisual::EnsureZoomerVfxComponents()
 			ZoomerThrusterMIDs[i] = ZoomerThrusterCones[i]->CreateDynamicMaterialInstance(0, VfxMat);
 		}
 
+		if (!ZoomerThrusterCoreCones[i])
+		{
+			UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("ZoomerThrusterCoreCone_%d"), i));
+			Comp->SetupAttachment(ZoomerVfxRoot);
+			Comp->SetMobility(EComponentMobility::Movable);
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetCastShadow(false);
+			if (ConeMesh) Comp->SetStaticMesh(ConeMesh);
+			Comp->RegisterComponent();
+			ZoomerThrusterCoreCones[i] = Comp;
+		}
+		if (!ZoomerThrusterCoreMIDs[i] && VfxMat)
+		{
+			ZoomerThrusterCoreMIDs[i] = ZoomerThrusterCoreCones[i]->CreateDynamicMaterialInstance(0, VfxMat);
+		}
+
 		if (!ZoomerExhaustOrbs[i])
 		{
 			UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("ZoomerExhaustOrb_%d"), i));
@@ -1430,6 +1446,133 @@ void AJakBridgeActorVisual::HideZoomerVfxComponents()
 	if (ZoomerTaillightOrb) ZoomerTaillightOrb->SetVisibility(false, true);
 	if (ZoomerThrusterLight) ZoomerThrusterLight->SetVisibility(false, true);
 	if (ZoomerHoverLight) ZoomerHoverLight->SetVisibility(false, true);
+	for (int32 i = 0; i < 2; ++i)
+	{
+		if (ZoomerThrusterCoreCones[i]) ZoomerThrusterCoreCones[i]->SetVisibility(false, true);
+	}
+	if (ZoomerExplosionFireball) ZoomerExplosionFireball->SetVisibility(false, true);
+	if (ZoomerExplosionShockwave) ZoomerExplosionShockwave->SetVisibility(false, true);
+	if (ZoomerExplosionLight) ZoomerExplosionLight->SetVisibility(false, true);
+	for (FZoomerWorldParticle& P : ZoomerParticles)
+	{
+		P.LifeSec = 0.0f;
+		if (P.Comp.IsValid())
+		{
+			P.Comp->SetVisibility(false, true);
+		}
+	}
+}
+
+void AJakBridgeActorVisual::EnsureZoomerParticlePool()
+{
+	if (ZoomerParticles.Num() > 0)
+	{
+		return;
+	}
+	UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UMaterialInterface* VfxMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Vehicles/ZoomerSkins/M_ZoomerVFX_Additive.M_ZoomerVFX_Additive"));
+	if (!SphereMesh || !VfxMat)
+	{
+		return;
+	}
+	constexpr int32 kPoolSize = 48;
+	ZoomerParticles.SetNum(kPoolSize);
+	for (int32 i = 0; i < kPoolSize; ++i)
+	{
+		UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("ZoomerParticle_%d"), i));
+		Comp->SetupAttachment(SceneRoot);
+		Comp->SetAbsolute(true, true, true);
+		Comp->SetMobility(EComponentMobility::Movable);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetCastShadow(false);
+		Comp->SetStaticMesh(SphereMesh);
+		Comp->SetVisibility(false, true);
+		Comp->RegisterComponent();
+		UMaterialInstanceDynamic* MID = Comp->CreateDynamicMaterialInstance(0, VfxMat);
+		ZoomerParticles[i].Comp = Comp;
+		ZoomerParticles[i].MID = MID;
+	}
+}
+
+void AJakBridgeActorVisual::SpawnZoomerParticle(
+	const FVector& WorldPos,
+	const FVector& VelCmS,
+	const FVector& StartScale,
+	const FVector& EndScale,
+	const FLinearColor& CoreColor,
+	const FLinearColor& OuterColor,
+	float Intensity,
+	float LifeSec,
+	float GravityCmS2,
+	bool bStretchAlongVel)
+{
+	EnsureZoomerParticlePool();
+	if (ZoomerParticles.IsEmpty())
+	{
+		return;
+	}
+	FZoomerWorldParticle& P = ZoomerParticles[NextZoomerParticleIdx];
+	NextZoomerParticleIdx = (NextZoomerParticleIdx + 1) % ZoomerParticles.Num();
+	P.WorldPos = WorldPos;
+	P.VelCmS = VelCmS;
+	P.StartScale = StartScale;
+	P.EndScale = EndScale;
+	P.CoreColor = CoreColor;
+	P.OuterColor = OuterColor;
+	P.BaseIntensity = Intensity;
+	P.AgeSec = 0.0f;
+	P.LifeSec = FMath::Max(0.05f, LifeSec);
+	P.GravityCmS2 = GravityCmS2;
+	P.bStretchAlongVel = bStretchAlongVel;
+	if (P.Comp.IsValid())
+	{
+		P.Comp->SetWorldLocationAndRotation(WorldPos, bStretchAlongVel && !VelCmS.IsNearlyZero() ? FRotationMatrix::MakeFromX(VelCmS).Rotator() : FRotator::ZeroRotator);
+		P.Comp->SetWorldScale3D(StartScale);
+		P.Comp->SetVisibility(true, true);
+	}
+	if (P.MID.IsValid())
+	{
+		P.MID->SetVectorParameterValue(TEXT("CoreColor"), CoreColor);
+		P.MID->SetVectorParameterValue(TEXT("OuterColor"), OuterColor);
+		P.MID->SetScalarParameterValue(TEXT("Intensity"), Intensity);
+	}
+}
+
+void AJakBridgeActorVisual::TickZoomerParticles(float DeltaTime)
+{
+	if (DeltaTime <= 0.0f)
+	{
+		return;
+	}
+	for (FZoomerWorldParticle& P : ZoomerParticles)
+	{
+		if (P.LifeSec <= 0.0f || !P.Comp.IsValid())
+		{
+			continue;
+		}
+		P.AgeSec += DeltaTime;
+		if (P.AgeSec >= P.LifeSec)
+		{
+			P.LifeSec = 0.0f;
+			P.Comp->SetVisibility(false, true);
+			continue;
+		}
+		const float T = P.AgeSec / P.LifeSec;
+		P.VelCmS.Z += P.GravityCmS2 * DeltaTime;
+		P.WorldPos += P.VelCmS * DeltaTime;
+		P.Comp->SetWorldLocation(P.WorldPos);
+		if (P.bStretchAlongVel && !P.VelCmS.IsNearlyZero())
+		{
+			P.Comp->SetWorldRotation(FRotationMatrix::MakeFromX(P.VelCmS).Rotator());
+		}
+		const FVector S = FMath::Lerp(P.StartScale, P.EndScale, T);
+		P.Comp->SetWorldScale3D(S);
+		if (P.MID.IsValid())
+		{
+			const float Fade = FMath::Square(1.0f - T);
+			P.MID->SetScalarParameterValue(TEXT("Intensity"), P.BaseIntensity * Fade);
+		}
+	}
 }
 
 void AJakBridgeActorVisual::SetZoomerSkinIndex(int32 InSkinIdx)
@@ -1471,6 +1614,9 @@ namespace
 	{
 		FString StanceKey;
 		FVector SeatCalUE = FVector::ZeroVector;
+		bool bHasHandGrips = false;
+		FVector GripLeftSeatUE = FVector::ZeroVector;
+		FVector GripRightSeatUE = FVector::ZeroVector;
 	};
 
 	struct FZoomerPilotDatabase
@@ -1588,6 +1734,12 @@ namespace
 				FZoomerPilotBikeCfg Cfg;
 				Cfg.StanceKey = BObj->GetStringField(TEXT("stance"));
 				Cfg.SeatCalUE = ReadVec3(BObj, TEXT("seat_cal_ue_cm"), FVector::ZeroVector);
+				if (BObj->HasField(TEXT("grip_left_seat_ue_cm")) && BObj->HasField(TEXT("grip_right_seat_ue_cm")))
+				{
+					Cfg.bHasHandGrips = true;
+					Cfg.GripLeftSeatUE = ReadVec3(BObj, TEXT("grip_left_seat_ue_cm"), FVector::ZeroVector);
+					Cfg.GripRightSeatUE = ReadVec3(BObj, TEXT("grip_right_seat_ue_cm"), FVector::ZeroVector);
+				}
 				if (SkinIdx > 0 && Db.Stances.Contains(Cfg.StanceKey))
 				{
 					Db.Bikes.Add(SkinIdx, MoveTemp(Cfg));
@@ -1692,6 +1844,11 @@ bool AJakBridgeActorVisual::ApplyZoomerPilotPoseOverride(
 	TArray<FQuat> TargetAnimWorldQs;
 	TargetAnimWorldQs.Init(FQuat::Identity, NumUEBones);
 
+	// Subtle forward torso lean on city bikes so Jak's shorter 0.75m Jak 1 arms comfortably reach Jak II's grips
+	const FVector BikeRightAxis = BikeRot.RotateVector(FVector::XAxisVector).GetSafeNormal();
+	const FQuat TorsoLeanQ = BikeCfg->bHasHandGrips ? FQuat(BikeRightAxis, FMath::DegreesToRadians(-14.0f)) : FQuat::Identity;
+	const FQuat NeckCounterQ = BikeCfg->bHasHandGrips ? FQuat(BikeRightAxis, FMath::DegreesToRadians(+11.0f)) : FQuat::Identity;
+
 	for (int32 i = 0; i < NumUEBones; ++i)
 	{
 		const FName BName = UEBoneNames[i];
@@ -1718,7 +1875,18 @@ bool AJakBridgeActorVisual::ApplyZoomerPilotPoseOverride(
 		}
 		else if (bHasMapped && ParentIdx >= 0)
 		{
-			const FQuat AnimWorldQ = (BikeRot * AnimRelQ).GetNormalized();
+			FQuat AnimWorldQ = (BikeRot * AnimRelQ).GetNormalized();
+			if (BikeCfg->bHasHandGrips)
+			{
+				if (BName == TEXT("upper_body") || BName == TEXT("chest"))
+				{
+					AnimWorldQ = (TorsoLeanQ * AnimWorldQ).GetNormalized();
+				}
+				else if (BName == TEXT("neckA") || BName == TEXT("neckB"))
+				{
+					AnimWorldQ = (NeckCounterQ * AnimWorldQ).GetNormalized();
+				}
+			}
 			const FQuat ParentAnimWorldQ = TargetAnimWorldQs[ParentIdx];
 			const FVector RefOffset = UERefCompSpace[i].GetLocation() - UERefCompSpace[ParentIdx].GetLocation();
 			const FVector TargetPos = TargetCompXfs[ParentIdx].GetLocation() + ParentAnimWorldQ.RotateVector(RefOffset) * LiveScale;
@@ -1740,7 +1908,108 @@ bool AJakBridgeActorVisual::ApplyZoomerPilotPoseOverride(
 			TargetCompXfs[i] = OrigCompXfs[i];
 			TargetAnimWorldQs[i] = BikeRot;
 		}
+	}
 
+	// Analytic 2-bone Arm IK pinning Jak 1's hands physically onto the city-bike handlebar grips
+	if (BikeCfg->bHasHandGrips)
+	{
+		auto SolveTwoBoneArmIK = [&](FName ArmName, FName ForeName, FName HandName, const FVector& TargetGripSeatUE, const FVector& PoleLocal)
+		{
+			int32 ArmIdx = INDEX_NONE, ForeIdx = INDEX_NONE, HandIdx = INDEX_NONE;
+			for (int32 i = 0; i < NumUEBones; ++i)
+			{
+				if (UEBoneNames[i] == ArmName) ArmIdx = i;
+				else if (UEBoneNames[i] == ForeName) ForeIdx = i;
+				else if (UEBoneNames[i] == HandName) HandIdx = i;
+			}
+			if (ArmIdx == INDEX_NONE || ForeIdx == INDEX_NONE || HandIdx == INDEX_NONE)
+			{
+				return;
+			}
+
+			// Snapshot pre-IK hand descendant relative transforms (fingers + wrist straps)
+			TArray<int32> HandDesc;
+			TArray<FTransform> HandDescLocal;
+			for (int32 i = 0; i < NumUEBones; ++i)
+			{
+				int32 P = UEBoneParents[i];
+				while (P != INDEX_NONE && P != HandIdx)
+				{
+					P = UEBoneParents[P];
+				}
+				if (P == HandIdx)
+				{
+					HandDesc.Add(i);
+					HandDescLocal.Add(TargetCompXfs[i].GetRelativeTransform(TargetCompXfs[UEBoneParents[i]]));
+				}
+			}
+
+			const FVector ArmPos = TargetCompXfs[ArmIdx].GetLocation();
+			const FVector ForePos = TargetCompXfs[ForeIdx].GetLocation();
+			const FVector HandPos = TargetCompXfs[HandIdx].GetLocation();
+			const float L1 = FMath::Max(1.0f, static_cast<float>(FVector::Dist(ArmPos, ForePos)));
+			const float L2 = FMath::Max(1.0f, static_cast<float>(FVector::Dist(ForePos, HandPos)));
+
+			const FVector TargetCompPos = (SeatWorldPos + BikeRot.RotateVector(TargetGripSeatUE)) - ActorLoc;
+			const FVector ToTarget = TargetCompPos - ArmPos;
+			const float RawDist = static_cast<float>(ToTarget.Size());
+			if (RawDist < 1e-3f)
+			{
+				return;
+			}
+			const FVector DirToTarget = ToTarget / RawDist;
+			const float MinDist = FMath::Abs(L1 - L2) + 1.0f;
+			const float MaxDist = (L1 + L2) * 0.985f;
+			const float Dist = FMath::Clamp(RawDist, MinDist, MaxDist);
+
+			const float CosA = FMath::Clamp((L1 * L1 + Dist * Dist - L2 * L2) / (2.0f * L1 * Dist), -1.0f, 1.0f);
+			const float SinA = FMath::Sqrt(FMath::Max(0.0f, 1.0f - CosA * CosA));
+
+			const FVector PoleWorld = BikeRot.RotateVector(PoleLocal).GetSafeNormal();
+			FVector BendDir = (PoleWorld - DirToTarget * FVector::DotProduct(PoleWorld, DirToTarget)).GetSafeNormal();
+			if (BendDir.IsNearlyZero())
+			{
+				BendDir = FVector::CrossProduct(DirToTarget, FVector::UpVector).GetSafeNormal();
+			}
+
+			const FVector NewForePos = ArmPos + DirToTarget * (L1 * CosA) + BendDir * (L1 * SinA);
+			const FVector ClampedHandPos = ArmPos + DirToTarget * Dist;
+			const FVector OldUpperDir = (ForePos - ArmPos).GetSafeNormal();
+			const FVector NewUpperDir = (NewForePos - ArmPos).GetSafeNormal();
+			const FVector OldForeDir = (HandPos - ForePos).GetSafeNormal();
+			const FVector NewForeDir = (ClampedHandPos - NewForePos).GetSafeNormal();
+
+			const FQuat UpperDelta = FQuat::FindBetweenNormals(OldUpperDir, NewUpperDir);
+			const FQuat NewArmRot = (UpperDelta * TargetCompXfs[ArmIdx].GetRotation()).GetNormalized();
+			TargetCompXfs[ArmIdx].SetRotation(NewArmRot);
+
+			const FQuat ForeDelta = FQuat::FindBetweenNormals(OldForeDir, NewForeDir);
+			const FQuat NewForeRot = (ForeDelta * TargetCompXfs[ForeIdx].GetRotation()).GetNormalized();
+			TargetCompXfs[ForeIdx].SetLocation(NewForePos);
+			TargetCompXfs[ForeIdx].SetRotation(NewForeRot);
+
+			const FQuat NewHandRot = (ForeDelta * TargetCompXfs[HandIdx].GetRotation()).GetNormalized();
+			TargetCompXfs[HandIdx].SetLocation(ClampedHandPos);
+			TargetCompXfs[HandIdx].SetRotation(NewHandRot);
+
+			// Re-propagate fingers and wrist straps in topological order
+			for (int32 k = 0; k < HandDesc.Num(); ++k)
+			{
+				const int32 DIdx = HandDesc[k];
+				const int32 PIdx = UEBoneParents[DIdx];
+				const FVector SavedScale = TargetCompXfs[DIdx].GetScale3D();
+				FTransform NewXf = HandDescLocal[k] * TargetCompXfs[PIdx];
+				NewXf.SetScale3D(SavedScale);
+				TargetCompXfs[DIdx] = NewXf;
+			}
+		};
+
+		SolveTwoBoneArmIK(TEXT("Larm"), TEXT("Lforarm"), TEXT("sk_lhand"), BikeCfg->GripLeftSeatUE, FVector(0.85f, -0.35f, -0.40f));
+		SolveTwoBoneArmIK(TEXT("Rarm"), TEXT("Rforarm"), TEXT("sk_rhand"), BikeCfg->GripRightSeatUE, FVector(-0.85f, -0.35f, -0.40f));
+	}
+
+	for (int32 i = 0; i < NumUEBones; ++i)
+	{
 		PoseableMesh->DirectCompSpaceTransforms[i] = (ClampedAlpha >= 0.999f)
 			? TargetCompXfs[i]
 			: BlendTransform(OrigCompXfs[i], TargetCompXfs[i], ClampedAlpha);
@@ -1763,12 +2032,14 @@ void AJakBridgeActorVisual::ApplyZoomerProceduralPoseAndVfx(
 	float Throttle,
 	float Brake,
 	float SimTimeSec,
-	bool bIsParkedIdle)
+	bool bIsParkedIdle,
+	float DamageAlpha)
 {
 	if (!bHasSkeletalMesh)
 	{
 		return;
 	}
+	const float EffDamage = (DamageAlpha >= 0.0f) ? FMath::Clamp(DamageAlpha, 0.0f, 1.0f) : ZoomerDamageAlpha;
 
 	EnsureZoomerVfxComponents();
 	bZoomerVfxActive = true;
@@ -1950,10 +2221,26 @@ void AJakBridgeActorVisual::ApplyZoomerProceduralPoseAndVfx(
 					ZoomerThrusterMIDs[i]->SetVectorParameterValue(TEXT("OuterColor"), Spec.ThrusterOuter);
 					ZoomerThrusterMIDs[i]->SetScalarParameterValue(TEXT("Intensity"), 4.5f + 11.0f * EffThrottle);
 				}
+				if (ZoomerThrusterCoreCones[i])
+				{
+					const float CoreFlicker = 1.0f + 0.24f * FMath::Sin(SimTimeSec * 47.0f + i * 1.9f);
+					const float CoreLen = Spec.FlameLengthCm * (0.30f + 1.15f * EffThrottle) * CoreFlicker;
+					const float CoreWid = Spec.FlameWidthCm * 0.48f * (0.75f + 0.30f * EffThrottle);
+					ZoomerThrusterCoreCones[i]->SetRelativeLocationAndRotation(Nozzle + FVector(0.0f, -CoreLen * 0.46f, 0.0f), BackRot);
+					ZoomerThrusterCoreCones[i]->SetRelativeScale3D(FVector(CoreWid / 100.0f, CoreWid / 100.0f, CoreLen / 100.0f));
+					ZoomerThrusterCoreCones[i]->SetVisibility(true, true);
+					if (ZoomerThrusterCoreMIDs[i])
+					{
+						ZoomerThrusterCoreMIDs[i]->SetVectorParameterValue(TEXT("CoreColor"), FLinearColor::White);
+						ZoomerThrusterCoreMIDs[i]->SetVectorParameterValue(TEXT("OuterColor"), Spec.ThrusterCore);
+						ZoomerThrusterCoreMIDs[i]->SetScalarParameterValue(TEXT("Intensity"), 9.5f + 18.0f * EffThrottle);
+					}
+				}
 			}
 			else
 			{
 				ZoomerThrusterCones[i]->SetVisibility(false, true);
+				if (ZoomerThrusterCoreCones[i]) ZoomerThrusterCoreCones[i]->SetVisibility(false, true);
 			}
 		}
 
@@ -2038,4 +2325,275 @@ void AJakBridgeActorVisual::ApplyZoomerProceduralPoseAndVfx(
 		ZoomerHoverLight->SetIntensity(3600.0f * HoverPulse);
 		ZoomerHoverLight->SetVisibility(true, true);
 	}
+
+	// Jak II moving world-space VFX: exhaust trails (part-id 776), hover wake sparks (part-id 773), overheat smoke/fire (part-id 778/781)
+	const float ParticleDt = (LastZoomerParticleSimTime >= 0.0f && SimTimeSec > LastZoomerParticleSimTime && (SimTimeSec - LastZoomerParticleSimTime) < 0.2f)
+		? (SimTimeSec - LastZoomerParticleSimTime)
+		: (1.0f / 60.0f);
+	LastZoomerParticleSimTime = SimTimeSec;
+
+	const FVector BikeFwd = RootRot.GetAxisY().GetSafeNormal();
+	const FVector BikeRight = RootRot.GetAxisX().GetSafeNormal();
+	const float SpeedNorm = FMath::Clamp(SmoothedZoomerSpeed / 1400.0f, 0.0f, 1.0f);
+
+	// 1. Velocity-driven exhaust trails from Spec.Exhausts[]
+	const float ExhaustRate = bIsParkedIdle ? 6.0f : (14.0f + 26.0f * FMath::Max(EffThrottle, SpeedNorm));
+	ZoomerExhaustEmitAccum += ExhaustRate * ParticleDt;
+	while (ZoomerExhaustEmitAccum >= 1.0f)
+	{
+		ZoomerExhaustEmitAccum -= 1.0f;
+		if (Spec.Exhausts.Num() > 0)
+		{
+			const FVector LocalEx = Spec.Exhausts[FMath::RandRange(0, Spec.Exhausts.Num() - 1)];
+			const FVector WorldEx = RootWorldXf.TransformPosition(LocalEx);
+			const FVector Jitter = FVector(FMath::FRandRange(-18.0f, 18.0f), FMath::FRandRange(-18.0f, 18.0f), FMath::FRandRange(-10.0f, 22.0f));
+			const FVector PVel = -BikeFwd * (180.0f + 520.0f * EffThrottle + 320.0f * SpeedNorm) + Jitter;
+			const bool bSpark = (FMath::FRand() < (0.35f + 0.4f * EffThrottle));
+			if (bSpark)
+			{
+				SpawnZoomerParticle(WorldEx, PVel * 1.35f, FVector(0.28f, 0.05f, 0.05f), FVector(0.55f, 0.02f, 0.02f),
+					FLinearColor::White, Spec.ThrusterOuter, 9.0f, FMath::FRandRange(0.20f, 0.34f), -120.0f, true);
+			}
+			else
+			{
+				SpawnZoomerParticle(WorldEx, PVel * 0.65f, FVector(0.16f), FVector(0.52f),
+					Spec.ThrusterCore * 0.85f, Spec.ThrusterOuter * 0.55f, 3.2f, FMath::FRandRange(0.28f, 0.46f), 45.0f, false);
+			}
+		}
+	}
+
+	// 2. Hover ground wake sparks radiating below hover_ue_cm when moving
+	if (!bIsParkedIdle || SpeedNorm > 0.08f)
+	{
+		ZoomerHoverEmitAccum += (8.0f + 22.0f * SpeedNorm) * ParticleDt;
+		while (ZoomerHoverEmitAccum >= 1.0f)
+		{
+			ZoomerHoverEmitAccum -= 1.0f;
+			const FVector HoverWorld = RootWorldXf.TransformPosition(Spec.HoverPos);
+			const FVector OutDir = (BikeRight * FMath::FRandRange(-1.0f, 1.0f) - BikeFwd * FMath::FRandRange(0.2f, 1.1f)).GetSafeNormal();
+			SpawnZoomerParticle(HoverWorld + FVector(0, 0, 8.0f), OutDir * FMath::FRandRange(120.0f, 280.0f) + FVector(0, 0, FMath::FRandRange(30.0f, 110.0f)),
+				FVector(0.12f), FVector(0.36f), FLinearColor::White, Spec.HoverColor, 4.5f, FMath::FRandRange(0.22f, 0.38f), -260.0f, true);
+		}
+	}
+
+	// 3. Overheat / low-health engine smoke & flames (matches Jak II vehicle-effects.gc:488-550)
+	if (EffDamage > 0.30f)
+	{
+		ZoomerSmokeEmitAccum += (8.0f + 22.0f * EffDamage) * ParticleDt;
+		while (ZoomerSmokeEmitAccum >= 1.0f)
+		{
+			ZoomerSmokeEmitAccum -= 1.0f;
+			const FVector EngineWorld = RootWorldXf.TransformPosition(FVector(FMath::FRandRange(-20.0f, 20.0f), -65.0f, 20.0f));
+			const bool bFlame = (EffDamage > 0.65f && FMath::FRand() < 0.5f);
+			SpawnZoomerParticle(EngineWorld, -BikeFwd * 90.0f + FVector(FMath::FRandRange(-35.0f, 35.0f), FMath::FRandRange(-35.0f, 35.0f), FMath::FRandRange(90.0f, 210.0f)),
+				FVector(0.18f), FVector(bFlame ? 0.42f : 0.72f),
+				bFlame ? FLinearColor(1.0f, 0.85f, 0.3f, 1.0f) : FLinearColor(0.35f, 0.30f, 0.25f, 1.0f),
+				bFlame ? FLinearColor(1.0f, 0.18f, 0.02f, 1.0f) : FLinearColor(0.15f, 0.13f, 0.12f, 1.0f),
+				bFlame ? 8.5f : 1.6f, FMath::FRandRange(0.35f, 0.65f), 85.0f, false);
+		}
+	}
+
+	TickZoomerParticles(ParticleDt);
+}
+
+void AJakBridgeActorVisual::TriggerZoomerExplosion(int32 InSkinIdx, const FTransform& BikeRootXf, const FVector& InheritedVelCmS)
+{
+	if (!bHasSkeletalMesh || !PoseableMesh)
+	{
+		return;
+	}
+	SetZoomerSkinIndex(InSkinIdx);
+	EnsureZoomerVfxComponents();
+	HideZoomerVfxComponents();
+	EnsureZoomerParticlePool();
+
+	bZoomerExploding = true;
+	ExplosionElapsedSec = 0.0f;
+	ExplosionOriginLoc = BikeRootXf.GetLocation();
+	SetActorLocationAndRotation(ExplosionOriginLoc, FQuat::Identity);
+
+	const int32 NumUEBones = UEBoneNames.Num();
+	if (PoseableMesh->BoneSpaceTransforms.Num() != NumUEBones)
+	{
+		PoseableMesh->AllocateTransformData();
+	}
+	if (PoseableMesh->DirectCompSpaceTransforms.Num() != NumUEBones)
+	{
+		PoseableMesh->DirectCompSpaceTransforms.SetNum(NumUEBones);
+	}
+	PoseableMesh->bUseDirectCompSpace = true;
+
+	const float GroundZ = ExplosionOriginLoc.Z - 95.0f;
+	ExplosionDebris.Reset();
+	for (int32 i = 0; i < NumUEBones; ++i)
+	{
+		const FString BLow = UEBoneNames[i].ToString().ToLower();
+		if (i < 2 || BLow == TEXT("align") || BLow == TEXT("prejoint"))
+		{
+			PoseableMesh->DirectCompSpaceTransforms[i] = FTransform::Identity;
+			continue;
+		}
+		FZoomerDebrisPiece Piece;
+		Piece.BoneIdx = i;
+		const FTransform RefComp = (i < UERefCompSpace.Num()) ? UERefCompSpace[i] : FTransform::Identity;
+		Piece.WorldPos = BikeRootXf.TransformPosition(RefComp.GetLocation());
+		Piece.WorldRot = (BikeRootXf.GetRotation() * RefComp.GetRotation()).GetNormalized();
+		// Matches Jak II vehicle-states.gc:420-424 joint-exploder fountain params (converted 4096 = 1m -> 100cm)
+		FVector Scatter(FMath::FRandRange(-720.0f, 720.0f), FMath::FRandRange(-720.0f, 720.0f), FMath::FRandRange(520.0f, 1180.0f));
+		if (Scatter.Size2D() < 260.0f)
+		{
+			const float Ang = static_cast<float>(i) * 2.39996f;
+			Scatter.X = FMath::Cos(Ang) * 580.0f;
+			Scatter.Y = FMath::Sin(Ang) * 580.0f;
+		}
+		Piece.VelCmS = Scatter + InheritedVelCmS * 0.25f;
+		Piece.AngVelAxis = FVector(FMath::FRandRange(-1.0f, 1.0f), FMath::FRandRange(-1.0f, 1.0f), FMath::FRandRange(-1.0f, 1.0f)).GetSafeNormal();
+		if (Piece.AngVelAxis.IsNearlyZero()) Piece.AngVelAxis = FVector::UpVector;
+		Piece.AngVelRad = FMath::FRandRange(4.5f, 10.2f);
+		Piece.GroundZ = GroundZ;
+		ExplosionDebris.Add(Piece);
+	}
+
+	UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UStaticMesh* CylMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UMaterialInterface* VfxMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Vehicles/ZoomerSkins/M_ZoomerVFX_Additive.M_ZoomerVFX_Additive"));
+
+	if (!ZoomerExplosionFireball)
+	{
+		ZoomerExplosionFireball = NewObject<UStaticMeshComponent>(this, TEXT("ZoomerExplosionFireball"));
+		ZoomerExplosionFireball->SetupAttachment(SceneRoot);
+		ZoomerExplosionFireball->SetAbsolute(true, true, true);
+		ZoomerExplosionFireball->SetMobility(EComponentMobility::Movable);
+		ZoomerExplosionFireball->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ZoomerExplosionFireball->SetCastShadow(false);
+		if (SphereMesh) ZoomerExplosionFireball->SetStaticMesh(SphereMesh);
+		ZoomerExplosionFireball->RegisterComponent();
+		if (VfxMat) ZoomerExplosionFireballMID = ZoomerExplosionFireball->CreateDynamicMaterialInstance(0, VfxMat);
+	}
+	if (!ZoomerExplosionShockwave)
+	{
+		ZoomerExplosionShockwave = NewObject<UStaticMeshComponent>(this, TEXT("ZoomerExplosionShockwave"));
+		ZoomerExplosionShockwave->SetupAttachment(SceneRoot);
+		ZoomerExplosionShockwave->SetAbsolute(true, true, true);
+		ZoomerExplosionShockwave->SetMobility(EComponentMobility::Movable);
+		ZoomerExplosionShockwave->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ZoomerExplosionShockwave->SetCastShadow(false);
+		if (CylMesh) ZoomerExplosionShockwave->SetStaticMesh(CylMesh);
+		ZoomerExplosionShockwave->RegisterComponent();
+		if (VfxMat) ZoomerExplosionShockwaveMID = ZoomerExplosionShockwave->CreateDynamicMaterialInstance(0, VfxMat);
+	}
+	if (!ZoomerExplosionLight)
+	{
+		ZoomerExplosionLight = NewObject<UPointLightComponent>(this, TEXT("ZoomerExplosionLight"));
+		ZoomerExplosionLight->SetupAttachment(SceneRoot);
+		ZoomerExplosionLight->SetAbsolute(true, true, true);
+		ZoomerExplosionLight->SetMobility(EComponentMobility::Movable);
+		ZoomerExplosionLight->SetCastShadows(false);
+		ZoomerExplosionLight->SetAttenuationRadius(1800.0f);
+		ZoomerExplosionLight->SetLightColor(FLinearColor(1.0f, 0.45f, 0.08f, 1.0f));
+		ZoomerExplosionLight->RegisterComponent();
+	}
+
+	const FVector BlastCenter = BikeRootXf.TransformPosition(FVector(0.0f, -110.0f, 15.0f));
+	ZoomerExplosionFireball->SetWorldLocation(BlastCenter);
+	ZoomerExplosionShockwave->SetWorldLocation(BlastCenter);
+	ZoomerExplosionLight->SetWorldLocation(BlastCenter + FVector(0, 0, 35));
+
+	// Burst all 48 pooled particles outward as fireball embers & streaking sparks!
+	for (int32 i = 0; i < 48; ++i)
+	{
+		const float Phi = static_cast<float>(i) * 2.39996f;
+		const float Elev = FMath::FRandRange(-0.15f, 0.92f);
+		const FVector Dir(FMath::Cos(Phi) * FMath::Sqrt(1.0f - Elev * Elev), FMath::Sin(Phi) * FMath::Sqrt(1.0f - Elev * Elev), Elev);
+		const bool bStreak = (i % 2) == 0;
+		const float Speed = bStreak ? FMath::FRandRange(650.0f, 1450.0f) : FMath::FRandRange(180.0f, 520.0f);
+		SpawnZoomerParticle(
+			BlastCenter + Dir * FMath::FRandRange(10.0f, 55.0f),
+			Dir * Speed + InheritedVelCmS * 0.2f,
+			bStreak ? FVector(0.95f, 0.10f, 0.10f) : FVector(0.75f),
+			bStreak ? FVector(1.65f, 0.04f, 0.04f) : FVector(2.25f),
+			bStreak ? FLinearColor::White : FLinearColor(1.0f, 0.85f, 0.35f, 1.0f),
+			bStreak ? FLinearColor(1.0f, 0.38f, 0.04f, 1.0f) : FLinearColor(1.0f, 0.14f, 0.02f, 1.0f),
+			bStreak ? 18.0f : 10.5f,
+			bStreak ? FMath::FRandRange(0.55f, 1.15f) : FMath::FRandRange(0.85f, 1.65f),
+			bStreak ? -950.0f : 180.0f,
+			bStreak);
+	}
+
+	TickZoomerExplosion(0.016f);
+	UE_LOG(LogJakBridge, Log, TEXT("[ZoomerExplode] Triggered Jak II joint-exploder on skin=%d (%d debris pieces) at (%.0f,%.0f,%.0f)"),
+		InSkinIdx, ExplosionDebris.Num(), BlastCenter.X, BlastCenter.Y, BlastCenter.Z);
+}
+
+bool AJakBridgeActorVisual::TickZoomerExplosion(float DeltaTime)
+{
+	if (!bZoomerExploding || !PoseableMesh)
+	{
+		return false;
+	}
+	const float Dt = FMath::Clamp(DeltaTime, 0.001f, 0.05f);
+	ExplosionElapsedSec += Dt;
+	constexpr float kExplosionDuration = 3.5f;
+	constexpr float kGravity = -2100.0f;
+
+	for (FZoomerDebrisPiece& P : ExplosionDebris)
+	{
+		P.VelCmS.Z += kGravity * Dt;
+		P.WorldPos += P.VelCmS * Dt;
+		if (P.WorldPos.Z < P.GroundZ)
+		{
+			P.WorldPos.Z = P.GroundZ;
+			P.VelCmS.Z = -P.VelCmS.Z * 0.45f;
+			P.VelCmS.X *= 0.72f;
+			P.VelCmS.Y *= 0.72f;
+			P.AngVelRad *= 0.78f;
+		}
+		P.WorldRot = (FQuat(P.AngVelAxis, P.AngVelRad * Dt) * P.WorldRot).GetNormalized();
+		const FVector CompPos = P.WorldPos - ExplosionOriginLoc;
+		PoseableMesh->DirectCompSpaceTransforms[P.BoneIdx] = FTransform(P.WorldRot, CompPos, FVector::OneVector);
+	}
+	PoseableMesh->MarkRefreshTransformDirty();
+	PoseableMesh->RefreshBoneTransforms(nullptr);
+
+	const float FireT = FMath::Clamp(ExplosionElapsedSec / 1.1f, 0.0f, 1.0f);
+	if (ZoomerExplosionFireball)
+	{
+		const float S = FMath::InterpEaseOut(1.6f, 4.8f, FireT, 2.8f);
+		ZoomerExplosionFireball->SetWorldScale3D(FVector(S));
+		ZoomerExplosionFireball->SetVisibility(FireT < 1.0f, true);
+		if (ZoomerExplosionFireballMID)
+		{
+			ZoomerExplosionFireballMID->SetVectorParameterValue(TEXT("CoreColor"), FLinearColor(1.0f, 0.94f, 0.65f, 1.0f));
+			ZoomerExplosionFireballMID->SetVectorParameterValue(TEXT("OuterColor"), FLinearColor(1.0f, 0.22f, 0.02f, 1.0f));
+			ZoomerExplosionFireballMID->SetScalarParameterValue(TEXT("Intensity"), 26.0f * FMath::Square(1.0f - FireT));
+		}
+	}
+	const float WaveT = FMath::Clamp(ExplosionElapsedSec / 0.85f, 0.0f, 1.0f);
+	if (ZoomerExplosionShockwave)
+	{
+		const float WS = FMath::Lerp(1.8f, 11.5f, WaveT);
+		ZoomerExplosionShockwave->SetWorldScale3D(FVector(WS, WS, 0.14f));
+		ZoomerExplosionShockwave->SetVisibility(WaveT < 1.0f, true);
+		if (ZoomerExplosionShockwaveMID)
+		{
+			ZoomerExplosionShockwaveMID->SetVectorParameterValue(TEXT("CoreColor"), FLinearColor(1.0f, 0.85f, 0.45f, 1.0f));
+			ZoomerExplosionShockwaveMID->SetVectorParameterValue(TEXT("OuterColor"), FLinearColor(1.0f, 0.35f, 0.05f, 1.0f));
+			ZoomerExplosionShockwaveMID->SetScalarParameterValue(TEXT("Intensity"), 14.0f * FMath::Square(1.0f - WaveT));
+		}
+	}
+	if (ZoomerExplosionLight)
+	{
+		ZoomerExplosionLight->SetIntensity(85000.0f * FMath::Square(1.0f - FireT));
+		ZoomerExplosionLight->SetVisibility(FireT < 1.0f, true);
+	}
+
+	TickZoomerParticles(Dt);
+
+	if (ExplosionElapsedSec >= kExplosionDuration)
+	{
+		bZoomerExploding = false;
+		HideZoomerVfxComponents();
+		return false;
+	}
+	return true;
 }

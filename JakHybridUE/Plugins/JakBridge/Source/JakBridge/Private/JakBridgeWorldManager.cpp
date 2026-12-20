@@ -2863,6 +2863,53 @@ void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
 	}
 }
 
+void AJakBridgeWorldManager::SpawnAndTriggerZoomerExplosion(int32 InSkinIdx, const FTransform& BikeRootXf, const FVector& VelCmS)
+{
+	UWorld* World = GetWorld();
+	if (!World || InSkinIdx <= 0)
+	{
+		return;
+	}
+	if (ExplodingZoomerVisual)
+	{
+		ExplodingZoomerVisual->Destroy();
+		ExplodingZoomerVisual = nullptr;
+	}
+	const int32 SavedSkin = ZoomerSkinIdx;
+	ZoomerSkinIdx = InSkinIdx;
+	USkeletalMesh* Skel = nullptr;
+	UStaticMesh* Stat = nullptr;
+	ResolveModelMeshes(TEXT("racer"), Skel, Stat);
+	ZoomerSkinIdx = SavedSkin;
+	if (!Skel)
+	{
+		return;
+	}
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ExplodingZoomerVisual = World->SpawnActor<AJakBridgeActorVisual>(AJakBridgeActorVisual::StaticClass(), BikeRootXf.GetLocation(), FRotator::ZeroRotator, Params);
+	if (ExplodingZoomerVisual)
+	{
+		ExplodingZoomerVisual->ConfigureModel(TEXT("racer_explode"), Skel, nullptr);
+		ExplodingZoomerVisual->TriggerZoomerExplosion(InSkinIdx, BikeRootXf, VelCmS);
+	}
+}
+
+void AJakBridgeWorldManager::TriggerMarketingZoomerExplosion(int32 OverrideSkinIdx)
+{
+	const int32 Skin = (OverrideSkinIdx > 0) ? OverrideSkinIdx : ((ZoomerSkinIdx > 0) ? ZoomerSkinIdx : 4);
+	const FTransform BaseXf = bHasLiveRacer ? LastRacerRootXf : LastLiveRacerWorldXf;
+	// Hide live racer during proof shot so the shattered flying pieces are crystal clear!
+	for (const auto& Pair : ActiveActors)
+	{
+		if (Pair.Value && Pair.Value->GetModelName().StartsWith(TEXT("racer"), ESearchCase::IgnoreCase))
+		{
+			Pair.Value->SetActorHiddenInGame(true);
+		}
+	}
+	SpawnAndTriggerZoomerExplosion(Skin, BaseXf, FVector::ZeroVector);
+}
+
 void AJakBridgeWorldManager::ResetForGameSwitch(EJakGameId NewGameId)
 {
 	UGameInstance* GI = GetGameInstance();
@@ -3237,6 +3284,57 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 		}
 
 		bIsRidingZoomerLive = bRidingZoomer;
+		const double NowWall = FPlatformTime::Seconds();
+		const float LiveHealth = Frame.world.health;
+		const float ZoomerDamageAlpha = (LiveHealth <= 1.0f) ? 0.85f : ((LiveHealth <= 2.0f) ? 0.40f : 0.0f);
+
+		if (RacerActor)
+		{
+			if (bHasLastLiveRacerXf)
+			{
+				const float MoveDist = static_cast<float>(FVector::Dist(LastLiveRacerWorldXf.GetLocation(), RacerRootXf.GetLocation()));
+				if (MoveDist > 1200.0f && (bWasRidingZoomerPrevFrame || (NowWall - LastRidingZoomerTime) < 0.45) && ZoomerSkinIdx > 0)
+				{
+					SpawnAndTriggerZoomerExplosion(ZoomerSkinIdx, LastLiveRacerWorldXf, LastLiveRacerVelCmS);
+				}
+				else if (MoveDist < 1200.0f && Dt > 0.001f)
+				{
+					LastLiveRacerVelCmS = (RacerRootXf.GetLocation() - LastLiveRacerWorldXf.GetLocation()) / Dt;
+				}
+			}
+			LastLiveRacerWorldXf = RacerRootXf;
+			bHasLastLiveRacerXf = true;
+			LastLiveRacerSeenTime = NowWall;
+		}
+		if (bRidingZoomer)
+		{
+			LastRidingZoomerTime = NowWall;
+		}
+
+		// Trigger flying-pieces explosion if Jak died while riding (health hits 0) or racer vanished on hit
+		if (ZoomerSkinIdx > 0 && bHasLastLiveRacerXf &&
+			(bWasRidingZoomerPrevFrame || (NowWall - LastRidingZoomerTime) < 0.45) &&
+			(!ExplodingZoomerVisual || !ExplodingZoomerVisual->IsZoomerExploding()))
+		{
+			const bool bDiedOnBike = (PrevFrameHealth > 0.01f && LiveHealth <= 0.01f);
+			const bool bVanishedOnHit = (!RacerActor && LiveHealth < PrevFrameHealth - 0.1f);
+			if (bDiedOnBike || bVanishedOnHit)
+			{
+				SpawnAndTriggerZoomerExplosion(ZoomerSkinIdx, LastLiveRacerWorldXf, LastLiveRacerVelCmS);
+			}
+		}
+
+		bWasRidingZoomerPrevFrame = bRidingZoomer;
+		PrevFrameHealth = LiveHealth;
+
+		for (const auto& Pair : ActiveActors)
+		{
+			if (Pair.Value && Pair.Value->GetModelName().StartsWith(TEXT("racer"), ESearchCase::IgnoreCase))
+			{
+				Pair.Value->SetZoomerDamageAlpha(ZoomerDamageAlpha);
+			}
+		}
+
 		if (ZoomerSkinIdx > 0)
 		{
 			ZoomerRiderBlendAlpha = FMath::FInterpTo(ZoomerRiderBlendAlpha, bRidingZoomer ? 1.0f : 0.0f, Dt, 14.0f);
@@ -3476,6 +3574,15 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 	UpdateRiftGate(Frame, DeltaTime);
 	UpdateZoomerBoatVisual(Frame);
 	UpdateLobbyStudioPreview(Frame, DeltaTime);
+
+	if (ExplodingZoomerVisual)
+	{
+		if (!ExplodingZoomerVisual->TickZoomerExplosion(DeltaTime))
+		{
+			ExplodingZoomerVisual->Destroy();
+			ExplodingZoomerVisual = nullptr;
+		}
+	}
 
 	if (AutoVerifyBoatMode > 0)
 	{

@@ -760,10 +760,13 @@ void AJakBridgeGameMode::TickZoomerMarketingCapture()
 	{
 		if (MarketingShotIdx >= kNumShots)
 		{
-			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Complete! Exiting."));
+			// Bonus proof shot: authentic Jak II joint-exploder flying-pieces explosion!
+			MarketingPhase = 4;
+			MarketingTickCount = 0;
+			WorldMgr->TriggerMarketingZoomerExplosion(4);
+			CamActor->SetMarketingZoomerCam(true, 45.0f, 920.0f, 185.0f);
 			Bridge->SetSyntheticInputOverride(false);
-			Bridge->StopBridge();
-			FGenericPlatformMisc::RequestExit(false);
+			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Phase 3->4: Triggered crimson_bike explosion proof shot"));
 			return;
 		}
 		const FMarketingShotSpec& Shot = kShots[MarketingShotIdx];
@@ -798,6 +801,23 @@ void AJakBridgeGameMode::TickZoomerMarketingCapture()
 			Bridge->SetSyntheticInputOverride(false);
 			MarketingShotIdx++;
 			MarketingTickCount = 0;
+		}
+	}
+	else if (MarketingPhase == 4)
+	{
+		if (MarketingTickCount == 2)
+		{
+			const FString LogsDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(MarketingOutDir, TEXT("../../logs")));
+			const FString ExpPath = FPaths::Combine(LogsDir, TEXT("10_zoomer_explosion_proof.png"));
+			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Explosion proof -> %s"), *ExpPath);
+			FScreenshotRequest::RequestScreenshot(ExpPath, false, false);
+		}
+		else if (MarketingTickCount >= 5)
+		{
+			UE_LOG(LogJakBridge, Log, TEXT("[MarketingCapture] Complete! Exiting."));
+			Bridge->SetSyntheticInputOverride(false);
+			Bridge->StopBridge();
+			FGenericPlatformMisc::RequestExit(false);
 		}
 	}
 }

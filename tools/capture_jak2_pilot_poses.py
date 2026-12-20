@@ -94,10 +94,10 @@ CAR_SEATS_OG_M: dict[str, list[tuple[float, float, float]]] = {
 
 # Exact Jak II :seat-array[0] + :rider-stance for all 7 ported zoomers (skin_idx 1..7)
 PORTED_BIKES: list[dict[str, Any]] = [
-    {"skin_idx": 1, "key": "bikea", "stance": "bike", "og_seat_m": [0.0, 0.0, 0.0]},
-    {"skin_idx": 2, "key": "bikeb", "stance": "bike", "og_seat_m": [0.0, 757.76 / 4096.0, 1175.552 / 4096.0]},
-    {"skin_idx": 3, "key": "bikec", "stance": "bike", "og_seat_m": [0.0, 802.816 / 4096.0, 1318.912 / 4096.0]},
-    {"skin_idx": 4, "key": "crimson_bike", "stance": "bike", "og_seat_m": [0.0, 0.0, 0.0]},
+    {"skin_idx": 1, "key": "bikea", "stance": "bike", "og_seat_m": [0.0, 0.0, 0.0], "grip_l_ue": [56.0, 115.0, 12.0]},
+    {"skin_idx": 2, "key": "bikeb", "stance": "bike", "og_seat_m": [0.0, 757.76 / 4096.0, 1175.552 / 4096.0], "grip_l_ue": [52.0, 116.0, 14.0]},
+    {"skin_idx": 3, "key": "bikec", "stance": "bike", "og_seat_m": [0.0, 802.816 / 4096.0, 1318.912 / 4096.0], "grip_l_ue": [50.0, 110.0, 12.0]},
+    {"skin_idx": 4, "key": "crimson_bike", "stance": "bike", "og_seat_m": [0.0, 0.0, 0.0], "grip_l_ue": [54.0, 108.0, 13.0]},
     {"skin_idx": 5, "key": "race_bike_a", "stance": "race_bike", "og_seat_m": [0.0, -409.6 / 4096.0, -4505.6 / 4096.0]},
     {"skin_idx": 6, "key": "race_bike_b", "stance": "race_bike", "og_seat_m": [0.0, -409.6 / 4096.0, -4505.6 / 4096.0]},
     {"skin_idx": 7, "key": "race_bike_c", "stance": "race_bike", "og_seat_m": [0.0, -409.6 / 4096.0, -4505.6 / 4096.0]},

@@ -68,6 +68,7 @@ public:
 	void ApplyLiveCarTextures(const UJakBridgeSubsystem* Bridge, const FString& ActorLevelName);
 	void SetZoomerSkinIndex(int32 InSkinIdx);
 	int32 GetZoomerSkinIndex() const { return ZoomerSkinIdx; }
+	void SetZoomerDamageAlpha(float InDamageAlpha) { ZoomerDamageAlpha = FMath::Clamp(InDamageAlpha, 0.0f, 1.0f); }
 	static FVector GetZoomerRiderOffsetUE(int32 InSkinIdx);
 	static bool HasZoomerPilotPose(int32 InSkinIdx);
 	float GetLastZoomerSteering() const { return SmoothedZoomerSteer; }
@@ -85,7 +86,11 @@ public:
 		float Throttle,
 		float Brake,
 		float SimTimeSec,
-		bool bIsParkedIdle);
+		bool bIsParkedIdle,
+		float DamageAlpha = -1.0f);
+	void TriggerZoomerExplosion(int32 InSkinIdx, const FTransform& BikeRootXf, const FVector& InheritedVelCmS);
+	bool TickZoomerExplosion(float DeltaTime);
+	bool IsZoomerExploding() const { return bZoomerExploding; }
 
 	uint64 GetLastSeenFrameSeq() const { return LastSeenFrameSeq; }
 	const FString& GetModelName() const { return ModelName; }
@@ -93,6 +98,19 @@ public:
 private:
 	void BuildBoneMap(USkeletalMesh* SkelMesh);
 	void EnsureZoomerVfxComponents();
+	void EnsureZoomerParticlePool();
+	void SpawnZoomerParticle(
+		const FVector& WorldPos,
+		const FVector& VelCmS,
+		const FVector& StartScale,
+		const FVector& EndScale,
+		const FLinearColor& CoreColor,
+		const FLinearColor& OuterColor,
+		float Intensity,
+		float LifeSec,
+		float GravityCmS2,
+		bool bStretchAlongVel);
+	void TickZoomerParticles(float DeltaTime);
 	void HideZoomerVfxComponents();
 
 	UPROPERTY(VisibleAnywhere)
@@ -178,6 +196,46 @@ private:
 	float SmoothedZoomerSpeed = 0.0f;
 	float SmoothedZoomerThrottle = 0.25f;
 	float SmoothedZoomerBrake = 0.0f;
+	float ZoomerDamageAlpha = 0.0f;
+	float ZoomerExhaustEmitAccum = 0.0f;
+	float ZoomerHoverEmitAccum = 0.0f;
+	float ZoomerSmokeEmitAccum = 0.0f;
+	float LastZoomerParticleSimTime = -1.0f;
+
+	// Authentic Jak II joint-exploder flying-pieces explosion state
+	struct FZoomerDebrisPiece
+	{
+		int32 BoneIdx = INDEX_NONE;
+		FVector WorldPos = FVector::ZeroVector;
+		FQuat WorldRot = FQuat::Identity;
+		FVector VelCmS = FVector::ZeroVector;
+		FVector AngVelAxis = FVector::UpVector;
+		float AngVelRad = 0.0f;
+		float GroundZ = 0.0f;
+	};
+	bool bZoomerExploding = false;
+	float ExplosionElapsedSec = 0.0f;
+	FVector ExplosionOriginLoc = FVector::ZeroVector;
+	TArray<FZoomerDebrisPiece> ExplosionDebris;
+
+	struct FZoomerWorldParticle
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Comp;
+		TWeakObjectPtr<UMaterialInstanceDynamic> MID;
+		FVector WorldPos = FVector::ZeroVector;
+		FVector VelCmS = FVector::ZeroVector;
+		FVector StartScale = FVector(0.15f);
+		FVector EndScale = FVector(0.45f);
+		FLinearColor CoreColor = FLinearColor::White;
+		FLinearColor OuterColor = FLinearColor(1.0f, 0.45f, 0.08f, 1.0f);
+		float BaseIntensity = 4.0f;
+		float AgeSec = 0.0f;
+		float LifeSec = 0.0f;
+		float GravityCmS2 = 0.0f;
+		bool bStretchAlongVel = false;
+	};
+	TArray<FZoomerWorldParticle> ZoomerParticles;
+	int32 NextZoomerParticleIdx = 0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> ZoomerVfxRoot;
@@ -187,6 +245,27 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> ZoomerThrusterMIDs[2];
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> ZoomerThrusterCoreCones[2];
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> ZoomerThrusterCoreMIDs[2];
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> ZoomerExplosionFireball;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> ZoomerExplosionFireballMID;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> ZoomerExplosionShockwave;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> ZoomerExplosionShockwaveMID;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> ZoomerExplosionLight;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> ZoomerExhaustOrbs[2];

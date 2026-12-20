@@ -58,6 +58,7 @@ public:
 	FTransform GetLastRacerRootXf() const { return LastRacerRootXf; }
 	FVector GetLastRacerGoalMeters() const { return LastRacerGoalMeters; }
 	FString GetLastRidingDebug() const { return LastRidingDebug; }
+	void TriggerMarketingZoomerExplosion(int32 OverrideSkinIdx = -1);
 
 	void SetUseHighResEyes(bool bEnable);
 	bool GetUseHighResEyes() const { return bUseHighResEyes; }
@@ -231,8 +232,21 @@ private:
 	TWeakObjectPtr<class UStaticMeshComponent> ZoomerBoatMesh;
 	TWeakObjectPtr<class USkeletalMeshComponent> ZoomerBoatSkelMesh;
 
+	void SpawnAndTriggerZoomerExplosion(int32 InSkinIdx, const FTransform& BikeRootXf, const FVector& VelCmS);
+
 	UPROPERTY(Transient)
 	TObjectPtr<AJakBridgeActorVisual> LobbyPreviewZoomer;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AJakBridgeActorVisual> ExplodingZoomerVisual;
+
+	bool bWasRidingZoomerPrevFrame = false;
+	double LastLiveRacerSeenTime = -100.0;
+	double LastRidingZoomerTime = -100.0;
+	bool bHasLastLiveRacerXf = false;
+	FTransform LastLiveRacerWorldXf = FTransform::Identity;
+	FVector LastLiveRacerVelCmS = FVector::ZeroVector;
+	float PrevFrameHealth = 3.0f;
 
 	EJakGameId ActiveGameId = EJakGameId::Jak1;
 	int32 AutoVerifyShotFrame = 0;
