@@ -1,19 +1,63 @@
 {
-    "version":  "0.1.15-alpha",
+    "version":  "0.1.16-alpha",
     "released":  "2026-12-21",
     "changed_zips":  [
-                         "07_Content_Patch_v0.1.15-alpha.zip",
-                         "Standalone_01_Core_Jak1_v0.1.15-alpha.zip",
-                         "Standalone_02_Chapter_Jak2_v0.1.15-alpha.zip",
-                         "Standalone_03_Chapter_Jak3_v0.1.15-alpha.zip",
-                         "Standalone_04_Chapter_JakX_v0.1.15-alpha.zip"
+                         "00_Hotfix_Code_Binaries.zip",
+                         "00_Hotfix_Standalone_Exe.zip"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.15-alpha",
-    "notes":  "Bugfix release addressing playtester texture, Daxter, and VSM shadow feedback: enabled Nanite usage flags on M_JakWorldOpaque (MI_AzielRock_* cliffs/boulders) and M_JakWorldMasked; disabled Nanite on SM_SandoverOceanGrid (SingleLayerWater) and 9 M_Default prop meshes so zero meshes fall back to Default Material; removed stale cross-game Jak 2 T_Jakb_Hybrid_* default texture refs from shared Daxter/UV2 master materials (~299 MB VRAM saved on Jak 1-only installs, zero cross-game fallback); tuned VSM physical pages (4096), disabled non-Nanite coarse-page flood, and hid dev screen-overflow banner; guarded Jak 2 OGHud icon loads on Jak 1-only installs. All 4 modular standalone chapter packs (Core Jak 1 + optional Chapters 2, 3, and X) are rebuilt and matched for v0.1.15-alpha, plus a tiny 19.1 MB Option B Editor delta patch (07_Content_Patch_v0.1.15-alpha.zip).",
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.16-alpha",
+    "notes":  "Jak II zoomer skins, live pilot IK, moving VFX, explosions \u0026 Lobby Studio update: added all 7 true-1.0x Jak II single-seat zoomer skins in Jak 1 with live Jak II pilot bone retargeting and 2-bone analytic arm IK (hands gripping every handlebar and steering lever); added moving world-space exhaust, hover-wake, and overheat smoke/fire VFX plus authentic Jak II joint-exploder flying-pieces explosion animation with camera shake and warp-explosion guard; expanded Lobby Skin \u0026 VFX Studio with Overheat Smoke and Explode! live turntable tests; bundled jak2_pilot_poses.json and zoomer_vfx_manifest.json in both hotfix zips so existing v0.1.15-alpha Standalone No-Editor installs update cleanly in one click via Update.cmd with zero full reinstall (all 401 cooked ZoomerSkins assets are already in v0.1.15-alpha pakchunk0); added Fire Canyon rock POM (0.055) and M_JakLavaAnim 4K cracked-floor normal upgrade tooling (tools/boost_firecanyon_rock_relief_ue.py).",
     "screenshots":  [
-
+                        {
+                            "src":  "assets/releases/v0.1.16-alpha/shot_01.jpg",
+                            "caption":  "04_crimson_bike_front34"
+                        },
+                        {
+                            "src":  "assets/releases/v0.1.16-alpha/shot_02.jpg",
+                            "caption":  "05_race_bike_a_front34"
+                        },
+                        {
+                            "src":  "assets/releases/v0.1.16-alpha/shot_03.jpg",
+                            "caption":  "08_crimson_bike_action_rear34"
+                        },
+                        {
+                            "src":  "assets/releases/v0.1.16-alpha/shot_04.jpg",
+                            "caption":  "09_race_bike_c_action_rear34"
+                        },
+                        {
+                            "src":  "assets/releases/v0.1.16-alpha/shot_05.jpg",
+                            "caption":  "10_zoomer_explosion_proof"
+                        },
+                        {
+                            "src":  "assets/releases/v0.1.16-alpha/shot_06.jpg",
+                            "caption":  "qa_studio_overheat_smoke"
+                        }
                     ],
     "recent_fixes":  [
+                         {
+                             "sha":  "3041fe3",
+                             "date":  "2026-12-21",
+                             "summary":  "Package zoomer JSONs, add explosion shake \u0026 Studio tests, and upgrade Fire Canyon lava floor normals",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/3041fe3"
+                         },
+                         {
+                             "sha":  "f643a96",
+                             "date":  "2026-12-21",
+                             "summary":  "Add zoomer 2-bone arm IK, moving VFX, joint-exploder explosion, and boosted Fire Canyon POM",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/f643a96"
+                         },
+                         {
+                             "sha":  "846e87e",
+                             "date":  "2026-12-21",
+                             "summary":  "Add 1.0x Jak II zoomer skins, Lobby Skin Studio, and live Jak II pilot bone retargeting",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/846e87e"
+                         },
+                         {
+                             "sha":  "853e30c",
+                             "date":  "2026-12-21",
+                             "summary":  "Release v0.1.15-alpha",
+                             "url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/853e30c"
+                         },
                          {
                              "sha":  "045c115",
                              "date":  "2026-12-21",
@@ -196,10 +240,10 @@
                          }
                      ],
     "content_version":  "0.1.15-alpha",
-    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.15-alpha/00_Hotfix_Code_Binaries.zip",
-    "hotfix_sha256":  "83472b2bd9d759ca7ec7074a2fde5de068436e073edf7e9c7f38892787f23214",
-    "hotfix_size_mb":  30.12,
-    "standalone_hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.15-alpha/00_Hotfix_Standalone_Exe.zip",
-    "standalone_hotfix_sha256":  "5bfe09cf2b9f24a6185100c4fb4857c30c5d93c61ba05f43e71644fb93eca617",
-    "standalone_hotfix_size_mb":  145.55
+    "hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.16-alpha/00_Hotfix_Code_Binaries.zip",
+    "hotfix_sha256":  "e23507ed49b8a1e90fee5b1ec409f3436a0e1301b7b6f94bc1c9e2f87ae4cfe4",
+    "hotfix_size_mb":  30.16,
+    "standalone_hotfix_zip_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/download/v0.1.16-alpha/00_Hotfix_Standalone_Exe.zip",
+    "standalone_hotfix_sha256":  "e000aa4b92ab188a7f5384d0360ca35cc034300a5026eab3c618897714f68caa",
+    "standalone_hotfix_size_mb":  145.57
 }

@@ -1,14 +1,11 @@
 {
-    "version":  "0.1.15-alpha",
+    "version":  "0.1.16-alpha",
     "released":  "2026-12-21",
     "changed_zips":  [
-                         "07_Content_Patch_v0.1.15-alpha.zip",
-                         "Standalone_01_Core_Jak1_v0.1.15-alpha.zip",
-                         "Standalone_02_Chapter_Jak2_v0.1.15-alpha.zip",
-                         "Standalone_03_Chapter_Jak3_v0.1.15-alpha.zip",
-                         "Standalone_04_Chapter_JakX_v0.1.15-alpha.zip"
+                         "00_Hotfix_Code_Binaries.zip",
+                         "00_Hotfix_Standalone_Exe.zip"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.15-alpha",
-    "notes":  "Bugfix release addressing playtester texture, Daxter, and VSM shadow feedback: enabled Nanite usage flags on M_JakWorldOpaque (MI_AzielRock_* cliffs/boulders) and M_JakWorldMasked; disabled Nanite on SM_SandoverOceanGrid (SingleLayerWater) and 9 M_Default prop meshes so zero meshes fall back to Default Material; removed stale cross-game Jak 2 T_Jakb_Hybrid_* default texture refs from shared Daxter/UV2 master materials (~299 MB VRAM saved on Jak 1-only installs, zero cross-game fallback); tuned VSM physical pages (4096), disabled non-Nanite coarse-page flood, and hid dev screen-overflow banner; guarded Jak 2 OGHud icon loads on Jak 1-only installs. All 4 modular standalone chapter packs (Core Jak 1 + optional Chapters 2, 3, and X) are rebuilt and matched for v0.1.15-alpha, plus a tiny 19.1 MB Option B Editor delta patch (07_Content_Patch_v0.1.15-alpha.zip).",
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.16-alpha",
+    "notes":  "Jak II zoomer skins, live pilot IK, moving VFX, explosions \u0026 Lobby Studio update: added all 7 true-1.0x Jak II single-seat zoomer skins in Jak 1 with live Jak II pilot bone retargeting and 2-bone analytic arm IK (hands gripping every handlebar and steering lever); added moving world-space exhaust, hover-wake, and overheat smoke/fire VFX plus authentic Jak II joint-exploder flying-pieces explosion animation with camera shake and warp-explosion guard; expanded Lobby Skin \u0026 VFX Studio with Overheat Smoke and Explode! live turntable tests; bundled jak2_pilot_poses.json and zoomer_vfx_manifest.json in both hotfix zips so existing v0.1.15-alpha Standalone No-Editor installs update cleanly in one click via Update.cmd with zero full reinstall (all 401 cooked ZoomerSkins assets are already in v0.1.15-alpha pakchunk0); added Fire Canyon rock POM (0.055) and M_JakLavaAnim 4K cracked-floor normal upgrade tooling (tools/boost_firecanyon_rock_relief_ue.py).",
     "content_version":  "0.1.15-alpha"
 }
