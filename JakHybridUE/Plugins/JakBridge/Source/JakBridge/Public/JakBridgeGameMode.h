@@ -25,10 +25,16 @@ private:
 	void MountTrilogyLauncher();
 	void UnmountTrilogyLauncher();
 	bool SwitchLobbyBackdropGame(EJakGameId TargetGame);
+	void AdvanceLobbyCaptureQueue();
+	void PollLobbyCaptureQueue();
 
 	TSharedPtr<SJakTrilogyLauncher> LauncherWidget;
 	TSharedPtr<SWidget> LauncherViewportHost;
 	FTimerHandle LobbySwitchTimerHandle;
+	FTimerHandle LobbyCapturePollHandle;
 	FTimerHandle AutoShotTimerHandle;
 	FTimerHandle AutoExitTimerHandle;
+	TArray<EJakGameId> CaptureQueue;
+	int32 CaptureQueueIdx = 0;
+	double CaptureGameStartSec = 0.0;
 };

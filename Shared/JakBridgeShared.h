@@ -239,7 +239,7 @@ struct alignas(16) JakBridgeSprite {
   uint8_t  blend_mode;  // 0 = additive, 1 = alpha blend
   uint8_t  is_3d;       // 0 = 2D camera-facing, 1 = 3D flat sprite
   float    quat[3];     // 3D sprite quaternion (qx, qy, qz) matching sprite3_3d.vert
-  uint32_t _pad;
+  uint32_t sprite_flags; // 2D sprite flag bits (e.g. bit 2 / value 4 = left-edge pivot cdata[4..7])
 };
 static_assert(sizeof(JakBridgeSprite) == 48, "JakBridgeSprite size mismatch");
 

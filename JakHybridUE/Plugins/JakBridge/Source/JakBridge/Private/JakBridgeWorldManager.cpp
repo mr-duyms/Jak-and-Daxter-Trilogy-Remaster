@@ -5,6 +5,7 @@
 #include "JakCoordMath.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -35,6 +36,7 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "UnrealClient.h"
 
 #if WITH_EDITOR
@@ -479,7 +481,12 @@ void AJakBridgeWorldManager::ResolveModelMeshes(const FString& NormKey, USkeleta
 		}
 	}
 
-	if (!OutStat && bUseAuthenticCharacters)
+	if (!OutStat)
+	{
+		OutSkel = ResolveSkinOverrideMesh(ActiveGameId, NormKey);
+	}
+
+	if (!OutStat && !OutSkel && bUseAuthenticCharacters)
 	{
 		if (TObjectPtr<USkeletalMesh>* FoundAuth = AuthenticSkelMeshCache.Find(NormKey))
 		{
@@ -552,9 +559,19 @@ void AJakBridgeWorldManager::BeginPlay()
 		}
 	}
 	int32 AuthCharsFlag = 0;
-	FParse::Value(FCommandLine::Get(), TEXT("JakAuthenticChars="), AuthCharsFlag);
-	bUserAuthenticCharsPref = (AuthCharsFlag > 0);
-	bUseAuthenticCharacters = bUserAuthenticCharsPref;
+	const bool bHasAuthCli = FParse::Value(FCommandLine::Get(), TEXT("JakAuthenticChars="), AuthCharsFlag);
+	LoadCharacterSettingsFromJson();
+	if (bHasAuthCli)
+	{
+		bUserAuthenticCharsPref = (AuthCharsFlag > 0);
+		bUseAuthenticCharacters = bUserAuthenticCharsPref;
+		if (bUseAuthenticCharacters)
+		{
+			const int32 GameIdx = FMath::Clamp(static_cast<int32>(ActiveGameId) - 1, 0, 3);
+			CharacterSkinIdx[GameIdx] = GetCharacterSkinCount(ActiveGameId) - 1;
+		}
+	}
+	ScanCharacterSkinAssets();
 	ResolveDefaultAssets();
 
 	FParse::Value(FCommandLine::Get(), TEXT("JakAutoVerifyShot="), AutoVerifyShotFrame);
@@ -736,6 +753,507 @@ void AJakBridgeWorldManager::BeginPlay()
 	}
 }
 
+int32 AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId Game)
+{
+	switch (Game)
+	{
+		case EJakGameId::Jak1: return 3;
+		case EJakGameId::Jak2: return 4;
+		case EJakGameId::Jak3: return 4;
+		case EJakGameId::JakX: return 5;
+		default: return 1;
+	}
+}
+
+FString AJakBridgeWorldManager::GetCharacterSkinLabel(EJakGameId Game, int32 SkinIdx)
+{
+	switch (Game)
+	{
+		case EJakGameId::Jak1:
+			switch (FMath::Clamp(SkinIdx, 0, 2))
+			{
+				case 0: return TEXT("Remastered V15 (4K PBR)");
+				case 1: return TEXT("Jak 2 Cutscene High-Res");
+				case 2: return TEXT("Authentic PS2 Classic");
+			}
+			break;
+		case EJakGameId::Jak2:
+			switch (FMath::Clamp(SkinIdx, 0, 3))
+			{
+				case 0: return TEXT("Cutscene High-Res");
+				case 1: return TEXT("Prison Jumpsuit High-Res");
+				case 2: return TEXT("Jak 1 Young Jak High-Res");
+				case 3: return TEXT("Authentic PS2 Classic");
+			}
+			break;
+		case EJakGameId::Jak3:
+			switch (FMath::Clamp(SkinIdx, 0, 3))
+			{
+				case 0: return TEXT("Desert Armor High-Res");
+				case 1: return TEXT("Haven Tunic (Jak II)");
+				case 2: return TEXT("Jak 1 Young Jak High-Res");
+				case 3: return TEXT("Authentic PS2 Classic");
+			}
+			break;
+		case EJakGameId::JakX:
+			switch (FMath::Clamp(SkinIdx, 0, 4))
+			{
+				case 0: return TEXT("Jak X High-Res");
+				case 1: return TEXT("Classic Jak 1 High-Res");
+				case 2: return TEXT("Classic Jak 2 High-Res");
+				case 3: return TEXT("Classic Jak 3 High-Res");
+				case 4: return TEXT("Authentic PS2 Classic");
+			}
+			break;
+		default:
+			break;
+	}
+	return TEXT("Default");
+}
+
+int32 AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId Game)
+{
+	switch (Game)
+	{
+		case EJakGameId::Jak1:
+		case EJakGameId::Jak2:
+		case EJakGameId::Jak3:
+		case EJakGameId::JakX:
+			return 3;
+		default:
+			return 1;
+	}
+}
+
+FString AJakBridgeWorldManager::GetDaxterSkinLabel(EJakGameId Game, int32 SkinIdx)
+{
+	if (Game == EJakGameId::JakX)
+	{
+		switch (FMath::Clamp(SkinIdx, 0, 2))
+		{
+			case 0: return TEXT("Jak X High-Res (Pants)");
+			case 1: return TEXT("Classic High-Res (No Pants)");
+			case 2: return TEXT("Authentic PS2 Classic");
+		}
+	}
+	else
+	{
+		switch (FMath::Clamp(SkinIdx, 0, 2))
+		{
+			case 0: return TEXT("Jak 3 High-Res (Classic)");
+			case 1: return TEXT("Jak X High-Res (Pants)");
+			case 2: return TEXT("Authentic PS2 Classic");
+		}
+	}
+	return TEXT("Default");
+}
+
+void AJakBridgeWorldManager::LoadCharacterSettingsFromJson()
+{
+	const FString SavePath = FPaths::ProjectSavedDir() / TEXT("Config/JakRemasterSettings.json");
+	FString JsonStr;
+	if (!FFileHelper::LoadFileToString(JsonStr, *SavePath))
+	{
+		return;
+	}
+	TSharedPtr<FJsonObject> Root;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonStr);
+	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
+	{
+		return;
+	}
+	bool bAuthLegacy = false;
+	const bool bHasAuthLegacy = Root->TryGetBoolField(TEXT("bUseAuthenticChars"), bAuthLegacy);
+	int32 Val = 0;
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJak1"), Val))
+	{
+		CharacterSkinIdx[0] = FMath::Clamp(Val, 0, GetCharacterSkinCount(EJakGameId::Jak1) - 1);
+	}
+	else if (bHasAuthLegacy && bAuthLegacy)
+	{
+		CharacterSkinIdx[0] = GetCharacterSkinCount(EJakGameId::Jak1) - 1;
+	}
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJak2"), Val))
+	{
+		CharacterSkinIdx[1] = FMath::Clamp(Val, 0, GetCharacterSkinCount(EJakGameId::Jak2) - 1);
+	}
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJak3"), Val))
+	{
+		CharacterSkinIdx[2] = FMath::Clamp(Val, 0, GetCharacterSkinCount(EJakGameId::Jak3) - 1);
+	}
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJakX"), Val))
+	{
+		CharacterSkinIdx[3] = FMath::Clamp(Val, 0, GetCharacterSkinCount(EJakGameId::JakX) - 1);
+	}
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJak1"), Val))
+	{
+		DaxterSkinIdx[0] = FMath::Clamp(Val, 0, GetDaxterSkinCount(EJakGameId::Jak1) - 1);
+	}
+	else if (bHasAuthLegacy && bAuthLegacy)
+	{
+		DaxterSkinIdx[0] = GetDaxterSkinCount(EJakGameId::Jak1) - 1;
+	}
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJak2"), Val))
+	{
+		DaxterSkinIdx[1] = FMath::Clamp(Val, 0, GetDaxterSkinCount(EJakGameId::Jak2) - 1);
+	}
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJak3"), Val))
+	{
+		DaxterSkinIdx[2] = FMath::Clamp(Val, 0, GetDaxterSkinCount(EJakGameId::Jak3) - 1);
+	}
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJakX"), Val))
+	{
+		DaxterSkinIdx[3] = FMath::Clamp(Val, 0, GetDaxterSkinCount(EJakGameId::JakX) - 1);
+	}
+	bool bHighRes = true;
+	if (Root->TryGetBoolField(TEXT("bUseHighResEyes"), bHighRes))
+	{
+		bUseHighResEyes = bHighRes;
+	}
+	const int32 ActiveIdx = FMath::Clamp(static_cast<int32>(ActiveGameId) - 1, 0, 3);
+	bUseAuthenticCharacters = (CharacterSkinIdx[ActiveIdx] == GetCharacterSkinCount(ActiveGameId) - 1);
+	bUserAuthenticCharsPref = bUseAuthenticCharacters;
+	UE_LOG(LogJakBridge, Log, TEXT("[Settings] Loaded character skins: Jak=%d/%d/%d/%d | Daxter=%d/%d/%d/%d | HighResEyes=%d"),
+		CharacterSkinIdx[0], CharacterSkinIdx[1], CharacterSkinIdx[2], CharacterSkinIdx[3],
+		DaxterSkinIdx[0], DaxterSkinIdx[1], DaxterSkinIdx[2], DaxterSkinIdx[3],
+		bUseHighResEyes ? 1 : 0);
+}
+
+void AJakBridgeWorldManager::ScanCharacterSkinAssets()
+{
+	if (bCharacterSkinsScanned)
+	{
+		return;
+	}
+	bCharacterSkinsScanned = true;
+
+	FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
+	IAssetRegistry& AssetRegistry = AssetRegistryModule.Get();
+
+	TArray<FString> ScanPaths = {
+		TEXT("/Game/Characters/Skins"),
+		TEXT("/Game/Characters/AuthenticJak"),
+		TEXT("/Game/Characters/AuthenticDaxter"),
+		TEXT("/Game/Jak3/MercActors/jakb-normal"),
+		TEXT("/Game/JakX/MercActors/jak"),
+		TEXT("/Game/JakX/MercActors/jakb"),
+		TEXT("/Game/JakX/MercActors/jakc"),
+	};
+	AssetRegistry.ScanPathsSynchronous(ScanPaths, true);
+
+	FARFilter Filter;
+	for (const FString& P : ScanPaths)
+	{
+		Filter.PackagePaths.Add(FName(*P));
+	}
+	Filter.bRecursivePaths = true;
+	Filter.ClassPaths.Add(USkeletalMesh::StaticClass()->GetClassPathName());
+
+	TArray<FAssetData> Assets;
+	AssetRegistry.GetAssets(Filter, Assets);
+
+	const FString SkinRoots[] = {
+		TEXT("/game/characters/skins/jak1_jakonehighres"),
+		TEXT("/game/characters/skins/jak2_prisonhighres"),
+		TEXT("/game/characters/skins/jak2_jakonehighres"),
+		TEXT("/game/characters/skins/jak2_authentic_jakb"),
+		TEXT("/game/characters/skins/jak2_authentic_daxter"),
+		TEXT("/game/characters/skins/jak3_jakonehighres"),
+		TEXT("/game/characters/skins/jak3_authentic_jakb_c"),
+		TEXT("/game/characters/skins/jak3_authentic_daxter"),
+		TEXT("/game/characters/skins/jakx_authentic_jakd"),
+		TEXT("/game/characters/skins/jak1_daxterjakxpants"),
+		TEXT("/game/characters/skins/jak2_daxterjakxpants"),
+		TEXT("/game/characters/skins/jak3_daxterjakxpants"),
+		TEXT("/game/characters/skins/jakx_daxterclassichighres"),
+		TEXT("/game/characters/skins/jakx_daxdriverclassichighres"),
+		TEXT("/game/characters/skins/jakx_authentic_daxter"),
+		TEXT("/game/characters/skins/jakx_authentic_dax_driver"),
+		TEXT("/game/characters/skins/jak1_darkjakhighres"),
+		TEXT("/game/characters/skins/jak2_darkjakhighres"),
+		TEXT("/game/characters/skins/jak3_darkjakhighres"),
+		TEXT("/game/characters/authenticjak"),
+		TEXT("/game/characters/authenticdaxter"),
+		TEXT("/game/jak3/mercactors/jakb-normal"),
+		TEXT("/game/jakx/mercactors/jak/"),
+		TEXT("/game/jakx/mercactors/jakb/"),
+		TEXT("/game/jakx/mercactors/jakc/"),
+	};
+
+	for (const FAssetData& AD : Assets)
+	{
+		const FString LowPath = AD.GetSoftObjectPath().ToString().ToLower();
+		const FSoftObjectPath SoftPath = AD.GetSoftObjectPath();
+		for (const FString& Root : SkinRoots)
+		{
+			if (LowPath.StartsWith(Root))
+			{
+				FString Key = Root;
+				if (Key.EndsWith(TEXT("/")))
+				{
+					Key.LeftChopInline(1);
+				}
+				if (!SkinFolderToSkelPath.Contains(Key))
+				{
+					SkinFolderToSkelPath.Add(Key, SoftPath);
+				}
+				break;
+			}
+		}
+	}
+	UE_LOG(LogJakBridge, Log, TEXT("[Skins] Indexed %d character skin SkeletalMesh roots"), SkinFolderToSkelPath.Num());
+}
+
+USkeletalMesh* AJakBridgeWorldManager::ResolveSkinOverrideMesh(EJakGameId Game, const FString& NormKey)
+{
+	ScanCharacterSkinAssets();
+	const int32 GameIdx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 3);
+	const int32 SkinIdx = FMath::Clamp(CharacterSkinIdx[GameIdx], 0, GetCharacterSkinCount(Game) - 1);
+	const int32 DaxIdx = FMath::Clamp(DaxterSkinIdx[GameIdx], 0, GetDaxterSkinCount(Game) - 1);
+
+	const FString KeyLow = NormKey.ToLower();
+	const TCHAR* TargetRoot = nullptr;
+	// Priority override: swap Jak to horned Dark Jak model whenever Dark Eco form is active
+	if (Game == ActiveGameId && CurrentEcoForm == 1)
+	{
+		if (Game == EJakGameId::Jak1 && KeyLow == TEXT("eichar"))
+		{
+			TargetRoot = TEXT("/game/characters/skins/jak1_darkjakhighres");
+		}
+		else if (Game == EJakGameId::Jak2 && (KeyLow == TEXT("jakb") || KeyLow == TEXT("jak-highres")))
+		{
+			TargetRoot = TEXT("/game/characters/skins/jak2_darkjakhighres");
+		}
+		else if (Game == EJakGameId::Jak3 && (KeyLow == TEXT("jakb-c") || KeyLow == TEXT("jakc-highres")))
+		{
+			TargetRoot = TEXT("/game/characters/skins/jak3_darkjakhighres");
+		}
+	}
+	if (!TargetRoot)
+	switch (Game)
+	{
+		case EJakGameId::Jak1:
+			if (KeyLow == TEXT("eichar") && SkinIdx > 0)
+			{
+				if (SkinIdx == 1) TargetRoot = TEXT("/game/characters/skins/jak1_jakonehighres");
+				else if (SkinIdx == 2) TargetRoot = TEXT("/game/characters/authenticjak");
+			}
+			else if (KeyLow == TEXT("sidekick") && DaxIdx > 0)
+			{
+				if (DaxIdx == 1) TargetRoot = TEXT("/game/characters/skins/jak1_daxterjakxpants");
+				else if (DaxIdx == 2) TargetRoot = TEXT("/game/characters/authenticdaxter");
+			}
+			break;
+		case EJakGameId::Jak2:
+			if ((KeyLow == TEXT("jakb") || KeyLow == TEXT("jak-highres")) && SkinIdx > 0)
+			{
+				if (SkinIdx == 1) TargetRoot = TEXT("/game/characters/skins/jak2_prisonhighres");
+				else if (SkinIdx == 2) TargetRoot = TEXT("/game/characters/skins/jak2_jakonehighres");
+				else if (SkinIdx == 3) TargetRoot = TEXT("/game/characters/skins/jak2_authentic_jakb");
+			}
+			else if ((KeyLow == TEXT("daxter") || KeyLow == TEXT("daxter-highres")) && DaxIdx > 0)
+			{
+				if (DaxIdx == 1) TargetRoot = TEXT("/game/characters/skins/jak2_daxterjakxpants");
+				else if (DaxIdx == 2) TargetRoot = TEXT("/game/characters/skins/jak2_authentic_daxter");
+			}
+			break;
+		case EJakGameId::Jak3:
+			if ((KeyLow == TEXT("jakb-c") || KeyLow == TEXT("jakc-highres")) && SkinIdx > 0)
+			{
+				if (SkinIdx == 1) TargetRoot = TEXT("/game/jak3/mercactors/jakb-normal");
+				else if (SkinIdx == 2) TargetRoot = TEXT("/game/characters/skins/jak3_jakonehighres");
+				else if (SkinIdx == 3) TargetRoot = TEXT("/game/characters/skins/jak3_authentic_jakb_c");
+			}
+			else if ((KeyLow == TEXT("daxter") || KeyLow == TEXT("daxter-highres")) && DaxIdx > 0)
+			{
+				if (DaxIdx == 1) TargetRoot = TEXT("/game/characters/skins/jak3_daxterjakxpants");
+				else if (DaxIdx == 2) TargetRoot = TEXT("/game/characters/skins/jak3_authentic_daxter");
+			}
+			break;
+		case EJakGameId::JakX:
+			if ((KeyLow == TEXT("jakd") || KeyLow == TEXT("jakd-hr-cred")) && SkinIdx > 0)
+			{
+				if (SkinIdx == 1) TargetRoot = TEXT("/game/jakx/mercactors/jak");
+				else if (SkinIdx == 2) TargetRoot = TEXT("/game/jakx/mercactors/jakb");
+				else if (SkinIdx == 3) TargetRoot = TEXT("/game/jakx/mercactors/jakc");
+				else if (SkinIdx == 4) TargetRoot = TEXT("/game/characters/skins/jakx_authentic_jakd");
+			}
+			else if ((KeyLow == TEXT("daxter") || KeyLow == TEXT("daxter-highres")) && DaxIdx > 0)
+			{
+				if (DaxIdx == 1) TargetRoot = TEXT("/game/characters/skins/jakx_daxterclassichighres");
+				else if (DaxIdx == 2) TargetRoot = TEXT("/game/characters/skins/jakx_authentic_daxter");
+			}
+			else if ((KeyLow == TEXT("dax-driver") || KeyLow == TEXT("dax-hr-cred")) && DaxIdx > 0)
+			{
+				if (DaxIdx == 1) TargetRoot = TEXT("/game/characters/skins/jakx_daxdriverclassichighres");
+				else if (DaxIdx == 2) TargetRoot = TEXT("/game/characters/skins/jakx_authentic_dax_driver");
+			}
+			break;
+		default:
+			break;
+	}
+	if (!TargetRoot)
+	{
+		return nullptr;
+	}
+
+	const FString RootKey(TargetRoot);
+	if (TObjectPtr<USkeletalMesh>* Cached = SkinOverrideSkelCache.Find(RootKey))
+	{
+		return Cached->Get();
+	}
+	if (const FSoftObjectPath* FoundPath = SkinFolderToSkelPath.Find(RootKey))
+	{
+		if (USkeletalMesh* Loaded = Cast<USkeletalMesh>(FoundPath->TryLoad()))
+		{
+			SkinOverrideSkelCache.Add(RootKey, Loaded);
+#if WITH_EDITOR
+			if (FTextureCompilingManager::Get().GetNumRemainingTextures() > 0)
+			{
+				FTextureCompilingManager::Get().FinishAllCompilation();
+			}
+#endif
+			UE_LOG(LogJakBridge, Log, TEXT("[Skins] Loaded override SkeletalMesh '%s' -> %s"), *RootKey, *FoundPath->ToString());
+			return Loaded;
+		}
+	}
+	UE_LOG(LogJakBridge, Warning, TEXT("[Skins] Override SkeletalMesh NOT found for root '%s' (game=%d key=%s skin=%d)"),
+		TargetRoot, static_cast<int32>(Game), *NormKey, SkinIdx);
+	return nullptr;
+}
+
+static bool IsSwappableCharacterKey(EJakGameId Game, const FString& NormKey)
+{
+	switch (Game)
+	{
+		case EJakGameId::Jak1:
+			return NormKey == TEXT("eichar") || NormKey == TEXT("sidekick");
+		case EJakGameId::Jak2:
+			return NormKey == TEXT("jakb") || NormKey == TEXT("jak-highres") || NormKey == TEXT("daxter") || NormKey == TEXT("daxter-highres");
+		case EJakGameId::Jak3:
+			return NormKey == TEXT("jakb-c") || NormKey == TEXT("jakc-highres") || NormKey == TEXT("daxter") || NormKey == TEXT("daxter-highres");
+		case EJakGameId::JakX:
+			return NormKey == TEXT("jakd") || NormKey == TEXT("jakd-hr-cred") ||
+				NormKey == TEXT("daxter") || NormKey == TEXT("daxter-highres") ||
+				NormKey == TEXT("dax-driver") || NormKey == TEXT("dax-hr-cred");
+		default:
+			return false;
+	}
+}
+
+void AJakBridgeWorldManager::ApplyCharacterSkinToActiveAndPooledActors(EJakGameId Game)
+{
+	const int32 GameIdx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 3);
+	const int32 SkinIdx = FMath::Clamp(CharacterSkinIdx[GameIdx], 0, GetCharacterSkinCount(Game) - 1);
+	auto SwapActorMap = [&](const TMap<uint32, TObjectPtr<AJakBridgeActorVisual>>& ActorMap, bool bUseGamePoolPaths)
+	{
+		int32 SwappedCount = 0;
+		for (const auto& Pair : ActorMap)
+		{
+			AJakBridgeActorVisual* Visual = Pair.Value.Get();
+			if (!Visual)
+			{
+				continue;
+			}
+			const FString NormKey = NormalizeModelKey(Visual->GetModelName());
+			if (!IsSwappableCharacterKey(Game, NormKey))
+			{
+				continue;
+			}
+			USkeletalMesh* TargetSkel = ResolveSkinOverrideMesh(Game, NormKey);
+			if (!TargetSkel)
+			{
+				const TMap<FString, FSoftObjectPath>& PoolSkelPaths = bUseGamePoolPaths
+					? LobbyGameCaches[GameIdx].SkelMeshPaths
+					: SkelMeshPaths;
+				if (const FSoftObjectPath* DefaultPath = PoolSkelPaths.Find(NormKey))
+				{
+					TargetSkel = Cast<USkeletalMesh>(DefaultPath->TryLoad());
+				}
+			}
+			if (!TargetSkel && Game == ActiveGameId)
+			{
+				UStaticMesh* DummyStat = nullptr;
+				ResolveModelMeshes(NormKey, TargetSkel, DummyStat);
+			}
+			if (TargetSkel)
+			{
+				Visual->ConfigureModel(Visual->GetModelName(), TargetSkel, nullptr);
+				SwappedCount++;
+				UE_LOG(LogJakBridge, Log, TEXT("[Skins] Swapped actor '%s' (game=%d skin=%d '%s') -> %s"),
+					*Visual->GetModelName(), static_cast<int32>(Game), SkinIdx,
+					*GetCharacterSkinLabel(Game, SkinIdx), *TargetSkel->GetPathName());
+			}
+		}
+		return SwappedCount;
+	};
+
+	if (Game == ActiveGameId)
+	{
+		SwapActorMap(ActiveActors, false);
+	}
+	SwapActorMap(LobbyGameCaches[GameIdx].ActorPool, true);
+}
+
+void AJakBridgeWorldManager::SetCharacterSkinForGame(EJakGameId Game, int32 SkinIdx)
+{
+	if (Game == EJakGameId::None)
+	{
+		return;
+	}
+	const int32 GameIdx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 3);
+	const int32 Clamped = FMath::Clamp(SkinIdx, 0, GetCharacterSkinCount(Game) - 1);
+	if (CharacterSkinIdx[GameIdx] == Clamped)
+	{
+		return;
+	}
+	CharacterSkinIdx[GameIdx] = Clamped;
+	if (Game == ActiveGameId)
+	{
+		bUseAuthenticCharacters = (Clamped == GetCharacterSkinCount(Game) - 1);
+		bUserAuthenticCharsPref = bUseAuthenticCharacters;
+	}
+	UE_LOG(LogJakBridge, Log, TEXT("[Skins] SetCharacterSkinForGame(game=%d, skin=%d '%s')"),
+		static_cast<int32>(Game), Clamped, *GetCharacterSkinLabel(Game, Clamped));
+	ApplyCharacterSkinToActiveAndPooledActors(Game);
+}
+
+int32 AJakBridgeWorldManager::GetCharacterSkinForGame(EJakGameId Game) const
+{
+	const int32 GameIdx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 3);
+	return FMath::Clamp(CharacterSkinIdx[GameIdx], 0, GetCharacterSkinCount(Game) - 1);
+}
+
+void AJakBridgeWorldManager::SetDaxterSkinForGame(EJakGameId Game, int32 SkinIdx)
+{
+	if (Game == EJakGameId::None)
+	{
+		return;
+	}
+	const int32 GameIdx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 3);
+	const int32 Clamped = FMath::Clamp(SkinIdx, 0, GetDaxterSkinCount(Game) - 1);
+	if (DaxterSkinIdx[GameIdx] == Clamped)
+	{
+		return;
+	}
+	DaxterSkinIdx[GameIdx] = Clamped;
+	UE_LOG(LogJakBridge, Log, TEXT("[Skins] SetDaxterSkinForGame(game=%d, skin=%d '%s')"),
+		static_cast<int32>(Game), Clamped, *GetDaxterSkinLabel(Game, Clamped));
+	ApplyCharacterSkinToActiveAndPooledActors(Game);
+}
+
+int32 AJakBridgeWorldManager::GetDaxterSkinForGame(EJakGameId Game) const
+{
+	const int32 GameIdx = FMath::Clamp(static_cast<int32>(Game) - 1, 0, 3);
+	return FMath::Clamp(DaxterSkinIdx[GameIdx], 0, GetDaxterSkinCount(Game) - 1);
+}
+
+void AJakBridgeWorldManager::SetUseHighResEyes(bool bEnable)
+{
+	bUseHighResEyes = bEnable;
+	UE_LOG(LogJakBridge, Log, TEXT("[Skins] SetUseHighResEyes(%d)"), bUseHighResEyes ? 1 : 0);
+}
+
 void AJakBridgeWorldManager::SetUseAuthenticCharacters(bool bAuthentic)
 {
 	bUserAuthenticCharsPref = bAuthentic;
@@ -744,31 +1262,13 @@ void AJakBridgeWorldManager::SetUseAuthenticCharacters(bool bAuthentic)
 
 void AJakBridgeWorldManager::ApplyAuthenticCharactersState(bool bAuthentic)
 {
-	if (bUseAuthenticCharacters == bAuthentic)
-	{
-		return;
-	}
 	bUseAuthenticCharacters = bAuthentic;
-	for (const auto& Pair : ActiveActors)
-	{
-		AJakBridgeActorVisual* Visual = Pair.Value.Get();
-		if (!Visual)
-		{
-			continue;
-		}
-		const FString NormKey = NormalizeModelKey(Visual->GetModelName());
-		if (NormKey != TEXT("eichar") && NormKey != TEXT("sidekick"))
-		{
-			continue;
-		}
-		USkeletalMesh* TargetSkel = nullptr;
-		UStaticMesh* DummyStat = nullptr;
-		ResolveModelMeshes(NormKey, TargetSkel, DummyStat);
-		if (TargetSkel)
-		{
-			Visual->ConfigureModel(Visual->GetModelName(), TargetSkel, nullptr);
-		}
-	}
+	const int32 TargetSkin = bAuthentic ? (GetCharacterSkinCount(ActiveGameId) - 1) : 0;
+	const int32 TargetDaxSkin = bAuthentic ? (GetDaxterSkinCount(ActiveGameId) - 1) : 0;
+	const int32 GameIdx = FMath::Clamp(static_cast<int32>(ActiveGameId) - 1, 0, 3);
+	CharacterSkinIdx[GameIdx] = TargetSkin;
+	DaxterSkinIdx[GameIdx] = TargetDaxSkin;
+	ApplyCharacterSkinToActiveAndPooledActors(ActiveGameId);
 }
 
 void AJakBridgeWorldManager::SetFoliageDensityMode(int32 Mode)
@@ -1097,11 +1597,354 @@ static void HideInvisibleCollisionMeshesInLevel(ULevel* LoadedLevel, const FStri
 	}
 }
 
+void AJakBridgeWorldManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (LobbyMusicAudioComp)
+	{
+		LobbyMusicAudioComp->Stop();
+		LobbyMusicAudioComp->SetSound(nullptr);
+		LobbyMusicAudioComp = nullptr;
+	}
+	LobbyMusicWave = nullptr;
+	LobbyMusicActiveGame = EJakGameId::None;
+	LobbyMusicByteOffset = 0;
+	LobbyMusicFadeAlpha = 0.0f;
+	Super::EndPlay(EndPlayReason);
+}
+
+void AJakBridgeWorldManager::HideOrShowCachedSublevel(ULevelStreamingDynamic* Stream, bool bVisible)
+{
+	if (!Stream)
+	{
+		return;
+	}
+	if (bVisible)
+	{
+		Stream->SetShouldBeLoaded(true);
+		Stream->SetShouldBeVisible(true);
+	}
+	else
+	{
+		Stream->SetShouldBeVisible(false);
+	}
+}
+
+void AJakBridgeWorldManager::PreloadOtherLobbySublevels(UWorld* World, EJakGameId CurrentGame)
+{
+	if (!World || bLobbyPreloadScheduled)
+	{
+		return;
+	}
+	UGameInstance* GI = GetGameInstance();
+	UJakBridgeSubsystem* Bridge = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+	if (!Bridge)
+	{
+		return;
+	}
+	bLobbyPreloadScheduled = true;
+
+	for (int32 idx = 0; idx < 4; ++idx)
+	{
+		const EJakGameId CandGame = static_cast<EJakGameId>(idx + 1);
+		if (CandGame == CurrentGame || !Bridge->IsGameReady(CandGame))
+		{
+			continue;
+		}
+		const FString PkgName = UJakBridgeSubsystem::GetLobbyCheckPackagePath(CandGame);
+		if (!FPackageName::DoesPackageExist(PkgName))
+		{
+			continue;
+		}
+		const FString ShortLvl = (CandGame == EJakGameId::Jak2)
+			? TEXT("ctyport")
+			: ((CandGame == EJakGameId::Jak3)
+				? TEXT("wascitya")
+				: ((CandGame == EJakGameId::JakX) ? TEXT("menu2") : TEXT("village1")));
+		FLobbyGameCache& Cache = LobbyGameCaches[idx];
+		if (!Cache.Sublevels.Contains(ShortLvl))
+		{
+			bool bOutSuccess = false;
+			ULevelStreamingDynamic* Stream = ULevelStreamingDynamic::LoadLevelInstance(
+				World, PkgName, FVector::ZeroVector, FRotator::ZeroRotator, bOutSuccess);
+			if (bOutSuccess && Stream)
+			{
+				Stream->bShouldBlockOnLoad = false;
+				Stream->SetShouldBeLoaded(true);
+				Stream->SetShouldBeVisible(false);
+				Cache.Sublevels.Add(ShortLvl, Stream);
+				Cache.SublevelPostProcessed.Add(ShortLvl, false);
+				UE_LOG(LogJakBridge, Log, TEXT("[LobbyPreload] Queued async preload for %s (%s)"), *PkgName, *ShortLvl);
+			}
+		}
+	}
+}
+
+void AJakBridgeWorldManager::UpdateLobbyMusic(UJakBridgeSubsystem* Bridge, float DeltaTime)
+{
+	if (!Bridge || !Bridge->IsAmbientLauncherMode() || !Bridge->IsUsingIsolatedLobbyScene())
+	{
+		if (LobbyMusicAudioComp && LobbyMusicAudioComp->IsPlaying())
+		{
+			LobbyMusicAudioComp->Stop();
+		}
+		LobbyMusicActiveGame = EJakGameId::None;
+		LobbyMusicFadeAlpha = 0.0f;
+		return;
+	}
+
+	const EJakGameId DesiredGame = Bridge->GetActiveGameId();
+	TSharedPtr<FJakLobbyMusicData> Music = Bridge->GetLobbyMusicData(DesiredGame);
+	if (!Music.IsValid() || !Music->IsValid())
+	{
+		if (LobbyMusicAudioComp && LobbyMusicAudioComp->IsPlaying())
+		{
+			LobbyMusicAudioComp->Stop();
+		}
+		LobbyMusicActiveGame = DesiredGame;
+		LobbyMusicFadeAlpha = 0.0f;
+		return;
+	}
+
+	if (DesiredGame != LobbyMusicActiveGame || !LobbyMusicAudioComp || !LobbyMusicWave)
+	{
+		if (!LobbyMusicAudioComp)
+		{
+			LobbyMusicAudioComp = NewObject<UAudioComponent>(this, TEXT("JakLobbyMusicAudio"));
+			if (LobbyMusicAudioComp)
+			{
+				LobbyMusicAudioComp->bAutoActivate = false;
+				LobbyMusicAudioComp->bIsUISound = true;
+				LobbyMusicAudioComp->bAllowSpatialization = false;
+				LobbyMusicAudioComp->RegisterComponent();
+			}
+		}
+
+		const bool bFormatChanged = (!LobbyMusicWave) ||
+			(static_cast<uint32>(LobbyMusicWave->GetSampleRateForCurrentPlatform()) != Music->SampleRate) ||
+			(LobbyMusicWave->NumChannels != Music->NumChannels);
+
+		if (bFormatChanged)
+		{
+			if (LobbyMusicAudioComp)
+			{
+				LobbyMusicAudioComp->Stop();
+			}
+			LobbyMusicWave = NewObject<USoundWaveProcedural>(this);
+			if (LobbyMusicWave)
+			{
+				LobbyMusicWave->SetSampleRate(Music->SampleRate);
+				LobbyMusicWave->NumChannels = Music->NumChannels;
+				LobbyMusicWave->Duration = INDEFINITELY_LOOPING_DURATION;
+				LobbyMusicWave->SoundGroup = SOUNDGROUP_Music;
+				LobbyMusicWave->bLooping = false;
+				LobbyMusicWave->bProcedural = true;
+			}
+		}
+		else
+		{
+			LobbyMusicWave->ResetAudio();
+		}
+
+		LobbyMusicActiveGame = DesiredGame;
+		LobbyMusicByteOffset = 0;
+		LobbyMusicFadeAlpha = 0.0f;
+
+		if (LobbyMusicAudioComp && LobbyMusicWave)
+		{
+			LobbyMusicAudioComp->SetSound(LobbyMusicWave);
+			LobbyMusicAudioComp->SetVolumeMultiplier(0.0f);
+		}
+		UE_LOG(LogJakBridge, Log, TEXT("[LobbyMusic] Playing looping track for %s (%u Hz, %u ch, %.2f MB)"),
+			*UJakBridgeSubsystem::GetGameCliName(DesiredGame), Music->SampleRate, Music->NumChannels,
+			Music->PcmBytes.Num() / (1024.0 * 1024.0));
+	}
+
+	if (!LobbyMusicWave || !LobbyMusicAudioComp)
+	{
+		return;
+	}
+
+	// Keep ~2.0 seconds of PCM queued ahead, wrapping seamlessly at EOF
+	const int32 BytesPerFrame = static_cast<int32>(Music->NumChannels) * 2;
+	const int32 TargetQueuedBytes = static_cast<int32>(Music->SampleRate) * BytesPerFrame * 2;
+	const int32 TotalBytes = Music->PcmBytes.Num();
+	if (TotalBytes >= BytesPerFrame)
+	{
+		while (LobbyMusicWave->GetAvailableAudioByteCount() < TargetQueuedBytes)
+		{
+			int32 Remaining = TotalBytes - LobbyMusicByteOffset;
+			if (Remaining < BytesPerFrame)
+			{
+				LobbyMusicByteOffset = 0;
+				Remaining = TotalBytes;
+			}
+			const int32 ChunkBytes = FMath::Min(Remaining, static_cast<int32>(Music->SampleRate) * BytesPerFrame / 2);
+			const int32 AlignedChunk = (ChunkBytes / BytesPerFrame) * BytesPerFrame;
+			if (AlignedChunk <= 0)
+			{
+				break;
+			}
+			LobbyMusicWave->QueueAudio(Music->PcmBytes.GetData() + LobbyMusicByteOffset, AlignedChunk);
+			LobbyMusicByteOffset = (LobbyMusicByteOffset + AlignedChunk) % TotalBytes;
+		}
+	}
+
+	if (!LobbyMusicAudioComp->IsPlaying())
+	{
+		LobbyMusicAudioComp->Play();
+	}
+
+	// Smooth 0.35s fade-in on game switch
+	LobbyMusicFadeAlpha = FMath::Min(1.0f, LobbyMusicFadeAlpha + FMath::Max(DeltaTime, 0.0f) / 0.35f);
+	LobbyMusicAudioComp->SetVolumeMultiplier(LobbyMusicFadeAlpha * 0.72f);
+}
+
 void AJakBridgeWorldManager::SyncStreamingLevels(const JakBridgeFrameSlot& Frame)
 {
 	UWorld* World = GetWorld();
 	if (!World)
 	{
+		return;
+	}
+
+	UGameInstance* GI = GetGameInstance();
+	UJakBridgeSubsystem* Bridge = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+	const bool bLobbyMode = (Bridge && Bridge->IsAmbientLauncherMode());
+
+	if (bLobbyMode)
+	{
+		const int32 ActiveIdx = FMath::Clamp(static_cast<int32>(ActiveGameId) - 1, 0, 3);
+		FLobbyGameCache& ActiveCache = LobbyGameCaches[ActiveIdx];
+		TArray<FString> ActiveOrder;
+		FString PrimaryLvl;
+		const uint8 Cnt = FMath::Min(Frame.world.active_level_count, static_cast<uint8>(JAK_BRIDGE_MAX_LEVELS));
+		for (uint8 i = 0; i < Cnt; ++i)
+		{
+			FString Lvl = UTF8_TO_TCHAR(Frame.world.active_levels[i]);
+			Lvl = Lvl.ToLower().TrimStartAndEnd();
+			Lvl.ReplaceInline(TEXT("-vis"), TEXT(""));
+			if (ActiveGameId == EJakGameId::Jak3 && Lvl == TEXT("dst"))
+			{
+				Lvl = TEXT("desert");
+			}
+			if (Lvl.IsEmpty() || Lvl == TEXT("none") || Lvl == TEXT("#f") || Lvl == TEXT("title"))
+			{
+				continue;
+			}
+			if (PrimaryLvl.IsEmpty())
+			{
+				PrimaryLvl = Lvl;
+			}
+			ActiveOrder.AddUnique(Lvl);
+		}
+		ActivePrimaryLevels = ActiveOrder;
+
+		// Only show the active game's isolated lobby sublevels; keep other games loaded but hidden!
+		bool bNeedFlush = false;
+		for (const FString& Lvl : ActiveOrder)
+		{
+			TObjectPtr<ULevelStreamingDynamic>* Existing = ActiveCache.Sublevels.Find(Lvl);
+			ULevelStreamingDynamic* Stream = Existing ? Existing->Get() : nullptr;
+			if (!Stream)
+			{
+				const FString PkgName = (ActiveGameId == EJakGameId::Jak2)
+					? FString::Printf(TEXT("/Game/Jak2/Maps/Levels/L_%s"), *Lvl)
+					: ((ActiveGameId == EJakGameId::Jak3)
+						? FString::Printf(TEXT("/Game/Jak3/Maps/Levels/L_%s"), *Lvl)
+						: ((ActiveGameId == EJakGameId::JakX)
+							? FString::Printf(TEXT("/Game/JakX/Maps/Levels/L_%s"), *Lvl)
+							: FString::Printf(TEXT("/Game/Maps/Levels/L_%s"), *Lvl)));
+				if (FPackageName::DoesPackageExist(PkgName))
+				{
+					bool bOutSuccess = false;
+					Stream = ULevelStreamingDynamic::LoadLevelInstance(
+						World, PkgName, FVector::ZeroVector, FRotator::ZeroRotator, bOutSuccess);
+					if (bOutSuccess && Stream)
+					{
+						Stream->bShouldBlockOnLoad = true;
+						ActiveCache.Sublevels.Add(Lvl, Stream);
+						ActiveCache.SublevelPostProcessed.Add(Lvl, false);
+						bNeedFlush = true;
+						UE_LOG(LogJakBridge, Log, TEXT("[LobbyStream] Loaded sublevel: %s"), *PkgName);
+					}
+				}
+			}
+			if (Stream)
+			{
+				if (!Stream->IsLevelLoaded())
+				{
+					Stream->bShouldBlockOnLoad = true;
+					bNeedFlush = true;
+				}
+				if (!Stream->GetShouldBeVisibleFlag() || !Stream->IsLevelVisible())
+				{
+					HideOrShowCachedSublevel(Stream, true);
+					if (!Stream->IsLevelVisible())
+					{
+						bNeedFlush = true;
+					}
+				}
+				StreamedLevels.Add(Lvl, Stream);
+			}
+		}
+
+		// Hide other games' cached lobby sublevels without unloading them
+		for (int32 g = 0; g < 4; ++g)
+		{
+			if (g == ActiveIdx)
+			{
+				continue;
+			}
+			for (const auto& Pair : LobbyGameCaches[g].Sublevels)
+			{
+				if (Pair.Value && (Pair.Value->GetShouldBeVisibleFlag() || Pair.Value->IsLevelVisible()))
+				{
+					HideOrShowCachedSublevel(Pair.Value.Get(), false);
+				}
+			}
+		}
+
+		if (bNeedFlush)
+		{
+			World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+#if WITH_EDITOR
+			if (FTextureCompilingManager::Get().GetNumRemainingTextures() > 0)
+			{
+				FTextureCompilingManager::Get().FinishAllCompilation();
+			}
+#endif
+		}
+
+		for (const auto& Pair : ActiveCache.Sublevels)
+		{
+			ULevelStreamingDynamic* Stream = Pair.Value.Get();
+			if (Stream && Stream->IsLevelVisible() && !ActiveCache.SublevelPostProcessed.FindRef(Pair.Key))
+			{
+				ActiveCache.SublevelPostProcessed.Add(Pair.Key, true);
+#if WITH_EDITOR
+				if (FTextureCompilingManager::Get().GetNumRemainingTextures() > 0)
+				{
+					FTextureCompilingManager::Get().FinishAllCompilation();
+				}
+#endif
+				UE_LOG(LogJakBridge, Log, TEXT("[LobbyStream] Sublevel visible: L_%s (game=%d)"), *Pair.Key, ActiveIdx + 1);
+				if (ActiveGameId == EJakGameId::JakX)
+				{
+					HideInvisibleCollisionMeshesInLevel(Stream->GetLoadedLevel(), Pair.Key);
+					LastSkyRecaptureHour = -100.0f;
+				}
+				SetFoliageDensityMode(FoliageDensityMode);
+			}
+		}
+
+		if (!PrimaryLvl.IsEmpty())
+		{
+			LastPrimaryStreamLevel = PrimaryLvl;
+		}
+		if (!bLobbyPreloadScheduled && AreActiveSublevelsVisible())
+		{
+			PreloadOtherLobbySublevels(World, ActiveGameId);
+		}
 		return;
 	}
 
@@ -1804,13 +2647,23 @@ void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
 				RotQ = SpinQ * FaceQ;
 			}
 
-			const float DiaX = (Sp.pos[3] / 4096.0f) * 100.0f;
-			const float DiaY = (Sp.size_y / 4096.0f) * 100.0f;
-			const float MaxScale = (Sp.is_3d != 0) ? 12.0f : 3.8f;
-			const float ShrinkFactor = (Sp.is_3d != 0) ? 1.0f : 0.72f;
-			const float Sx = FMath::Clamp(DiaX / 100.0f, 0.08f, MaxScale) * ShrinkFactor;
-			const float Sy = FMath::Clamp(DiaY / 100.0f, 0.08f, MaxScale) * ShrinkFactor;
-			const FTransform Xf(RotQ, Pos, FVector(Sx, Sy, 1.0f));
+			const float RawSx = FMath::Max(Sp.pos[3] / 4096.0f, 0.08f);
+			const float RawSy = FMath::Max(Sp.size_y / 4096.0f, 0.08f);
+			const bool bSoftPuffAdditive =
+				(Sp.is_3d == 0 && Sp.blend_mode == 0 && Sp.tex_id <= 2); // bigpuff, bigpuff-half, bigpuff2 (e.g. Zoomer/Flut trans-pad beams)
+			const float MaxScale = (Sp.is_3d != 0 || bSoftPuffAdditive) ? 12.0f : 3.8f;
+			const float ShrinkFactor = (Sp.is_3d != 0) ? 1.0f : (bSoftPuffAdditive ? 0.85f : 0.72f);
+			const float RawMax = FMath::Max(RawSx, RawSy);
+			const float ClampRatio = (RawMax > MaxScale) ? (MaxScale / RawMax) : 1.0f;
+			const float Sx = FMath::Max(RawSx * ClampRatio, 0.08f) * ShrinkFactor;
+			const float Sy = FMath::Max(RawSy * ClampRatio, 0.08f) * ShrinkFactor;
+			FVector RenderPos = Pos;
+			// Honor OpenGOAL (:rot-x 4) / cdata[4..7] left-edge pivot (pins U=0 apex of flare rays to Pos)
+			if (Sp.is_3d == 0 && (Sp.sprite_flags & 4u) != 0)
+			{
+				RenderPos += RotQ.RotateVector(FVector(50.0f * Sx, 0.0f, 0.0f));
+			}
+			const FTransform Xf(RotQ, RenderPos, FVector(Sx, Sy, 1.0f));
 
 			UInstancedStaticMeshComponent* TargetISM = (Sp.blend_mode != 0 && SpriteAlphaISM)
 				? SpriteAlphaISM.Get()
@@ -1827,7 +2680,7 @@ void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
 			const int32 Idx = TargetISM->AddInstance(Xf, true);
 			const float CellIdx = (Sp.tex_id < 48)
 				? static_cast<float>(Sp.tex_id)
-				: 17.0f;
+				: 20.0f; // hotdot soft circular glow (never flare=17 triangle cone!)
 			float R = FMath::Clamp(static_cast<float>(Sp.rgba[0]) / 128.0f, 0.0f, 1.35f);
 			float G = FMath::Clamp(static_cast<float>(Sp.rgba[1]) / 128.0f, 0.0f, 1.35f);
 			float B = FMath::Clamp(static_cast<float>(Sp.rgba[2]) / 128.0f, 0.0f, 1.35f);
@@ -1859,6 +2712,114 @@ void AJakBridgeWorldManager::UpdateEcoSprites(const JakBridgeFrameSlot& Frame)
 
 void AJakBridgeWorldManager::ResetForGameSwitch(EJakGameId NewGameId)
 {
+	UGameInstance* GI = GetGameInstance();
+	UJakBridgeSubsystem* Bridge = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+	const bool bLobbyMode = (Bridge && Bridge->IsAmbientLauncherMode());
+
+	if (bLobbyMode)
+	{
+		const int32 OldIdx = FMath::Clamp(static_cast<int32>(ActiveGameId) - 1, 0, 3);
+		const int32 NewIdx = FMath::Clamp(static_cast<int32>(NewGameId) - 1, 0, 3);
+		const double SwitchStartSec = FPlatformTime::Seconds();
+
+		// Pool & hide old game's actors instead of destroying
+		FLobbyGameCache& OldCache = LobbyGameCaches[OldIdx];
+		for (const auto& Pair : ActiveActors)
+		{
+			if (AJakBridgeActorVisual* Visual = Pair.Value.Get())
+			{
+				Visual->SetActorHiddenInGame(true);
+				OldCache.ActorPool.Add(Pair.Key, Visual);
+			}
+		}
+		ActiveActors.Empty();
+
+		// Save old game's asset paths in cache and hide its sublevels (keep loaded in memory!)
+		if (!OldCache.bAssetsIndexed && (SkelMeshPaths.Num() > 0 || StaticMeshPaths.Num() > 0))
+		{
+			OldCache.SkelMeshPaths = SkelMeshPaths;
+			OldCache.AuthenticSkelMeshPaths = AuthenticSkelMeshPaths;
+			OldCache.StaticMeshPaths = StaticMeshPaths;
+			OldCache.CuratedStaticOverridePaths = CuratedStaticOverridePaths;
+			OldCache.bAssetsIndexed = true;
+		}
+		for (const auto& Pair : OldCache.Sublevels)
+		{
+			HideOrShowCachedSublevel(Pair.Value.Get(), false);
+		}
+
+		if (SpriteAdditiveISM)
+		{
+			SpriteAdditiveISM->ClearInstances();
+			SpriteAdditiveISM->MarkRenderStateDirty();
+		}
+		if (SpriteAlphaISM)
+		{
+			SpriteAlphaISM->ClearInstances();
+			SpriteAlphaISM->MarkRenderStateDirty();
+		}
+		if (ZoomerBoatActor.IsValid())
+		{
+			ZoomerBoatActor->SetActorHiddenInGame(true);
+		}
+
+		// Restore new game's pooled actors & sublevel view immediately
+		ActiveGameId = NewGameId;
+		FLobbyGameCache& NewCache = LobbyGameCaches[NewIdx];
+		for (const auto& Pair : NewCache.ActorPool)
+		{
+			if (AJakBridgeActorVisual* Visual = Pair.Value.Get())
+			{
+				Visual->SetActorHiddenInGame(false);
+				ActiveActors.Add(Pair.Key, Visual);
+			}
+		}
+		NewCache.ActorPool.Empty();
+
+		StreamedLevels = NewCache.Sublevels;
+		for (const auto& Pair : NewCache.Sublevels)
+		{
+			HideOrShowCachedSublevel(Pair.Value.Get(), true);
+		}
+		ActivePrimaryLevels.Empty();
+		LastPrimaryStreamLevel.Empty();
+		CurrentPrimaryBiome.Empty();
+		LastAppliedTodHour = -100.0f;
+		LastSkyRecaptureHour = -100.0f;
+
+		if (NewCache.bAssetsIndexed)
+		{
+			SkelMeshPaths = NewCache.SkelMeshPaths;
+			AuthenticSkelMeshPaths = NewCache.AuthenticSkelMeshPaths;
+			StaticMeshPaths = NewCache.StaticMeshPaths;
+			CuratedStaticOverridePaths = NewCache.CuratedStaticOverridePaths;
+		}
+		else
+		{
+			SkelMeshCache.Empty();
+			AuthenticSkelMeshCache.Empty();
+			StaticMeshCache.Empty();
+			SkelMeshPaths.Empty();
+			AuthenticSkelMeshPaths.Empty();
+			StaticMeshPaths.Empty();
+			CuratedStaticOverridePaths.Empty();
+			ResolveDefaultAssets();
+			NewCache.SkelMeshPaths = SkelMeshPaths;
+			NewCache.AuthenticSkelMeshPaths = AuthenticSkelMeshPaths;
+			NewCache.StaticMeshPaths = StaticMeshPaths;
+			NewCache.CuratedStaticOverridePaths = CuratedStaticOverridePaths;
+			NewCache.bAssetsIndexed = true;
+		}
+		bUseAuthenticCharacters = (CharacterSkinIdx[NewIdx] == GetCharacterSkinCount(NewGameId) - 1);
+		CurrentEcoForm = 0;
+		ApplyCharacterSkinToActiveAndPooledActors(NewGameId);
+
+		UE_LOG(LogJakBridge, Log, TEXT("[WorldManager] Instant lobby swap %d -> %d in %.1f ms (pooled_actors=%d, cached_sublevels=%d)"),
+			OldIdx + 1, NewIdx + 1, (FPlatformTime::Seconds() - SwitchStartSec) * 1000.0,
+			ActiveActors.Num(), NewCache.Sublevels.Num());
+		return;
+	}
+
 	UE_LOG(LogJakBridge, Log, TEXT("[WorldManager] Resetting world state for live game switch: %d -> %d"),
 		static_cast<int32>(ActiveGameId), static_cast<int32>(NewGameId));
 
@@ -1944,6 +2905,7 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 
 	const JakBridgeFrameSlot& Frame = Bridge->GetCurrentFrame();
 	SyncStreamingLevels(Frame);
+	UpdateLobbyMusic(Bridge, DeltaTime);
 	UpdateBiomeAtmosphere(Frame);
 	UpdateSunFromTimeOfDay(Frame.world.time_of_day);
 
@@ -1970,6 +2932,44 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 
 	UTexture2D* LiveEyeAtlas = Bridge->GetLiveEyeAtlasTexture();
 	const uint64 ValidEyesMask = Bridge->GetValidEyesMask();
+
+	// Optional CLI test override (-JakForceEcoForm=dark|light) for automated Dark/Light Jak QA
+	uint32 EffTrilogyFlags = Frame.world.active_trilogy_flags;
+	float EffDarkMorph = static_cast<float>(Frame.world.dark_jak_morph_u8) / 255.0f;
+	float EffLightMorph = static_cast<float>(Frame.world.light_jak_morph_u8) / 255.0f;
+	static bool bParsedEcoForce = false;
+	static uint8 ForcedEcoForm = 0;
+	if (!bParsedEcoForce)
+	{
+		bParsedEcoForce = true;
+		FString EcoArg;
+		if (FParse::Value(FCommandLine::Get(), TEXT("JakForceEcoForm="), EcoArg))
+		{
+			EcoArg = EcoArg.ToLower().TrimStartAndEnd();
+			if (EcoArg == TEXT("dark")) ForcedEcoForm = 1;
+			else if (EcoArg == TEXT("light")) ForcedEcoForm = 2;
+		}
+	}
+	if (ForcedEcoForm == 1)
+	{
+		EffTrilogyFlags |= JAK_TRILOGY_FLAG_DARK_JAK;
+		EffDarkMorph = 1.0f;
+	}
+	else if (ForcedEcoForm == 2)
+	{
+		EffTrilogyFlags |= JAK_TRILOGY_FLAG_LIGHT_JAK;
+		EffLightMorph = 1.0f;
+	}
+	const bool bDarkNow = ((EffTrilogyFlags & (JAK_TRILOGY_FLAG_DARK_JAK | JAK_TRILOGY_FLAG_DARK_SURGE)) != 0) || (EffDarkMorph >= 0.5f);
+	const bool bLightNow = !bDarkNow && (((EffTrilogyFlags & (JAK_TRILOGY_FLAG_LIGHT_JAK | JAK_TRILOGY_FLAG_LIGHT_GLIDE | JAK_TRILOGY_FLAG_LIGHT_FREEZE)) != 0) || (EffLightMorph >= 0.5f));
+	const uint8 DesiredEcoForm = bDarkNow ? 1 : (bLightNow ? 2 : 0);
+	if (DesiredEcoForm != CurrentEcoForm)
+	{
+		CurrentEcoForm = DesiredEcoForm;
+		UE_LOG(LogJakBridge, Log, TEXT("[EcoForm] Switched game=%d eco_form=%d (dark=%.2f light=%.2f flags=0x%x)"),
+			static_cast<int32>(ActiveGameId), static_cast<int32>(CurrentEcoForm), EffDarkMorph, EffLightMorph, EffTrilogyFlags);
+		ApplyCharacterSkinToActiveAndPooledActors(ActiveGameId);
+	}
 
 	for (uint32 i = 0; i < ActorCount; ++i)
 	{
@@ -2043,7 +3043,8 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			Frame.frame_seq,
 			bDebugBones,
 			LiveEyeAtlas,
-			ValidEyesMask);
+			ValidEyesMask,
+			bUseHighResEyes);
 		Visual->ApplyLiveCarTextures(Bridge, UTF8_TO_TCHAR(ActorData.level_name));
 
 		if (NormKey == TEXT("eichar") || NormKey == TEXT("jakb") || NormKey == TEXT("jakb-c") ||
@@ -2051,35 +3052,45 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 			NormKey == TEXT("jakc-highres") || NormKey == TEXT("darkjak-highres"))
 		{
 			Visual->UpdateEcoGlow(Frame.world.eco_type, Frame.world.eco_level, Frame.world.dark_eco, Frame.world.light_eco, Frame.world.gun_type);
-			Visual->UpdateTrilogyPowerGlow(Frame.world.active_trilogy_flags);
-			Visual->UpdateEcoTransformVisuals(
-				static_cast<float>(Frame.world.dark_jak_morph_u8) / 255.0f,
-				static_cast<float>(Frame.world.light_jak_morph_u8) / 255.0f,
-				Frame.world.active_trilogy_flags);
+			Visual->UpdateTrilogyPowerGlow(EffTrilogyFlags);
+			Visual->UpdateEcoTransformVisuals(EffDarkMorph, EffLightMorph, EffTrilogyFlags);
 		}
 	}
 
-	// Hide briefly unseen actors instead of thrash-destroying; reap only after 300 frames (5s)
-	TArray<uint32> StaleIds;
-	for (const auto& Pair : ActiveActors)
+	// Hide briefly unseen actors instead of thrash-destroying; reap only after 300 frames (5s) outside lobby mode
+	if (!Bridge->IsAmbientLauncherMode())
 	{
-		if (!Pair.Value || (Frame.frame_seq > Pair.Value->GetLastSeenFrameSeq() + 300))
+		TArray<uint32> StaleIds;
+		for (const auto& Pair : ActiveActors)
 		{
-			StaleIds.Add(Pair.Key);
-		}
-		else if (Frame.frame_seq > Pair.Value->GetLastSeenFrameSeq() + 2)
-		{
-			if (!Pair.Value->IsHidden())
+			if (!Pair.Value || (Frame.frame_seq > Pair.Value->GetLastSeenFrameSeq() + 300))
 			{
-				Pair.Value->SetActorHiddenInGame(true);
+				StaleIds.Add(Pair.Key);
+			}
+			else if (Frame.frame_seq > Pair.Value->GetLastSeenFrameSeq() + 2)
+			{
+				if (!Pair.Value->IsHidden())
+				{
+					Pair.Value->SetActorHiddenInGame(true);
+				}
+			}
+		}
+		for (uint32 Id : StaleIds)
+		{
+			if (TObjectPtr<AJakBridgeActorVisual> Removed = ActiveActors.FindAndRemoveChecked(Id))
+			{
+				Removed->Destroy();
 			}
 		}
 	}
-	for (uint32 Id : StaleIds)
+	else
 	{
-		if (TObjectPtr<AJakBridgeActorVisual> Removed = ActiveActors.FindAndRemoveChecked(Id))
+		for (const auto& Pair : ActiveActors)
 		{
-			Removed->Destroy();
+			if (Pair.Value && Frame.frame_seq > Pair.Value->GetLastSeenFrameSeq() + 2 && !Pair.Value->IsHidden())
+			{
+				Pair.Value->SetActorHiddenInGame(true);
+			}
 		}
 	}
 

@@ -8,6 +8,15 @@
 
 class APlayerController;
 class UTexture2D;
+struct FJakLobbySceneData;
+
+struct FJakLobbyMusicData
+{
+	uint32 SampleRate = 48000;
+	uint16 NumChannels = 2;
+	TArray<uint8> PcmBytes;
+	bool IsValid() const { return SampleRate > 0 && NumChannels > 0 && PcmBytes.Num() > 0; }
+};
 
 UENUM(BlueprintType)
 enum class EJakGameId : uint8
@@ -53,16 +62,26 @@ public:
 	// FTickableGameObject
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
-	virtual bool IsTickable() const override { return bBridgeActive; }
+	virtual bool IsTickable() const override { return bBridgeActive || bIsolatedLobbyActive; }
 	virtual bool IsTickableInEditor() const override { return false; }
 
 	/** Starts/attaches gk.exe --ue-bridge for the specified trilogy entry. */
 	UFUNCTION(BlueprintCallable, Category = "JakBridge")
 	bool StartBridgeForGame(EJakGameId InGame, const FString& StartLevel = TEXT(""));
 
-	/** Switches the live ambient lobby world (Sandover Village / Haven City Port / Spargus City). */
+	/** Switches the live ambient lobby world (Sandover Village / Haven City Port / Spargus City / Kras City Garage). */
 	UFUNCTION(BlueprintCallable, Category = "JakBridge")
 	bool SwitchAmbientLobbyGame(EJakGameId TargetGame);
+
+	/** Starts a live OpenGOAL capture session to record scene.jaklobby + music.wav for a lobby game. */
+	bool BeginLobbySceneCapture(EJakGameId TargetGame);
+	bool IsLobbySceneCaptureInProgress() const { return bLobbyCaptureActive; }
+	bool IsLobbySceneCaptureComplete() const;
+	bool HasIsolatedLobbyScene(EJakGameId Game) const;
+	bool HasLobbyMusicFile(EJakGameId Game) const;
+	bool IsUsingIsolatedLobbyScene() const { return bIsolatedLobbyActive; }
+	TSharedPtr<FJakLobbyMusicData> GetLobbyMusicData(EJakGameId Game) const;
+	void StopIsolatedLobbyScene();
 
 	static FString GetLobbyBackdropLabel(EJakGameId Game);
 	static FString GetLobbyCheckPackagePath(EJakGameId Game);
@@ -147,6 +166,11 @@ private:
 	bool ReadLatestSlotLockFree();
 	void UpdateLiveEyeAtlas();
 	void UpdateLiveCarTextures();
+	void SampleLobbySceneCaptureFrame();
+	void FinalizeLobbySceneCapture();
+	void UploadIsolatedLobbyTextures(const FJakLobbySceneData& Scene);
+	TSharedPtr<FJakLobbySceneData> LoadOrGetCachedLobbyScene(EJakGameId Game);
+	TSharedPtr<FJakLobbyMusicData> LoadOrGetCachedLobbyMusic(EJakGameId Game);
 
 	void* ShmHandle = nullptr;
 	void* FrameEventHandle = nullptr;
@@ -174,10 +198,30 @@ private:
 	FProcHandle GkProcHandle;
 	bool bWeSpawnedGk = false;
 	bool bBridgeActive = false;
+	bool bGkCrashPendingRestart = false;
+	int32 LastGkExitCode = 0;
 	EJakGameId ActiveGameId = EJakGameId::Jak1;
 	FString LastStartLevel = TEXT("village1");
 	int32 GkRestartCount = 0;
 	double LastRestartAttemptTime = 0.0;
+
+	// Isolated lobby diorama playback & capture state
+	bool bIsolatedLobbyActive = false;
+	double IsolatedLobbyElapsedSec = 0.0;
+	uint64 IsolatedLobbyFrameSeq = 100;
+	int32 IsolatedLobbyLastSampleIdx = -1;
+	TMap<EJakGameId, TSharedPtr<FJakLobbySceneData>> CachedLobbyScenes;
+	TMap<EJakGameId, TSharedPtr<FJakLobbyMusicData>> CachedLobbyMusic;
+
+	bool bLobbyCaptureActive = false;
+	bool bLobbyCaptureSceneSaved = false;
+	EJakGameId LobbyCaptureGame = EJakGameId::None;
+	int32 LobbyCaptureTargetSettleFrames = 0;
+	int32 LobbyCaptureFrameToggle = 0;
+	uint64 LobbyCaptureStartSeq = 0;
+	double LobbyCaptureStartedWallTime = 0.0;
+	FString PendingAudioCaptureWavPath;
+	TSharedPtr<FJakLobbySceneData> ActiveLobbyCaptureData;
 
 	JakBridgeFrameSlot CurrFrame{};
 	JakBridgeFrameSlot PrevFrame{};

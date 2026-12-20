@@ -39,6 +39,7 @@ INCLUDE_DIRS = [
     ("JakHybridUE/Plugins/JakBridge/Source", set(), set(), ()),
     ("JakHybridUE/Plugins/JakBridge/Binaries/Win64", set(), {".pdb"}, (".patch_",)),
     ("opengoal/out/build/Release/bin", {"joint_dumps", "out"}, {".pdb", ".lib", ".exp"}, ()),
+    ("opengoal/game/graphics/opengl_renderer/shaders", set(), set(), ()),
     ("Shared", set(), set(), ()),
     ("patches", set(), set(), ()),
     ("tools", {"__pycache__", "joint_dumps"}, {".log", ".png", ".exe", ".obj"}, ()),

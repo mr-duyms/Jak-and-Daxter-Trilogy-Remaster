@@ -91,6 +91,24 @@
         "chest": 0.0,
         "neckA": 0.0
       }
+    },
+    {
+      "match": "jak2_jakonehighres",
+      "bones": {
+        "MhairB": 0.0
+      }
+    },
+    {
+      "match": "jak3_jakonehighres",
+      "bones": {
+        "MhairB": 0.0
+      }
+    },
+    {
+      "match": "jak1_darkjakhighres",
+      "bones": {
+        "MhairB": 0.0
+      }
     }
   ]
 }

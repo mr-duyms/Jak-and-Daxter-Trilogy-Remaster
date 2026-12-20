@@ -60,10 +60,14 @@ def _is_already_done_4k(spec, atlas_size: int) -> bool:
     if not bc_p.is_file() or not prev_p.is_file():
         return False
     try:
+        nano_p = cnp._resolve_nano_sheet(spec)
+        with Image.open(nano_p) as nim:
+            nw, nh = nim.size
+        expected_atlas = cnp._resolve_zero_downscale_atlas_size(nw, nh, atlas_size)
         with Image.open(bc_p) as im:
-            if im.size != (atlas_size, atlas_size):
+            if im.size != (expected_atlas, expected_atlas):
                 return False
-        # Lightweight GLB check (< 15 MB indicates no 18x duplicated 4K textures, unless hero mesh)
+        # Lightweight GLB check (< 15 MB indicates no 18x duplicated textures, unless hero mesh)
         cnp.stage_verify_glb(spec)
         return True
     except Exception:
@@ -316,7 +320,12 @@ def main() -> int:
     ap.add_argument("--game", choices=("jak1", "jak2", "jak3"), default="jak1")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--threads-per-worker", type=int, default=6)
-    ap.add_argument("--atlas-size", type=int, default=4096)
+    ap.add_argument(
+        "--atlas-size",
+        type=int,
+        default=0,
+        help="Atlas resolution (0 = auto zero-downscale: 4096 for <=4K inputs, 8192 for 8K inputs)",
+    )
     ap.add_argument("--skip", default="")
     ap.add_argument("--chars", default=None)
     ap.add_argument("--order-worst-first", action="store_true")

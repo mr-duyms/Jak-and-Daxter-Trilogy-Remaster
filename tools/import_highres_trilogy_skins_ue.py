@@ -47,6 +47,8 @@ IMPORT_TARGETS: list[tuple[str, str, str, str, str]] = [
     ("jak1", "sage.glb", "/Game/MercActors/sage-village3", "03_samos_eye", "03_samos_eye"),
     # ---- Jak 2 ----
     ("jak2", "jakb.glb", "/Game/Jak2/MercActors/jakb", "01_jak_eye", "01_jak_eye"),
+    ("jak2", "jak2_prison_highres.glb", "/Game/Characters/Skins/Jak2_PrisonHighRes", "01_jak_eye", "01_jak_eye"),
+    ("jak2", "jak2_jakone_highres.glb", "/Game/Characters/Skins/Jak2_JakOneHighRes", "01_jak_eye", "01_jak_eye"),
     ("jak2", "daxter.glb", "/Game/Jak2/MercActors/daxter", "02_daxter_eye", "02_daxter_eye"),
     ("jak2", "samos.glb", "/Game/Jak2/MercActors/samos", "03_samos_eye", "03_samos_eye"),
     ("jak2", "ashelin.glb", "/Game/Jak2/MercActors/ashelin", "ashelin_eye", "ashelin_eye"),
@@ -63,6 +65,7 @@ IMPORT_TARGETS: list[tuple[str, str, str, str, str]] = [
     ("jak3", "jakb-c.glb", "/Game/Jak3/MercActors/jakb-c", "01_jak_eye", "01_jak_eye"),
     ("jak3", "jakb-normal.glb", "/Game/Jak3/MercActors/jakb-normal", "01_jak_eye", "01_jak_eye"),
     ("jak3", "jakb-old.glb", "/Game/Jak3/MercActors/jakb-old", "01_jak_eye", "01_jak_eye"),
+    ("jak3", "jak3_jakone_highres.glb", "/Game/Characters/Skins/Jak3_JakOneHighRes", "01_jak_eye", "01_jak_eye"),
     ("jak3", "daxter.glb", "/Game/Jak3/MercActors/daxter", "02_daxter_eye", "02_daxter_eye"),
     ("jak3", "ashelin.glb", "/Game/Jak3/MercActors/ashelin", "ashelin_eye", "ashelin_eye"),
     ("jak3", "crimson-guard.glb", "/Game/Jak3/MercActors/crimson-guard", "", ""),
@@ -191,8 +194,9 @@ def import_and_wire_one(
     masked_mat,
     eye_mat,
     eye_tex_map: dict[str, unreal.Texture2D],
+    src_glb_override: Path | None = None,
 ) -> bool:
-    src_glb = HR_ROOT / game / glb_name
+    src_glb = src_glb_override if src_glb_override is not None else (HR_ROOT / game / glb_name)
     if not src_glb.is_file():
         log(f"WARN: Missing GLB {src_glb}")
         return False

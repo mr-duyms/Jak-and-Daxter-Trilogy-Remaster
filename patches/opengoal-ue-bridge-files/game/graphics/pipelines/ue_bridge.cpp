@@ -267,7 +267,8 @@ void record_tpage_upload(const u8* tpage, int mode, u32 s7_ptr) {
     return;
   }
   bool has_seg[3] = {true, true, true};
-  if (mode == 2) {
+  if (mode == -1) {
+  } else if (mode == 2) {
     has_seg[0] = false;
     has_seg[1] = false;
   } else if (mode == -2) {
@@ -275,6 +276,8 @@ void record_tpage_upload(const u8* tpage, int mode, u32 s7_ptr) {
   } else if (mode == 0) {
     has_seg[1] = false;
     has_seg[2] = false;
+  } else {
+    return;
   }
 
   std::lock_guard<std::mutex> lk(g_tbp_mtx);
@@ -305,6 +308,7 @@ struct SpriteBucketParser {
   u32 num_sprites = 0;
   bool has_header = false;
   float frame_deg_to_rad = 3.14159265f / 180.0f;
+  TexturePool* tex_pool = nullptr;
   u8 vec_buf[48 * sizeof(SpriteVecData2d)] = {};
   u32 vec_bytes = 0;
   u8 adgif_buf[48 * sizeof(AdGifData)] = {};
@@ -437,8 +441,10 @@ struct SpriteBucketParser {
           const float qx = is_3d_world && std::isfinite(vd.flag_rot_sy.x()) ? vd.flag_rot_sy.x() : 0.0f;
           const float qy = is_3d_world && std::isfinite(vd.flag_rot_sy.y()) ? vd.flag_rot_sy.y() : 0.0f;
           const float qz = is_3d_world && std::isfinite(vd.flag_rot_sy.z()) ? vd.flag_rot_sy.z() : 0.0f;
+          const u32 sprite_flags = !is_3d_world ? static_cast<u32>(vd.flag() & 0xFFFF) : 0u;
           ue_bridge_add_sprite(vd.xyz_sx.x(), vd.xyz_sx.y(), vd.xyz_sx.z(), sx, sy,
-                               r, g, b, a, rot_rad, qx, qy, qz, tex_id, blend_mode, is_3d_world);
+                               r, g, b, a, rot_rad, qx, qy, qz, tex_id, blend_mode, is_3d_world,
+                               sprite_flags);
         }
       }
       reset_batch();
@@ -451,8 +457,12 @@ struct SpriteBucketParser {
   }
 };
 
-static void process_jak1_sprite_dma_impl(DmaFollower dma_copy, u32 next_bucket, bool is_pre_sprite_tex) {
+static void process_jak1_sprite_dma_impl(DmaFollower dma_copy,
+                                         u32 next_bucket,
+                                         bool is_pre_sprite_tex,
+                                         TexturePool* tex_pool) {
   SpriteBucketParser sprite_parser;
+  sprite_parser.tex_pool = tex_pool;
   u32 tag_guard = 0;
   while (!dma_copy.ended() && dma_copy.current_tag_offset() != next_bucket) {
     auto t = dma_copy.read_and_advance();
@@ -830,8 +840,22 @@ void ueb_set_pmode_alp(float val) {
 
 }  // namespace
 
-void ue_bridge_process_jak1_sprite_dma(DmaFollower dma_copy, u32 next_bucket, bool is_pre_sprite_tex) {
-  process_jak1_sprite_dma_impl(dma_copy, next_bucket, is_pre_sprite_tex);
+void ue_bridge_record_tpage_upload(const u8* tpage, int mode, u32 s7_ptr) {
+  record_tpage_upload(tpage, mode, s7_ptr);
+}
+
+void ue_bridge_record_texture_relocate(u32 dst, u32 src) {
+  std::lock_guard<std::mutex> lk(g_tbp_mtx);
+  if (dst < g_tbp_to_effect.size() && src < g_tbp_to_effect.size()) {
+    g_tbp_to_effect[dst] = g_tbp_to_effect[src];
+  }
+}
+
+void ue_bridge_process_jak1_sprite_dma(DmaFollower dma_copy,
+                                       u32 next_bucket,
+                                       bool is_pre_sprite_tex,
+                                       TexturePool* tex_pool) {
+  process_jak1_sprite_dma_impl(dma_copy, next_bucket, is_pre_sprite_tex, tex_pool);
 }
 
 void UEBridgeDisplay::render() {

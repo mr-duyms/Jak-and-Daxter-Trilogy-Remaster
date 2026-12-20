@@ -445,6 +445,9 @@ struct CachedGoalSyms {
   u32 camera_combiner = 0;
   u32 hud_parts = 0;
   u32 display_sha = 0;
+  u32 stdcon = 0;
+  u32 stdcon0 = 0;
+  u32 stdcon1 = 0;
   u32 bone_calc_list = 0;
   u32 entity_pool = 0;
   u32 draw_control_type = 0;
@@ -1822,6 +1825,19 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
     memcpy(g_ee_main_mem + sha_sym, &desired, sizeof(u32));
   }
 
+  // Clear *stdcon0* and *stdcon1* when Dev Mode is off so early-boot or F9-toggled debug text vanishes
+  if (!ue_bridge_is_dev_mode()) {
+    for (u32* cached : {&g_sym_cache.stdcon0, &g_sym_cache.stdcon1}) {
+      const char* name = (cached == &g_sym_cache.stdcon0) ? "*stdcon0*" : "*stdcon1*";
+      if (const u32 sym = resolve_cached_sym(*cached, name); sym != 0) {
+        u32 sptr = 0;
+        if (ee_read_sym_val(sym, sptr) && sptr != 0 && sptr != s7.offset && ee_ptr_valid(sptr, 5)) {
+          g_ee_main_mem[sptr + 4] = 0;
+        }
+      }
+    }
+  }
+
   // *master-mode* symbol ('game, 'pause, 'progress, 'menu, 'freeze)
   if (const u32 sym_off = resolve_cached_sym(g_sym_cache.master_mode, "*master-mode*");
       sym_off != 0) {
@@ -2034,6 +2050,8 @@ bool ue_bridge_init() {
         g_eyes_shm->version = JAK_BRIDGE_VERSION;
         g_eyes_shm->seq.store(0, std::memory_order_relaxed);
         g_eyes_shm->valid_mask.store(0, std::memory_order_relaxed);
+      } else if (g_eyes_shm) {
+        g_eyes_shm->valid_mask.store(0, std::memory_order_release);
       }
     }
   }
@@ -2156,7 +2174,8 @@ void ue_bridge_add_sprite(float x,
                           float qz,
                           u16 tex_id,
                           u8 blend_mode,
-                          bool is_3d) {
+                          bool is_3d,
+                          u32 sprite_flags) {
   if (!g_shm || !g_in_frame) {
     return;
   }
@@ -2181,7 +2200,7 @@ void ue_bridge_add_sprite(float x,
   sp.quat[0] = qx;
   sp.quat[1] = qy;
   sp.quat[2] = qz;
-  sp._pad = 0;
+  sp.sprite_flags = sprite_flags;
 }
 
 bool ue_bridge_is_sim_paused() {
@@ -2458,7 +2477,8 @@ void ue_bridge_commit_eyes() {
       g_eyes_shm->version != JAK_BRIDGE_VERSION || g_eyes_pending_mask == 0) {
     return;
   }
-  g_eyes_shm->valid_mask.store(g_eyes_pending_mask, std::memory_order_release);
+  const uint64_t prev_mask = g_eyes_shm->valid_mask.load(std::memory_order_acquire);
+  g_eyes_shm->valid_mask.store(prev_mask | g_eyes_pending_mask, std::memory_order_release);
   std::atomic_thread_fence(std::memory_order_release);
   g_eyes_shm->seq.store(++g_eyes_seq, std::memory_order_release);
   g_eyes_pending_mask = 0;
@@ -2801,6 +2821,31 @@ bool ue_bridge_should_freeze_half_rate() {
 
 bool ue_bridge_is_dev_mode() {
   return g_shm && (g_shm->input.flags & JAK_INPUT_DEV_MODE) != 0;
+}
+
+bool ue_bridge_is_stdcon_ptr(uint32_t ptr) {
+  if (!g_ee_main_mem || ptr == 0 || ptr == s7.offset) {
+    return false;
+  }
+  const struct {
+    u32* cache;
+    const char* name;
+  } syms[] = {
+      {&g_sym_cache.stdcon, "*stdcon*"},
+      {&g_sym_cache.stdcon0, "*stdcon0*"},
+      {&g_sym_cache.stdcon1, "*stdcon1*"},
+  };
+  for (const auto& s : syms) {
+    const u32 sym = resolve_cached_sym(*s.cache, s.name);
+    if (sym == 0) {
+      continue;
+    }
+    u32 val = 0;
+    if (ee_read_sym_val(sym, val) && val == ptr) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void ue_bridge_poll_sdl_gamepad(u64 frame_idx) {

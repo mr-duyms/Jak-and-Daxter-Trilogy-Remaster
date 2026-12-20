@@ -10,10 +10,12 @@ class ADirectionalLight;
 class AExponentialHeightFog;
 class APostProcessVolume;
 class ASkyLight;
+class UAudioComponent;
 class UInstancedStaticMeshComponent;
 class ULevelStreamingDynamic;
 class UMaterialInterface;
 class USkeletalMesh;
+class USoundWaveProcedural;
 class UStaticMesh;
 
 UCLASS()
@@ -26,6 +28,21 @@ public:
 
 	void SetUseAuthenticCharacters(bool bAuthentic);
 	bool GetUseAuthenticCharacters() const { return bUseAuthenticCharacters; }
+
+	static int32 GetCharacterSkinCount(EJakGameId Game);
+	static FString GetCharacterSkinLabel(EJakGameId Game, int32 SkinIdx);
+
+	void SetCharacterSkinForGame(EJakGameId Game, int32 SkinIdx);
+	int32 GetCharacterSkinForGame(EJakGameId Game) const;
+
+	static int32 GetDaxterSkinCount(EJakGameId Game);
+	static FString GetDaxterSkinLabel(EJakGameId Game, int32 SkinIdx);
+
+	void SetDaxterSkinForGame(EJakGameId Game, int32 SkinIdx);
+	int32 GetDaxterSkinForGame(EJakGameId Game) const;
+
+	void SetUseHighResEyes(bool bEnable);
+	bool GetUseHighResEyes() const { return bUseHighResEyes; }
 
 	void SetFoliageDensityMode(int32 Mode);
 	int32 GetFoliageDensityMode() const { return FoliageDensityMode; }
@@ -46,10 +63,15 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaTime) override;
 
 private:
 	void ResolveDefaultAssets();
+	void LoadCharacterSettingsFromJson();
+	void ScanCharacterSkinAssets();
+	USkeletalMesh* ResolveSkinOverrideMesh(EJakGameId Game, const FString& NormKey);
+	void ApplyCharacterSkinToActiveAndPooledActors(EJakGameId Game);
 	void ApplyAuthenticCharactersState(bool bAuthentic);
 	void ResolveModelMeshes(const FString& NormKey, USkeletalMesh*& OutSkel, UStaticMesh*& OutStat);
 	void SyncStreamingLevels(const struct JakBridgeFrameSlot& Frame);
@@ -58,6 +80,33 @@ private:
 	void UpdateEcoSprites(const struct JakBridgeFrameSlot& Frame);
 	void UpdateRiftGate(const struct JakBridgeFrameSlot& Frame, float DeltaTime);
 	void UpdateZoomerBoatVisual(const struct JakBridgeFrameSlot& Frame);
+	void UpdateLobbyMusic(class UJakBridgeSubsystem* Bridge, float DeltaTime);
+	void PreloadOtherLobbySublevels(UWorld* World, EJakGameId CurrentGame);
+	void HideOrShowCachedSublevel(ULevelStreamingDynamic* Stream, bool bVisible);
+
+	struct FLobbyGameCache
+	{
+		bool bAssetsIndexed = false;
+		TMap<FString, FSoftObjectPath> SkelMeshPaths;
+		TMap<FString, FSoftObjectPath> AuthenticSkelMeshPaths;
+		TMap<FString, FSoftObjectPath> StaticMeshPaths;
+		TMap<FString, FSoftObjectPath> CuratedStaticOverridePaths;
+		TMap<uint32, TObjectPtr<AJakBridgeActorVisual>> ActorPool;
+		TMap<FString, TObjectPtr<ULevelStreamingDynamic>> Sublevels;
+		TMap<FString, bool> SublevelPostProcessed;
+	};
+	FLobbyGameCache LobbyGameCaches[4];
+	bool bLobbyPreloadScheduled = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> LobbyMusicAudioComp;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundWaveProcedural> LobbyMusicWave;
+
+	EJakGameId LobbyMusicActiveGame = EJakGameId::None;
+	int32 LobbyMusicByteOffset = 0;
+	float LobbyMusicFadeAlpha = 0.0f;
 
 	UPROPERTY()
 	TMap<uint32, TObjectPtr<AJakBridgeActorVisual>> ActiveActors;
@@ -67,6 +116,12 @@ private:
 
 	UPROPERTY()
 	TMap<FString, TObjectPtr<USkeletalMesh>> AuthenticSkelMeshCache;
+
+	UPROPERTY()
+	TMap<FString, TObjectPtr<USkeletalMesh>> SkinOverrideSkelCache;
+
+	TMap<FString, FSoftObjectPath> SkinFolderToSkelPath;
+	bool bCharacterSkinsScanned = false;
 
 	UPROPERTY()
 	TMap<FString, TObjectPtr<UStaticMesh>> StaticMeshCache;
@@ -97,6 +152,10 @@ private:
 
 	bool bUseAuthenticCharacters = false;
 	bool bUserAuthenticCharsPref = false;
+	int32 CharacterSkinIdx[4] = { 0, 0, 0, 0 };
+	int32 DaxterSkinIdx[4] = { 0, 0, 0, 0 };
+	bool bUseHighResEyes = true;
+	uint8 CurrentEcoForm = 0; // 0=Normal, 1=Dark Jak (horned mesh), 2=Light Jak (radiant tint/glow)
 	int32 FoliageDensityMode = 3; // 0=Off, 1=Low, 2=Normal, 3=Lush, 4=Ultra Lush
 	bool bVolumetricCloudsEnabled = true;
 	bool bHasUserPostOverrides = false;

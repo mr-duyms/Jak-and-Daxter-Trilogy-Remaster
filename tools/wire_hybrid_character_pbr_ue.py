@@ -68,6 +68,7 @@ def _import_pbr_tex(png_path: Path, dest_dir: str, dest_name: str, kind: str) ->
     if kind == "n":
         tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
         tex.set_editor_property("srgb", False)
+        tex.set_editor_property("flip_green_channel", True)
     elif kind in ("r", "m"):
         tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_GRAYSCALE)
         tex.set_editor_property("srgb", False)
@@ -78,6 +79,71 @@ def _import_pbr_tex(png_path: Path, dest_dir: str, dest_name: str, kind: str) ->
     tex.set_editor_property("never_stream", True)
     eal.save_loaded_asset(tex)
     return tex
+
+
+def _build_jak_v15_hair_material(
+    hair_bc_tex: unreal.Texture2D,
+    hair_n_tex: unreal.Texture2D,
+    hair_r_tex: unreal.Texture2D,
+) -> unreal.Material:
+    """Build SM6-clean /Game/Characters/Jak/Materials/M_JakV15_Hair (UV0 base * VertexColor + strand N/R)."""
+    pkg = "/Game/Characters/Jak/Materials"
+    eal.make_directory(pkg)
+    mat_name = "M_JakV15_Hair"
+    mat_path = f"{pkg}/{mat_name}"
+    mat = (
+        eal.load_asset(mat_path)
+        if eal.does_asset_exist(mat_path)
+        else asset_tools.create_asset(mat_name, pkg, unreal.Material, unreal.MaterialFactoryNew())
+    )
+    mel.delete_all_material_expressions(mat)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
+    mat.set_editor_property("two_sided", True)
+    mat.set_editor_property("used_with_skeletal_mesh", True)
+    mat.set_editor_property("used_with_morph_targets", True)
+
+    uv0 = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1100, -120)
+    uv0.set_editor_property("coordinate_index", 0)
+
+    t_bc = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -760, -280)
+    t_bc.set_editor_property("parameter_name", "BaseColorTex")
+    t_bc.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    t_bc.set_editor_property("texture", hair_bc_tex)
+    pf._link(uv0, t_bc, "UVs")
+
+    vcol = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -760, -80)
+    bc_vcol = pf._mul(mat, t_bc, vcol, -480, -200, a_out="", b_out="")
+    tint = pf._vec_param(mat, "Tint", (1.12, 1.06, 0.96, 1.0), -760, -480)
+    bc_out = pf._mul(mat, bc_vcol, tint, -240, -240, a_out="", b_out="")
+
+    eco_tint = pf._vec_param(mat, "EcoEmissiveTint", (0.0, 0.0, 0.0, 1.0), -760, -680)
+    eco_str = pf._scalar_param(mat, "EcoEmissiveStrength", 0.0, -760, -560)
+    eco_em = pf._mul(mat, eco_tint, eco_str, -340, -620)
+
+    t_n = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -760, 140)
+    t_n.set_editor_property("parameter_name", "NormalTex")
+    t_n.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    t_n.set_editor_property("texture", hair_n_tex)
+    pf._link(uv0, t_n, "UVs")
+
+    t_r = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -760, 380)
+    t_r.set_editor_property("parameter_name", "RoughnessTex")
+    t_r.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+    t_r.set_editor_property("texture", hair_r_tex)
+    pf._link(uv0, t_r, "UVs")
+    r_out = pf._lerp(mat, pf._scalar(mat, 0.50, -520, 320), pf._scalar(mat, 0.76, -520, 420), t_r, -300, 380)
+
+    pf._prop(bc_out, unreal.MaterialProperty.MP_BASE_COLOR)
+    pf._prop(eco_em, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    pf._prop(t_n, unreal.MaterialProperty.MP_NORMAL)
+    pf._prop(r_out, unreal.MaterialProperty.MP_ROUGHNESS)
+    pf._prop(pf._scalar(mat, 0.45, -240, 500), unreal.MaterialProperty.MP_SPECULAR)
+    pf._prop(pf._scalar(mat, 0.0, -240, 580), unreal.MaterialProperty.MP_METALLIC)
+
+    mel.recompile_material(mat)
+    eal.save_loaded_asset(mat)
+    pf.log(f"Built {mat_path} (UV0 hair * VertexColor + strand N/R)")
+    return mat
 
 
 def _build_hybrid_master_material(
@@ -326,6 +392,7 @@ def _build_runtime_specs() -> list[dict]:
                 "mesh_subdir": cnp.char_mesh_subdir(sp),
                 "tex_stem": cnp.char_tex_stem(sp),
                 "eye_tex": sp.eye_tex,
+                "eye_tex_right": "",
                 "uv_idx": sp.uv_atlas_idx,
                 "expected_morphs": sp.expected_morphs,
                 "skip_substrs": _DAXTER_SKIP_SUBSTRS if sp.char_id == "daxter" else ("programmer_eye",),
@@ -351,6 +418,7 @@ def _build_runtime_specs() -> list[dict]:
                     "mesh_subdir": f"{sp.ue_dest}/{stem_base}",
                     "tex_stem": sp.tex_stem,
                     "eye_tex": sp.eye_tex,
+                    "eye_tex_right": ex.eye_tex_right,
                     "uv_idx": sp.uv_atlas_idx,
                     "expected_morphs": sp.expected_morphs,
                     "skip_substrs": ("programmer_eye",),
@@ -472,6 +540,17 @@ def main(standalone: bool = True) -> list[unreal.Material]:
         parent_mat = m_uv2 if sp["uv_idx"] == 2 else m_uv1
         wired = 0
         wired_fur = 0
+        wired_hw = 0
+        wired_hair = 0
+        hair_n_tex = None
+        hair_r_tex = None
+        m_jak_hair = None
+        if cid == "jak":
+            hp_n = sp["tex_dir"] / "T_V15_HairStrands_N.png"
+            hp_r = sp["tex_dir"] / "T_V15_HairStrands_R.png"
+            if hp_n.is_file() and hp_r.is_file():
+                hair_n_tex = _import_pbr_tex(hp_n, ue_tex_dir, "T_V15_HairStrands_N", "n")
+                hair_r_tex = _import_pbr_tex(hp_r, ue_tex_dir, "T_V15_HairStrands_R", "r")
         dax_fur_keys = (
             "sk-solidorangefur",
             "sk-orange2yellowfur",
@@ -487,6 +566,50 @@ def main(standalone: bool = True) -> list[unreal.Material]:
                 continue
             low = mi.get_name().lower()
             if "programmer_eye" in low:
+                continue
+            if cid == "jak" and "m_v15_" in low:
+                cur = mi.get_editor_property("parent")
+                for _ in range(8):
+                    if isinstance(cur, unreal.Material):
+                        cur.set_editor_property("used_with_skeletal_mesh", True)
+                        cur.set_editor_property("used_with_morph_targets", True)
+                        mel.recompile_material(cur)
+                        eal.save_loaded_asset(cur)
+                        break
+                    if isinstance(cur, unreal.MaterialInstance):
+                        cur = cur.get_editor_property("parent")
+                    else:
+                        break
+                mel.update_material_instance(mi)
+                eal.save_loaded_asset(mi)
+                wired_hw += 1
+                pf.log(f"[HybridWire:jak] Preserved glTF hardware MI: {mi.get_name()}")
+                continue
+            if cid == "jak" and "streak-hair" in low and hair_n_tex is not None and hair_r_tex is not None:
+                hair_bc_tex = None
+                for tp in list(eal.list_assets(scan_root, recursive=True, include_folder=False) or []):
+                    tlow = tp.lower()
+                    if "streak-hair" in tlow and "strength" not in tlow:
+                        cand = eal.load_asset(tp.split(".")[0])
+                        if isinstance(cand, unreal.Texture2D):
+                            hair_bc_tex = cand
+                            break
+                if hair_bc_tex is None:
+                    hair_bc_tex = texs["bc"]
+                if m_jak_hair is None:
+                    m_jak_hair = _build_jak_v15_hair_material(hair_bc_tex, hair_n_tex, hair_r_tex)
+                    watch_mats.append(m_jak_hair)
+                mi.set_editor_property("parent", m_jak_hair)
+                mel.set_material_instance_texture_parameter_value(mi, "BaseColorTex", hair_bc_tex)
+                mel.set_material_instance_texture_parameter_value(mi, "NormalTex", hair_n_tex)
+                mel.set_material_instance_texture_parameter_value(mi, "RoughnessTex", hair_r_tex)
+                mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(1.12, 1.06, 0.96, 1.0))
+                mel.set_material_instance_scalar_parameter_value(mi, "EcoEmissiveStrength", 0.0)
+                mel.set_material_instance_vector_parameter_value(mi, "EcoEmissiveTint", unreal.LinearColor(0.0, 0.0, 0.0, 1.0))
+                mel.update_material_instance(mi)
+                eal.save_loaded_asset(mi)
+                wired_hair += 1
+                pf.log(f"[HybridWire:jak] Wired V15 hair MI '{mi.get_name()}' -> M_JakV15_Hair (bc={hair_bc_tex.get_name()})")
                 continue
             if cid == "daxter":
                 if "daxter_furshell__" in low:
@@ -525,8 +648,8 @@ def main(standalone: bool = True) -> list[unreal.Material]:
             mel.update_material_instance(mi)
             eal.save_loaded_asset(mi)
             wired += 1
-        pf.log(f"[HybridWire:{cid}] Wired {wired} PBR MIs + {wired_fur} fur MIs under {scan_root}")
-        if wired + wired_fur == 0:
+        pf.log(f"[HybridWire:{cid}] Wired {wired} PBR MIs + {wired_fur} fur MIs + {wired_hair} hair MIs + {wired_hw} hw MIs under {scan_root}")
+        if wired + wired_fur + wired_hair + wired_hw == 0:
             raise RuntimeError(f"[HybridWire:{cid}] Expected >=1 MaterialInstanceConstant under {scan_root}, wired 0")
 
     # 4. Preserve live 8x5 EyeAtlas on all programmer_eye slots (legacy + all staged CharacterRegistry chars)
@@ -536,28 +659,34 @@ def main(standalone: bool = True) -> list[unreal.Material]:
     eye_count = pf.reparent_all_programmer_eyes(eye_mat)
     extra_eye_count = 0
     for uid, (sp, scan_root) in scan_roots_by_uid.items():
-        eye_tex_name = sp.get("eye_tex", "")
-        eye_tex = None
-        if eye_tex_name:
-            eye_stem = Path(eye_tex_name).stem
+        def _load_or_import_eye(tex_fname: str):
+            if not tex_fname:
+                return None
+            eye_stem = Path(tex_fname).stem
             ue_eye_path = f"/Game/Sandover/Textures/Eyes/{eye_stem}"
-            eye_tex = eal.load_asset(ue_eye_path)
-            if not isinstance(eye_tex, unreal.Texture2D):
-                raw_eye = RAW_DIR / "Textures" / "Eyes" / eye_tex_name
+            tex_asset = eal.load_asset(ue_eye_path)
+            if not isinstance(tex_asset, unreal.Texture2D):
+                raw_eye = RAW_DIR / "Textures" / "Eyes" / tex_fname
                 if raw_eye.is_file():
-                    eye_tex = _import_pbr_tex(raw_eye, "/Game/Sandover/Textures/Eyes", eye_stem, "bc")
+                    tex_asset = _import_pbr_tex(raw_eye, "/Game/Sandover/Textures/Eyes", eye_stem, "bc")
+            return tex_asset if isinstance(tex_asset, unreal.Texture2D) else None
+
+        eye_tex = _load_or_import_eye(sp.get("eye_tex", ""))
         if not isinstance(eye_tex, unreal.Texture2D):
             eye_tex = eal.load_asset("/Game/Sandover/Textures/Eyes/01_jak_eye")
+        eye_tex_right = _load_or_import_eye(sp.get("eye_tex_right", ""))
         for ap in list(eal.list_assets(scan_root, recursive=True, include_folder=False) or []):
             mi = eal.load_asset(ap.split(".")[0])
             if not isinstance(mi, unreal.MaterialInstanceConstant):
                 continue
-            if "programmer_eye" not in mi.get_name().lower():
+            low_mi = mi.get_name().lower()
+            if "programmer_eye" not in low_mi:
                 continue
             if mi.get_editor_property("parent") != eye_mat:
                 mi.set_editor_property("parent", eye_mat)
-            if isinstance(eye_tex, unreal.Texture2D):
-                mel.set_material_instance_texture_parameter_value(mi, "BaseColorTex", eye_tex)
+            chosen_eye = eye_tex_right if (isinstance(eye_tex_right, unreal.Texture2D) and "right" in low_mi) else eye_tex
+            if isinstance(chosen_eye, unreal.Texture2D):
+                mel.set_material_instance_texture_parameter_value(mi, "BaseColorTex", chosen_eye)
             mel.set_material_instance_vector_parameter_value(mi, "EyeUVRect", unreal.LinearColor(0.0, 0.0, 1.0, 1.0))
             mel.update_material_instance(mi)
             eal.save_loaded_asset(mi)

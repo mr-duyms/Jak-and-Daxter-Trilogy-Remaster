@@ -58,6 +58,7 @@ class RebindJob:
     hide_mats: tuple[str, ...] = ()
     hide_bones: tuple[str, ...] = ()
     hide_mat_bone_islands: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    rename_bones: tuple[tuple[str, str], ...] = ()
     fold_bones: tuple[tuple[str, str], ...] = ()
     lock_pos_threshold: float = 0.08
     force_lock_bones: tuple[str, ...] = ()
@@ -97,6 +98,9 @@ def build_jobs() -> list[RebindJob]:
 
     s_jx_jakd_hr = _smallest_decomp_glb("jakx", "jakd-hr-cred")
     s_jx_dax_hr = _smallest_decomp_glb("jakx", "dax-hr-cred")
+    s_jx_dax_pants = _smallest_decomp_glb("jakx", "daxter-highres")
+    s_j2_darkjak_hr = _smallest_decomp_glb("jak2", "darkjak-highres")
+    s_j3_darkjak_hr = _smallest_decomp_glb("jak3", "darkjak-highres")
     s_jx_kei_hr = _smallest_decomp_glb("jakx", "kei-hr-cred")
     s_jx_ash_hr = _smallest_decomp_glb("jakx", "ash-hr-cred")
     s_jx_kle_hr = _smallest_decomp_glb("jakx", "kle-hr-cred")
@@ -124,12 +128,35 @@ def build_jobs() -> list[RebindJob]:
         ),
         RebindJob(
             game="jak1",
+            target_key="darkjak_highres_jak1",
+            src_rel=s_j2_darkjak_hr,
+            tgt_rel="JakHybridUE/RawAssets/Characters/eichar_og_morphs_ue.glb",
+            override_match="jak1_darkjakhighres",
+            audit_pose=True,
+        ),
+        RebindJob(
+            game="jak1",
             target_key="sidekick",
             src_rel=s_daxter_hr,
             tgt_rel="JakHybridUE/RawAssets/Characters/sidekick_og_morphs_ue.glb",
             override_match="highres_daxter",
             fold_bones=(("tailFirst", "tailBase"),),
             force_align_bones=("tailBase", "tailMid", "tailEnd"),
+            audit_pose=True,
+        ),
+        RebindJob(
+            game="jak1",
+            target_key="daxter_jakx_pants",
+            src_rel=s_jx_dax_pants,
+            tgt_rel="JakHybridUE/RawAssets/Characters/sidekick_og_morphs_ue.glb",
+            override_match="jak1_daxterjakxpants",
+            rename_bones=(
+                ("Tail1", "tailBase"), ("Tail3", "tailMid"), ("Tail5", "tailEnd"),
+                ("flapL_A", "flapBaseL"), ("flapL_B", "flapMidL"),
+                ("flapR_A", "flapBaseR"), ("flapR_B", "flapMidR"),
+            ),
+            fold_bones=(("Tail2", "tailBase"), ("Tail4", "tailMid")),
+            force_align_bones=("tailBase", "tailMid", "tailEnd", "flapBaseL", "flapMidL", "flapBaseR", "flapMidR"),
             audit_pose=True,
         ),
         RebindJob(
@@ -153,12 +180,53 @@ def build_jobs() -> list[RebindJob]:
         ),
         RebindJob(
             game="jak2",
+            target_key="jak2_prison_highres",
+            src_rel=_smallest_decomp_glb("jak2", "jak-highres-prison"),
+            tgt_rel="opengoal/decompiler_out/jak2/levels/common/jakb-lod0.glb",
+            override_match="jak2_prisonhighres",
+            hide_mats=("horn",),
+            audit_pose=True,
+        ),
+        RebindJob(
+            game="jak2",
+            target_key="jak2_jakone_highres",
+            src_rel=s_jakone_hr,
+            tgt_rel="opengoal/decompiler_out/jak2/levels/common/jakb-lod0.glb",
+            override_match="jak2_jakonehighres",
+            hide_mats=("charhold", "horn"),
+            audit_pose=True,
+        ),
+        RebindJob(
+            game="jak2",
+            target_key="darkjak_highres_jak2",
+            src_rel=s_j2_darkjak_hr,
+            tgt_rel="opengoal/decompiler_out/jak2/levels/common/jakb-lod0.glb",
+            override_match="jak2_darkjakhighres",
+            audit_pose=True,
+        ),
+        RebindJob(
+            game="jak2",
             target_key="daxter",
             src_rel=s_daxter_hr,
             tgt_rel="opengoal/decompiler_out/jak2/levels/common/daxter-lod0.glb",
             override_match="jak2/mercactors/daxter",
             fold_bones=(("tailFirst", "tailBase"),),
             force_align_bones=("tailBase", "tailMid", "tailEnd"),
+        ),
+        RebindJob(
+            game="jak2",
+            target_key="daxter_jakx_pants",
+            src_rel=s_jx_dax_pants,
+            tgt_rel="opengoal/decompiler_out/jak2/levels/common/daxter-lod0.glb",
+            override_match="jak2_daxterjakxpants",
+            rename_bones=(
+                ("Tail1", "tailBase"), ("Tail3", "tailMid"), ("Tail5", "tailEnd"),
+                ("flapL_A", "flapBaseL"), ("flapL_B", "flapMidL"),
+                ("flapR_A", "flapBaseR"), ("flapR_B", "flapMidR"),
+            ),
+            fold_bones=(("Tail2", "tailBase"), ("Tail4", "tailMid")),
+            force_align_bones=("tailBase", "tailMid", "tailEnd", "flapBaseL", "flapMidL", "flapBaseR", "flapMidR"),
+            audit_pose=True,
         ),
         RebindJob(
             game="jak2",
@@ -298,12 +366,44 @@ def build_jobs() -> list[RebindJob]:
         ),
         RebindJob(
             game="jak3",
+            target_key="jak3_jakone_highres",
+            src_rel=s_jakone_hr,
+            tgt_rel="opengoal/decompiler_out/jak3/levels/common/jakb-c-lod0.glb",
+            override_match="jak3_jakonehighres",
+            hide_mats=("charhold", "horn"),
+            audit_pose=True,
+        ),
+        RebindJob(
+            game="jak3",
+            target_key="darkjak_highres_jak3",
+            src_rel=s_j3_darkjak_hr,
+            tgt_rel="opengoal/decompiler_out/jak3/levels/common/jakb-c-lod0.glb",
+            override_match="jak3_darkjakhighres",
+            audit_pose=True,
+        ),
+        RebindJob(
+            game="jak3",
             target_key="daxter",
             src_rel=s_daxter_hr,
             tgt_rel="opengoal/decompiler_out/jak3/levels/common/daxter-lod0.glb",
             override_match="jak3/mercactors/daxter",
             fold_bones=(("tailFirst", "tailBase"),),
             force_align_bones=("tailBase", "tailMid", "tailEnd"),
+        ),
+        RebindJob(
+            game="jak3",
+            target_key="daxter_jakx_pants",
+            src_rel=s_jx_dax_pants,
+            tgt_rel="opengoal/decompiler_out/jak3/levels/common/daxter-lod0.glb",
+            override_match="jak3_daxterjakxpants",
+            rename_bones=(
+                ("Tail1", "tailBase"), ("Tail3", "tailMid"), ("Tail5", "tailEnd"),
+                ("flapL_A", "flapBaseL"), ("flapL_B", "flapMidL"),
+                ("flapR_A", "flapBaseR"), ("flapR_B", "flapMidR"),
+            ),
+            fold_bones=(("Tail2", "tailBase"), ("Tail4", "tailMid")),
+            force_align_bones=("tailBase", "tailMid", "tailEnd", "flapBaseL", "flapMidL", "flapBaseR", "flapMidR"),
+            audit_pose=True,
         ),
         RebindJob(
             game="jak3",
@@ -343,6 +443,26 @@ def build_jobs() -> list[RebindJob]:
             src_rel=s_jx_dax_hr,
             tgt_rel=_smallest_decomp_glb("jakx", "daxter"),
             override_match="jakx/mercactors/daxter",
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="daxter_classic_highres",
+            src_rel=s_daxter_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "daxter"),
+            override_match="jakx_daxterclassichighres",
+            fold_bones=(("tailFirst", "tailBase"),),
+            force_align_bones=("tailBase", "tailMid", "tailEnd"),
+            audit_pose=True,
+        ),
+        RebindJob(
+            game="jakx",
+            target_key="dax_driver_classic_highres",
+            src_rel=s_daxter_hr,
+            tgt_rel=_smallest_decomp_glb("jakx", "dax-driver"),
+            override_match="jakx_daxdriverclassichighres",
+            fold_bones=(("tailFirst", "tailBase"),),
+            force_align_bones=("tailBase", "tailMid", "tailEnd"),
+            audit_pose=True,
         ),
         RebindJob(
             game="jakx",
@@ -901,6 +1021,17 @@ def run_job(job: RebindJob) -> dict[str, Any]:
             m.select_set(True)
         bpy.context.view_layer.objects.active = arm_obj
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+    # Rename mismatched bone names before folding (e.g. Jak X Daxter Tail1/3/5 & flapL_A/B -> tailBase/Mid/End & flapBase/Mid)
+    if job.rename_bones:
+        for src_b, dst_b in job.rename_bones:
+            b = arm_obj.data.bones.get(src_b)
+            if b is not None and arm_obj.data.bones.get(dst_b) is None:
+                b.name = dst_b
+            for m in mesh_objs:
+                vg = m.vertex_groups.get(src_b)
+                if vg is not None and m.vertex_groups.get(dst_b) is None:
+                    vg.name = dst_b
 
     # Fold extra bridge bones (e.g. Daxter tailFirst -> tailBase)
     folded_verts = 0

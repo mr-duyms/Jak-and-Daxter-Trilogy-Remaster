@@ -14,6 +14,9 @@ class STextBlock;
 DECLARE_DELEGATE_ThreeParams(FOnJakTrilogyGameSelected, EJakGameId, EJakLaunchMode /*LaunchMode*/, FString /*OptionalCheckpoint*/);
 DECLARE_DELEGATE_RetVal_OneParam(bool, FOnJakTrilogyBackdropSwitch, EJakGameId);
 DECLARE_DELEGATE_OneParam(FOnJakTrilogyDevModeToggled, bool);
+DECLARE_DELEGATE_TwoParams(FOnJakTrilogyCharacterSkinChanged, EJakGameId, int32);
+DECLARE_DELEGATE_TwoParams(FOnJakTrilogyDaxterSkinChanged, EJakGameId, int32);
+DECLARE_DELEGATE_OneParam(FOnJakTrilogyEyeModeChanged, bool);
 DECLARE_DELEGATE(FOnJakTrilogyQuit);
 
 enum class EJakLobbyDrawer : uint8
@@ -43,6 +46,9 @@ public:
 		SLATE_EVENT(FOnJakTrilogyGameSelected, OnSelectGame)
 		SLATE_EVENT(FOnJakTrilogyBackdropSwitch, OnSwitchBackdrop)
 		SLATE_EVENT(FOnJakTrilogyDevModeToggled, OnToggleDevMode)
+		SLATE_EVENT(FOnJakTrilogyCharacterSkinChanged, OnCharacterSkinChanged)
+		SLATE_EVENT(FOnJakTrilogyDaxterSkinChanged, OnDaxterSkinChanged)
+		SLATE_EVENT(FOnJakTrilogyEyeModeChanged, OnEyeModeChanged)
 		SLATE_EVENT(FOnJakTrilogyQuit, OnQuit)
 	SLATE_END_ARGS()
 
@@ -71,8 +77,8 @@ private:
 	void SetFocusedRow(int32 NewIdx);
 	void StepFocusedRow(int32 StepDir);
 	void CycleSelectedChapter(int32 StepDir);
+	void SyncLobbySceneToSelection(EJakGameId TargetGame);
 	void RequestBackdropSwitch(EJakGameId TargetGame, bool bImmediate);
-	void CycleBackdropWorld();
 	void ExecuteBackdropSwitch(EJakGameId TargetGame);
 	void SetActiveDrawer(EJakLobbyDrawer Drawer);
 	void RefreshSelectionVisuals();
@@ -98,6 +104,9 @@ private:
 	FOnJakTrilogyGameSelected OnSelectGameDelegate;
 	FOnJakTrilogyBackdropSwitch OnSwitchBackdropDelegate;
 	FOnJakTrilogyDevModeToggled OnToggleDevModeDelegate;
+	FOnJakTrilogyCharacterSkinChanged OnCharacterSkinChangedDelegate;
+	FOnJakTrilogyDaxterSkinChanged OnDaxterSkinChangedDelegate;
+	FOnJakTrilogyEyeModeChanged OnEyeModeChangedDelegate;
 	FOnJakTrilogyQuit OnQuitDelegate;
 
 	int32 FocusedRowIdx = 0;
@@ -106,14 +115,16 @@ private:
 	bool bPendingBackdropSwitch = false;
 	EJakGameId PendingBackdropTarget = EJakGameId::Jak1;
 	double PendingBackdropExecuteTime = 0.0;
-	FString BackdropStatusOverride;
 	EJakLobbyDrawer ActiveDrawer = EJakLobbyDrawer::None;
 
 	// Persisted settings shared with JakRemasterSettings.json
 	int32 QualityPresetIdx = 2;   // High (Remaster)
 	int32 ResScaleIdx = 2;        // 75%
 	int32 VisualGradeIdx = 0;     // Auto Biome
-	bool bUseAuthenticChars = true;
+	int32 CharacterSkinIdx[4] = { 0, 0, 0, 0 };
+	int32 DaxterSkinIdx[4] = { 0, 0, 0, 0 };
+	bool bUseHighResEyes = true;
+	bool bUseAuthenticChars = false;
 	int32 HudModeIdx = 0;         // Auto-Hide (OG)
 	int32 OgOverlayModeIdx = 0;   // Auto (OG Menus & Cutscenes)
 	bool bDevModeEnabled = false;
@@ -155,9 +166,6 @@ private:
 	TSharedPtr<SBorder> ChapterStripBorder;
 	TSharedPtr<STextBlock> ChapterSelectorTitleText;
 	TSharedPtr<STextBlock> ChapterReadyBadgeText;
-	TSharedPtr<SBorder> BackdropPillBorders[4];
-	TSharedPtr<STextBlock> BackdropPillTexts[4];
-	TSharedPtr<STextBlock> BackdropStatusText;
 	TSharedPtr<STextBlock> ChapterSubtitleText;
 	TSharedPtr<STextBlock> ChapterZoneCountText;
 	TSharedPtr<STextBlock> ControllerBadgeText;
@@ -167,7 +175,9 @@ private:
 	TSharedPtr<STextBlock> LoadSlotMetaTexts[4];
 
 	TSharedPtr<SBorder> OptionsDrawerBorder;
-	TSharedPtr<STextBlock> OptionValueTexts[7];
+	TSharedPtr<STextBlock> CharacterSkinRowLabel;
+	TSharedPtr<STextBlock> DaxterSkinRowLabel;
+	TSharedPtr<STextBlock> OptionValueTexts[9];
 
 	TSharedPtr<SBorder> SetupDrawerBorder;
 	TSharedPtr<STextBlock> IsoPathText;

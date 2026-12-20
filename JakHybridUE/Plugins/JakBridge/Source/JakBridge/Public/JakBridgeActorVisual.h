@@ -57,7 +57,8 @@ public:
 		uint64 FrameSeq,
 		bool bDrawDebugBones,
 		UTexture2D* LiveEyeAtlas = nullptr,
-		uint64 ValidEyesMask = 0);
+		uint64 ValidEyesMask = 0,
+		bool bUseHighResEyes = true);
 
 	void UpdateEcoGlow(uint8 EcoType, float EcoLevel, float DarkEco = 0.0f, float LightEco = 0.0f, uint8 GunType = 0);
 	void UpdateTrilogyPowerGlow(uint32 TrilogyFlags);
@@ -110,6 +111,21 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> RightEyeMID;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture> DefaultLeftEyeTex;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture> DefaultRightEyeTex;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture> DarkJakEyeTex;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture> LightJakEyeTex;
+
+	bool bLastAppliedHighResEyes = false;
+	bool bIsPlayerJakCached = false;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> EcoMorphMIDs;

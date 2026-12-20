@@ -115,6 +115,10 @@ void AJakBridgeActorVisual::ConfigureModel(const FString& InModelName, USkeletal
 	bHasStaticMesh = (StatMesh != nullptr);
 	LeftEyeMID = nullptr;
 	RightEyeMID = nullptr;
+	DefaultLeftEyeTex = nullptr;
+	DefaultRightEyeTex = nullptr;
+	bLastAppliedHighResEyes = false;
+	bIsPlayerJakCached = false;
 	EcoMorphMIDs.Reset();
 	DestTexBindings.Reset();
 	LastAppliedCarTexSeq = 0;
@@ -140,12 +144,16 @@ void AJakBridgeActorVisual::ConfigureModel(const FString& InModelName, USkeletal
 		const FString ModelLow = ModelName.ToLower();
 		const bool bIsPlayerJakModel =
 			ModelLow.StartsWith(TEXT("eichar")) ||
+			ModelLow.Equals(TEXT("jak")) ||
 			ModelLow.Equals(TEXT("jakb")) ||
+			ModelLow.Equals(TEXT("jakc")) ||
+			ModelLow.Equals(TEXT("jakd")) ||
 			ModelLow.StartsWith(TEXT("jakb-")) ||
 			ModelLow.StartsWith(TEXT("jakb_")) ||
 			ModelLow.StartsWith(TEXT("jak-highres")) ||
 			ModelLow.StartsWith(TEXT("jakc-highres")) ||
 			ModelLow.StartsWith(TEXT("darkjak-highres"));
+		bIsPlayerJakCached = bIsPlayerJakModel;
 
 		const TArray<FSkeletalMaterial>& SkelMats = SkelMesh->GetMaterials();
 		for (int32 SlotIdx = 0; SlotIdx < SkelMats.Num(); ++SlotIdx)
@@ -161,13 +169,17 @@ void AJakBridgeActorVisual::ConfigureModel(const FString& InModelName, USkeletal
 				UMaterialInstanceDynamic* MID = PoseableMesh->CreateDynamicMaterialInstance(SlotIdx, SkelMats[SlotIdx].MaterialInterface);
 				if (MID)
 				{
+					UTexture* OrigTex = nullptr;
+					MID->GetTextureParameterValue(FMaterialParameterInfo(TEXT("BaseColorTex")), OrigTex);
 					if (bIsLeft && !LeftEyeMID)
 					{
 						LeftEyeMID = MID;
+						DefaultLeftEyeTex = OrigTex;
 					}
 					else if (bIsRight && !RightEyeMID)
 					{
 						RightEyeMID = MID;
+						DefaultRightEyeTex = OrigTex;
 					}
 				}
 			}
@@ -660,16 +672,22 @@ void AJakBridgeActorVisual::UpdateEcoTransformVisuals(float DarkMorphAlpha, floa
 	LastEcoMorphFlags = TrilogyFlags;
 
 	FLinearColor EmissiveTint(0.0f, 0.0f, 0.0f, 1.0f);
+	FLinearColor BodyTint = FLinearColor::White;
 	float EmissiveStrength = 0.0f;
 	if (LightMorphAlpha > 0.01f && LightMorphAlpha >= DarkMorphAlpha)
 	{
-		EmissiveTint = FLinearColor(0.72f, 0.96f, 1.0f, 1.0f);
-		EmissiveStrength = 0.45f * LightMorphAlpha;
+		EmissiveTint = FLinearColor(0.62f, 0.90f, 1.0f, 1.0f);
+		EmissiveStrength = 0.16f * LightMorphAlpha;
+		BodyTint = FLinearColor(
+			1.0f + 0.22f * LightMorphAlpha,
+			1.0f + 0.34f * LightMorphAlpha,
+			1.0f + 0.45f * LightMorphAlpha,
+			1.0f);
 	}
 	else if (DarkMorphAlpha > 0.01f)
 	{
 		EmissiveTint = FLinearColor(0.62f, 0.10f, 1.0f, 1.0f);
-		EmissiveStrength = 0.35f * DarkMorphAlpha;
+		EmissiveStrength = 0.08f * DarkMorphAlpha;
 	}
 
 	for (const TObjectPtr<UMaterialInstanceDynamic>& MID : EcoMorphMIDs)
@@ -680,8 +698,43 @@ void AJakBridgeActorVisual::UpdateEcoTransformVisuals(float DarkMorphAlpha, floa
 		}
 		MID->SetScalarParameterValue(TEXT("DarkMorphAlpha"), DarkMorphAlpha);
 		MID->SetScalarParameterValue(TEXT("LightMorphAlpha"), LightMorphAlpha);
+		MID->SetVectorParameterValue(TEXT("Tint"), BodyTint);
 		MID->SetVectorParameterValue(TEXT("EcoEmissiveTint"), EmissiveTint);
 		MID->SetScalarParameterValue(TEXT("EcoEmissiveStrength"), EmissiveStrength);
+	}
+
+	// Keep HD eyes synced immediately on eco form transitions (even frame 0 after ConfigureModel)
+	if (bLastAppliedHighResEyes && bIsPlayerJakCached && (LeftEyeMID || RightEyeMID))
+	{
+		UTexture* TargetEye = nullptr;
+		if (DarkMorphAlpha > 0.35f)
+		{
+			if (!DarkJakEyeTex)
+			{
+				DarkJakEyeTex = LoadObject<UTexture>(nullptr, TEXT("/Game/Sandover/Textures/Eyes/darkjak_eye.darkjak_eye"));
+			}
+			TargetEye = DarkJakEyeTex.Get();
+		}
+		else if (LightMorphAlpha > 0.35f)
+		{
+			if (!LightJakEyeTex)
+			{
+				LightJakEyeTex = LoadObject<UTexture>(nullptr, TEXT("/Game/Sandover/Textures/Eyes/lightjak_eye.lightjak_eye"));
+			}
+			TargetEye = LightJakEyeTex.Get();
+		}
+		if (LeftEyeMID)
+		{
+			UTexture* LTex = TargetEye ? TargetEye : DefaultLeftEyeTex.Get();
+			if (LTex) LeftEyeMID->SetTextureParameterValue(TEXT("BaseColorTex"), LTex);
+			LeftEyeMID->SetVectorParameterValue(TEXT("EyeUVRect"), FLinearColor(0.0f, 0.0f, 1.0f, 1.0f));
+		}
+		if (RightEyeMID)
+		{
+			UTexture* RTex = TargetEye ? TargetEye : DefaultRightEyeTex.Get();
+			if (RTex) RightEyeMID->SetTextureParameterValue(TEXT("BaseColorTex"), RTex);
+			RightEyeMID->SetVectorParameterValue(TEXT("EyeUVRect"), FLinearColor(0.0f, 0.0f, 1.0f, 1.0f));
+		}
 	}
 }
 
@@ -698,7 +751,8 @@ void AJakBridgeActorVisual::ApplyFrameActor(
 	uint64 FrameSeq,
 	bool bDrawDebugBones,
 	UTexture2D* LiveEyeAtlas,
-	uint64 ValidEyesMask)
+	uint64 ValidEyesMask,
+	bool bUseHighResEyes)
 {
 	LastSeenFrameSeq = FrameSeq;
 
@@ -857,26 +911,80 @@ void AJakBridgeActorVisual::ApplyFrameActor(
 				}
 			}
 
-			if (LiveEyeAtlas)
+			if (LeftEyeMID || RightEyeMID)
 			{
-				auto ApplyEyeMID = [&](UMaterialInstanceDynamic* EyeMID, uint8 EyeSlot)
+				if (bUseHighResEyes)
 				{
-					if (!EyeMID || EyeSlot >= JAK_EYE_MAX_SLOTS || (ValidEyesMask & (1ULL << EyeSlot)) == 0)
+					const FLinearColor FullRect(0.0f, 0.0f, 1.0f, 1.0f);
+					UTexture* TargetLeftTex = DefaultLeftEyeTex.Get();
+					UTexture* TargetRightTex = DefaultRightEyeTex.Get();
+					if (bIsPlayerJakCached)
 					{
-						return;
+						if (LastDarkMorphAlpha > 0.35f)
+						{
+							if (!DarkJakEyeTex)
+							{
+								DarkJakEyeTex = LoadObject<UTexture>(nullptr, TEXT("/Game/Sandover/Textures/Eyes/darkjak_eye.darkjak_eye"));
+							}
+							if (DarkJakEyeTex)
+							{
+								TargetLeftTex = DarkJakEyeTex.Get();
+								TargetRightTex = DarkJakEyeTex.Get();
+							}
+						}
+						else if (LastLightMorphAlpha > 0.35f)
+						{
+							if (!LightJakEyeTex)
+							{
+								LightJakEyeTex = LoadObject<UTexture>(nullptr, TEXT("/Game/Sandover/Textures/Eyes/lightjak_eye.lightjak_eye"));
+							}
+							if (LightJakEyeTex)
+							{
+								TargetLeftTex = LightJakEyeTex.Get();
+								TargetRightTex = LightJakEyeTex.Get();
+							}
+						}
 					}
-					const uint32 Col = EyeSlot % JAK_EYE_ATLAS_COLS;
-					const uint32 Row = EyeSlot / JAK_EYE_ATLAS_COLS;
-					const FLinearColor Rect(
-						static_cast<float>(Col) / static_cast<float>(JAK_EYE_ATLAS_COLS),
-						static_cast<float>(Row) / static_cast<float>(JAK_EYE_ATLAS_ROWS),
-						1.0f / static_cast<float>(JAK_EYE_ATLAS_COLS),
-						1.0f / static_cast<float>(JAK_EYE_ATLAS_ROWS));
-					EyeMID->SetTextureParameterValue(TEXT("BaseColorTex"), LiveEyeAtlas);
-					EyeMID->SetVectorParameterValue(TEXT("EyeUVRect"), Rect);
-				};
-				ApplyEyeMID(LeftEyeMID.Get(), Actor.eye_slot_left);
-				ApplyEyeMID(RightEyeMID.Get(), Actor.eye_slot_right);
+					if (LeftEyeMID)
+					{
+						if (TargetLeftTex)
+						{
+							LeftEyeMID->SetTextureParameterValue(TEXT("BaseColorTex"), TargetLeftTex);
+						}
+						LeftEyeMID->SetVectorParameterValue(TEXT("EyeUVRect"), FullRect);
+					}
+					if (RightEyeMID)
+					{
+						if (TargetRightTex)
+						{
+							RightEyeMID->SetTextureParameterValue(TEXT("BaseColorTex"), TargetRightTex);
+						}
+						RightEyeMID->SetVectorParameterValue(TEXT("EyeUVRect"), FullRect);
+					}
+					bLastAppliedHighResEyes = true;
+				}
+				else if (LiveEyeAtlas)
+				{
+					auto ApplyEyeMID = [&](UMaterialInstanceDynamic* EyeMID, uint8 EyeSlot)
+					{
+						if (!EyeMID || EyeSlot >= JAK_EYE_MAX_SLOTS || (ValidEyesMask & (1ULL << EyeSlot)) == 0)
+						{
+							return;
+						}
+						const uint32 Col = EyeSlot % JAK_EYE_ATLAS_COLS;
+						const uint32 Row = EyeSlot / JAK_EYE_ATLAS_COLS;
+						const FLinearColor Rect(
+							static_cast<float>(Col) / static_cast<float>(JAK_EYE_ATLAS_COLS),
+							static_cast<float>(Row) / static_cast<float>(JAK_EYE_ATLAS_ROWS),
+							1.0f / static_cast<float>(JAK_EYE_ATLAS_COLS),
+							1.0f / static_cast<float>(JAK_EYE_ATLAS_ROWS));
+						EyeMID->SetTextureParameterValue(TEXT("BaseColorTex"), LiveEyeAtlas);
+						EyeMID->SetVectorParameterValue(TEXT("EyeUVRect"), Rect);
+					};
+					ApplyEyeMID(LeftEyeMID.Get(), Actor.eye_slot_left);
+					ApplyEyeMID(RightEyeMID.Get(), Actor.eye_slot_right);
+					bLastAppliedHighResEyes = false;
+				}
 			}
 
 			PoseableMesh->MarkRefreshTransformDirty();

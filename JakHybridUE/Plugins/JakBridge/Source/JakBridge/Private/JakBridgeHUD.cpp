@@ -632,10 +632,10 @@ int32 AJakBridgeHUD::GetTabRowCount(int32 TabIdx) const
 {
 	switch (TabIdx)
 	{
-		case 0:  return 21; // Settings (+ Open Original PS2 Menu + Return to Trilogy Hub + Quit to Desktop)
+		case 0:  return 23; // Settings (+ Jak Skin + Daxter Skin + Eye Textures + Open Original PS2 Menu + Return to Trilogy Hub + Quit to Desktop)
 		case 1:  return IsJak1Active() ? 15 : 14; // Dev Options + Zoomer Boat + Cross-Game Powers + Chapter Jump
 		case 2:  return 2;  // Progress & Saves actions
-		default: return 21;
+		default: return 23;
 	}
 }
 
@@ -643,7 +643,7 @@ bool AJakBridgeHUD::IsValueRow(int32 TabIdx, int32 RowIdx) const
 {
 	if (TabIdx == 0)
 	{
-		return (RowIdx >= 1 && RowIdx <= 17);
+		return (RowIdx >= 1 && RowIdx <= 19);
 	}
 	if (TabIdx == 1)
 	{
@@ -746,6 +746,15 @@ void AJakBridgeHUD::SaveRemasterSettings() const
 	Root->SetNumberField(TEXT("BloomIdx"), BloomIdx);
 	Root->SetNumberField(TEXT("MaxFpsIdx"), MaxFpsIdx);
 	Root->SetBoolField(TEXT("bUseAuthenticChars"), bUseAuthenticChars);
+	Root->SetNumberField(TEXT("CharacterSkinJak1"), CharacterSkinIdx[0]);
+	Root->SetNumberField(TEXT("CharacterSkinJak2"), CharacterSkinIdx[1]);
+	Root->SetNumberField(TEXT("CharacterSkinJak3"), CharacterSkinIdx[2]);
+	Root->SetNumberField(TEXT("CharacterSkinJakX"), CharacterSkinIdx[3]);
+	Root->SetNumberField(TEXT("DaxterSkinJak1"), DaxterSkinIdx[0]);
+	Root->SetNumberField(TEXT("DaxterSkinJak2"), DaxterSkinIdx[1]);
+	Root->SetNumberField(TEXT("DaxterSkinJak3"), DaxterSkinIdx[2]);
+	Root->SetNumberField(TEXT("DaxterSkinJakX"), DaxterSkinIdx[3]);
+	Root->SetBoolField(TEXT("bUseHighResEyes"), bUseHighResEyes);
 	Root->SetNumberField(TEXT("HudModeIdx"), HudModeIdx);
 	Root->SetNumberField(TEXT("OgOverlayModeIdx"), OgOverlayModeIdx);
 	Root->SetNumberField(TEXT("TimeOfDayPresetIdx"), TimeOfDayPresetIdx);
@@ -807,7 +816,31 @@ void AJakBridgeHUD::LoadRemasterSettings(APlayerController* PC, UJakBridgeSubsys
 	BloomIdx = ReadIdx(TEXT("BloomIdx"), BloomIdx, UE_ARRAY_COUNT(kBloomLabels) - 1);
 	MaxFpsIdx = ReadIdx(TEXT("MaxFpsIdx"), MaxFpsIdx, UE_ARRAY_COUNT(kMaxFpsLabels) - 1);
 	bool bAuth = bUseAuthenticChars;
-	if (Root->TryGetBoolField(TEXT("bUseAuthenticChars"), bAuth)) bUseAuthenticChars = bAuth;
+	const bool bHasAuth = Root->TryGetBoolField(TEXT("bUseAuthenticChars"), bAuth);
+	if (bHasAuth) bUseAuthenticChars = bAuth;
+	int32 SkinVal = 0;
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJak1"), SkinVal))
+		CharacterSkinIdx[0] = FMath::Clamp(SkinVal, 0, AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::Jak1) - 1);
+	else if (bHasAuth && bAuth)
+		CharacterSkinIdx[0] = AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::Jak1) - 1;
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJak2"), SkinVal))
+		CharacterSkinIdx[1] = FMath::Clamp(SkinVal, 0, AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::Jak2) - 1);
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJak3"), SkinVal))
+		CharacterSkinIdx[2] = FMath::Clamp(SkinVal, 0, AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::Jak3) - 1);
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJakX"), SkinVal))
+		CharacterSkinIdx[3] = FMath::Clamp(SkinVal, 0, AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::JakX) - 1);
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJak1"), SkinVal))
+		DaxterSkinIdx[0] = FMath::Clamp(SkinVal, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::Jak1) - 1);
+	else if (bHasAuth && bAuth)
+		DaxterSkinIdx[0] = AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::Jak1) - 1;
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJak2"), SkinVal))
+		DaxterSkinIdx[1] = FMath::Clamp(SkinVal, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::Jak2) - 1);
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJak3"), SkinVal))
+		DaxterSkinIdx[2] = FMath::Clamp(SkinVal, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::Jak3) - 1);
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJakX"), SkinVal))
+		DaxterSkinIdx[3] = FMath::Clamp(SkinVal, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::JakX) - 1);
+	bool bHighRes = bUseHighResEyes;
+	if (Root->TryGetBoolField(TEXT("bUseHighResEyes"), bHighRes)) bUseHighResEyes = bHighRes;
 	HudModeIdx = ReadIdx(TEXT("HudModeIdx"), HudModeIdx, UE_ARRAY_COUNT(kHudModeLabels) - 1);
 	OgOverlayModeIdx = ReadIdx(TEXT("OgOverlayModeIdx"), OgOverlayModeIdx, UE_ARRAY_COUNT(kOgOverlayLabels) - 1);
 	TimeOfDayPresetIdx = ReadIdx(TEXT("TimeOfDayPresetIdx"), TimeOfDayPresetIdx, UE_ARRAY_COUNT(kTodLabels) - 1);
@@ -835,7 +868,15 @@ void AJakBridgeHUD::LoadRemasterSettings(APlayerController* PC, UJakBridgeSubsys
 	}
 	if (AJakBridgeWorldManager* WM = FindWorldManager())
 	{
-		WM->SetUseAuthenticCharacters(bUseAuthenticChars);
+		WM->SetCharacterSkinForGame(EJakGameId::Jak1, CharacterSkinIdx[0]);
+		WM->SetCharacterSkinForGame(EJakGameId::Jak2, CharacterSkinIdx[1]);
+		WM->SetCharacterSkinForGame(EJakGameId::Jak3, CharacterSkinIdx[2]);
+		WM->SetCharacterSkinForGame(EJakGameId::JakX, CharacterSkinIdx[3]);
+		WM->SetDaxterSkinForGame(EJakGameId::Jak1, DaxterSkinIdx[0]);
+		WM->SetDaxterSkinForGame(EJakGameId::Jak2, DaxterSkinIdx[1]);
+		WM->SetDaxterSkinForGame(EJakGameId::Jak3, DaxterSkinIdx[2]);
+		WM->SetDaxterSkinForGame(EJakGameId::JakX, DaxterSkinIdx[3]);
+		WM->SetUseHighResEyes(bUseHighResEyes);
 	}
 	if (Bridge)
 	{
@@ -1043,14 +1084,39 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				ApplyRenderSettings(PC);
 				break;
 			}
-			case 13: // Character Models
-				bUseAuthenticChars = !bUseAuthenticChars;
+			case 13: // Jak Skin
+			{
+				const EJakGameId GId = Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1;
+				const int32 GIdx = FMath::Clamp(static_cast<int32>(GId) - 1, 0, 3);
+				const int32 N = FMath::Max(1, AJakBridgeWorldManager::GetCharacterSkinCount(GId));
+				CharacterSkinIdx[GIdx] = (CharacterSkinIdx[GIdx] + StepDir + N) % N;
+				bUseAuthenticChars = (CharacterSkinIdx[0] == AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::Jak1) - 1);
 				if (AJakBridgeWorldManager* WM = FindWorldManager())
 				{
-					WM->SetUseAuthenticCharacters(bUseAuthenticChars);
+					WM->SetCharacterSkinForGame(GId, CharacterSkinIdx[GIdx]);
 				}
 				break;
-			case 14: // HUD Visibility
+			}
+			case 14: // Daxter Skin
+			{
+				const EJakGameId GId = Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1;
+				const int32 GIdx = FMath::Clamp(static_cast<int32>(GId) - 1, 0, 3);
+				const int32 N = FMath::Max(1, AJakBridgeWorldManager::GetDaxterSkinCount(GId));
+				DaxterSkinIdx[GIdx] = (DaxterSkinIdx[GIdx] + StepDir + N) % N;
+				if (AJakBridgeWorldManager* WM = FindWorldManager())
+				{
+					WM->SetDaxterSkinForGame(GId, DaxterSkinIdx[GIdx]);
+				}
+				break;
+			}
+			case 15: // Eye Textures
+				bUseHighResEyes = !bUseHighResEyes;
+				if (AJakBridgeWorldManager* WM = FindWorldManager())
+				{
+					WM->SetUseHighResEyes(bUseHighResEyes);
+				}
+				break;
+			case 16: // HUD Visibility
 			{
 				const int32 N = UE_ARRAY_COUNT(kHudModeLabels);
 				HudModeIdx = (HudModeIdx + StepDir + N) % N;
@@ -1061,7 +1127,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				HudCurrentAlpha = bHideGameplayHud ? 0.0f : 1.0f;
 				break;
 			}
-			case 15: // OG Overlay Mode
+			case 17: // OG Overlay Mode
 			{
 				const int32 N = UE_ARRAY_COUNT(kOgOverlayLabels);
 				OgOverlayModeIdx = (OgOverlayModeIdx + StepDir + N) % N;
@@ -1071,7 +1137,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				}
 				break;
 			}
-			case 16: // Time of Day
+			case 18: // Time of Day
 			{
 				const int32 N = UE_ARRAY_COUNT(kTodHours);
 				TimeOfDayPresetIdx = (TimeOfDayPresetIdx + StepDir + N) % N;
@@ -1082,7 +1148,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				}
 				break;
 			}
-			case 17: // Camera FOV
+			case 19: // Camera FOV
 			{
 				const int32 N = UE_ARRAY_COUNT(kFovLabels);
 				FovModeIdx = (FovModeIdx + StepDir + N) % N;
@@ -1092,14 +1158,14 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 				}
 				break;
 			}
-			case 18: // Open Original PS2 Menu
+			case 20: // Open Original PS2 Menu
 				if (bFromConfirm)
 				{
 					SetMenuOpen(PC, Bridge, false);
 					if (Bridge) Bridge->PulseOpenGoalStart();
 				}
 				break;
-			case 19: // Return to Trilogy Hub
+			case 21: // Return to Trilogy Hub
 				if (bFromConfirm)
 				{
 					SetMenuOpen(PC, Bridge, false);
@@ -1110,7 +1176,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 					}
 				}
 				break;
-			case 20: // Quit to Desktop
+			case 22: // Quit to Desktop
 				if (bFromConfirm)
 				{
 					if (Bridge) Bridge->StopBridge();
@@ -1120,7 +1186,7 @@ void AJakBridgeHUD::HandleMenuAction(APlayerController* PC, UJakBridgeSubsystem*
 			default:
 				break;
 		}
-		if (SelectedIndex >= 1 && SelectedIndex <= 17)
+		if (SelectedIndex >= 1 && SelectedIndex <= 19)
 		{
 			SaveRemasterSettings();
 		}
@@ -1897,7 +1963,9 @@ void AJakBridgeHUD::RefreshMenuWidget(const JakBridgeFrameSlot& Frame, UJakBridg
 			{ EJakMenuRowKind::Stepper, TEXT("Remaster Color Grade"),   kVisualGradeLabels[FMath::Clamp(VisualGradeIdx, 0, 3)] },
 			{ EJakMenuRowKind::Stepper, TEXT("Bloom Intensity"),        kBloomLabels[FMath::Clamp(BloomIdx, 0, 3)] },
 			{ EJakMenuRowKind::Stepper, TEXT("Frame Rate Limit"),       kMaxFpsLabels[FMath::Clamp(MaxFpsIdx, 0, 3)] },
-			{ EJakMenuRowKind::Stepper, TEXT("Character Models"),       bUseAuthenticChars ? TEXT("Authentic PS2 (OG Eyes)") : TEXT("V3 Remastered") },
+			{ EJakMenuRowKind::Stepper, TEXT("Jak Skin"),               AJakBridgeWorldManager::GetCharacterSkinLabel(Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1, CharacterSkinIdx[FMath::Clamp(static_cast<int32>(Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1) - 1, 0, 3)]) },
+			{ EJakMenuRowKind::Stepper, TEXT("Daxter Skin"),            AJakBridgeWorldManager::GetDaxterSkinLabel(Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1, DaxterSkinIdx[FMath::Clamp(static_cast<int32>(Bridge ? Bridge->GetActiveGameId() : EJakGameId::Jak1) - 1, 0, 3)]) },
+			{ EJakMenuRowKind::Stepper, TEXT("Eye Textures"),           bUseHighResEyes ? TEXT("HD Remastered") : TEXT("Live PS2 Animated") },
 			{ EJakMenuRowKind::Stepper, TEXT("HUD Visibility"),         kHudModeLabels[FMath::Clamp(HudModeIdx, 0, 3)] },
 			{ EJakMenuRowKind::Stepper, TEXT("OG Overlay Mode"),        kOgOverlayLabels[FMath::Clamp(OgOverlayModeIdx, 0, 2)] },
 			{ EJakMenuRowKind::Stepper, TEXT("Time of Day"),            kTodLabels[FMath::Clamp(TimeOfDayPresetIdx, 0, 6)] },

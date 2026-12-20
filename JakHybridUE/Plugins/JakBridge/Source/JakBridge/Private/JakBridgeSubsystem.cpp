@@ -1,5 +1,6 @@
 #include "JakBridgeSubsystem.h"
 #include "JakBridgeModule.h"
+#include "JakLobbyScene.h"
 
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
@@ -447,6 +448,31 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 	const FString JointDumpDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(RootDir, TEXT("tools/joint_dumps")));
 	FPlatformMisc::SetEnvironmentVar(TEXT("JAK_JOINT_DUMP_DIR"), *JointDumpDir);
 
+	// Always point gk.exe at the repo's up-to-date shader directory so external read-only
+	// OpenGOAL Launcher active/<game>/data directories load Jak X & patched shaders cleanly.
+	FString ShaderDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(RootDir, TEXT("opengoal/game/graphics/opengl_renderer/shaders")));
+	if (!FPaths::DirectoryExists(ShaderDir))
+	{
+		const FString AltShaderDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(RootDir, TEXT("external/opengoal/game/graphics/opengl_renderer/shaders")));
+		if (FPaths::DirectoryExists(AltShaderDir))
+		{
+			ShaderDir = AltShaderDir;
+		}
+	}
+	if (FPaths::DirectoryExists(ShaderDir))
+	{
+		FPlatformMisc::SetEnvironmentVar(TEXT("JAK_SHADER_DIR"), *ShaderDir);
+	}
+
+	const bool bHasAudioCapture = !PendingAudioCaptureWavPath.IsEmpty();
+	if (bHasAudioCapture)
+	{
+		FPlatformMisc::SetEnvironmentVar(TEXT("JAK_AUDIO_CAPTURE_WAV"), *PendingAudioCaptureWavPath);
+		FPlatformMisc::SetEnvironmentVar(TEXT("JAK_AUDIO_CAPTURE_SEC"), TEXT("26.0"));
+		FPlatformMisc::SetEnvironmentVar(TEXT("JAK_AUDIO_CAPTURE_SKIP_SEC"), TEXT("4.5"));
+		UE_LOG(LogJakBridge, Log, TEXT("[LobbyAudioCapture] Launching gk.exe with WAV capture -> %s"), *PendingAudioCaptureWavPath);
+	}
+
 	uint32 ChildPid = 0;
 	GkProcHandle = FPlatformProcess::CreateProc(
 		*GkExe,
@@ -458,6 +484,14 @@ bool UJakBridgeSubsystem::LaunchOpenGoalProcess(const FString& StartLevel)
 		0,
 		*GkWorkDir,
 		nullptr);
+
+	if (bHasAudioCapture)
+	{
+		FPlatformMisc::SetEnvironmentVar(TEXT("JAK_AUDIO_CAPTURE_WAV"), TEXT(""));
+		FPlatformMisc::SetEnvironmentVar(TEXT("JAK_AUDIO_CAPTURE_SEC"), TEXT(""));
+		FPlatformMisc::SetEnvironmentVar(TEXT("JAK_AUDIO_CAPTURE_SKIP_SEC"), TEXT(""));
+		PendingAudioCaptureWavPath.Empty();
+	}
 
 	if (!GkProcHandle.IsValid())
 	{
@@ -533,6 +567,7 @@ bool UJakBridgeSubsystem::StartBridge(const FString& StartLevel)
 
 bool UJakBridgeSubsystem::StartBridgeForGame(EJakGameId InGame, const FString& StartLevel)
 {
+	StopIsolatedLobbyScene();
 	if (bBridgeActive)
 	{
 		if (ActiveGameId == InGame)
@@ -546,6 +581,8 @@ bool UJakBridgeSubsystem::StartBridgeForGame(EJakGameId InGame, const FString& S
 	LastStartLevel = StartLevel;
 	GkRestartCount = 0;
 	LastRestartAttemptTime = 0.0;
+	bGkCrashPendingRestart = false;
+	LastGkExitCode = 0;
 	LastLaunchError.Empty();
 
 	if (!OpenOrCreateSharedMemory())
@@ -596,6 +633,11 @@ void UJakBridgeSubsystem::StopBridge()
 	}
 
 	bWeSpawnedGk = false;
+	bGkCrashPendingRestart = false;
+	LastGkExitCode = 0;
+	bLobbyCaptureActive = false;
+	ActiveLobbyCaptureData.Reset();
+	PendingAudioCaptureWavPath.Empty();
 	CloseSharedMemory();
 
 	FMemory::Memzero(CurrFrame);
@@ -635,6 +677,256 @@ FString UJakBridgeSubsystem::GetLobbyCheckPackagePath(EJakGameId Game)
 	}
 }
 
+bool UJakBridgeSubsystem::HasIsolatedLobbyScene(EJakGameId Game) const
+{
+	return FPaths::FileExists(JakLobbySceneIO::GetLobbySceneFilePath(Game));
+}
+
+bool UJakBridgeSubsystem::HasLobbyMusicFile(EJakGameId Game) const
+{
+	return FPaths::FileExists(JakLobbySceneIO::GetLobbyMusicFilePath(Game));
+}
+
+TSharedPtr<FJakLobbyMusicData> UJakBridgeSubsystem::GetLobbyMusicData(EJakGameId Game) const
+{
+	if (const TSharedPtr<FJakLobbyMusicData>* Found = CachedLobbyMusic.Find(Game))
+	{
+		return *Found;
+	}
+	return nullptr;
+}
+
+TSharedPtr<FJakLobbySceneData> UJakBridgeSubsystem::LoadOrGetCachedLobbyScene(EJakGameId Game)
+{
+	if (const TSharedPtr<FJakLobbySceneData>* Found = CachedLobbyScenes.Find(Game))
+	{
+		return *Found;
+	}
+	TSharedPtr<FJakLobbySceneData> Scene = MakeShared<FJakLobbySceneData>();
+	if (JakLobbySceneIO::LoadLobbyScene(JakLobbySceneIO::GetLobbySceneFilePath(Game), *Scene))
+	{
+		CachedLobbyScenes.Add(Game, Scene);
+		return Scene;
+	}
+	return nullptr;
+}
+
+TSharedPtr<FJakLobbyMusicData> UJakBridgeSubsystem::LoadOrGetCachedLobbyMusic(EJakGameId Game)
+{
+	if (const TSharedPtr<FJakLobbyMusicData>* Found = CachedLobbyMusic.Find(Game))
+	{
+		return *Found;
+	}
+	const FString WavPath = JakLobbySceneIO::GetLobbyMusicFilePath(Game);
+	if (!FPaths::FileExists(WavPath))
+	{
+		return nullptr;
+	}
+	TSharedPtr<FJakLobbyMusicData> Music = MakeShared<FJakLobbyMusicData>();
+	if (JakLobbySceneIO::LoadLobbyMusicWavPcm(WavPath, *Music) && Music->IsValid())
+	{
+		CachedLobbyMusic.Add(Game, Music);
+		return Music;
+	}
+	return nullptr;
+}
+
+void UJakBridgeSubsystem::StopIsolatedLobbyScene()
+{
+	if (!bIsolatedLobbyActive)
+	{
+		return;
+	}
+	bIsolatedLobbyActive = false;
+	IsolatedLobbyElapsedSec = 0.0;
+	IsolatedLobbyLastSampleIdx = -1;
+	bHasCurrFrame = false;
+	bHasPrevFrame = false;
+	FMemory::Memzero(CurrFrame);
+	FMemory::Memzero(PrevFrame);
+	LiveCarTextures.Empty();
+	LastCarTexGlobalSeq = 0;
+	bHasLiveCarPaintTex = false;
+	ValidEyesMask = 0;
+}
+
+void UJakBridgeSubsystem::UploadIsolatedLobbyTextures(const FJakLobbySceneData& Scene)
+{
+	// Upload cached eye atlas snapshot (if present)
+	ValidEyesMask = Scene.EyeValidMask;
+	constexpr uint32 Dim = JAK_EYE_TEX_DIM;
+	constexpr uint32 AtlasW = JAK_EYE_ATLAS_COLS * Dim;
+	constexpr uint32 AtlasH = JAK_EYE_ATLAS_ROWS * Dim;
+	const int32 ExpectedEyeBytes = static_cast<int32>(AtlasW * AtlasH * 4u);
+	if (Scene.EyeValidMask != 0 && Scene.EyeAtlasRGBA.Num() == ExpectedEyeBytes)
+	{
+		if (!LiveEyeAtlasTexture)
+		{
+			LiveEyeAtlasTexture = UTexture2D::CreateTransient(AtlasW, AtlasH, PF_R8G8B8A8, TEXT("JakLiveEyeAtlas"));
+			if (LiveEyeAtlasTexture)
+			{
+				LiveEyeAtlasTexture->Filter = TF_Bilinear;
+				LiveEyeAtlasTexture->SRGB = true;
+				LiveEyeAtlasTexture->AddressX = TA_Clamp;
+				LiveEyeAtlasTexture->AddressY = TA_Clamp;
+				LiveEyeAtlasTexture->NeverStream = true;
+				LiveEyeAtlasTexture->UpdateResource();
+			}
+		}
+		if (LiveEyeAtlasTexture && LiveEyeAtlasTexture->GetResource())
+		{
+			FTextureResource* TexRes = LiveEyeAtlasTexture->GetResource();
+			TArray<uint8> Copy = Scene.EyeAtlasRGBA;
+			ENQUEUE_RENDER_COMMAND(UpdateJakIsolatedEyeAtlas)(
+				[TexRes, Data = MoveTemp(Copy), AtlasW, AtlasH](FRHICommandListImmediate& RHICmdList)
+				{
+					if (FRHITexture* RHI = TexRes ? TexRes->GetTexture2DRHI() : nullptr)
+					{
+						const FUpdateTextureRegion2D Region(0, 0, 0, 0, AtlasW, AtlasH);
+						RHICmdList.UpdateTexture2D(RHI, 0, Region, AtlasW * 4u, Data.GetData());
+					}
+				});
+		}
+	}
+
+	// Upload cached car/wheel dynamic textures (Jak X)
+	LiveCarTextures.Empty();
+	bHasLiveCarPaintTex = false;
+	if (Scene.CarTextures.Num() > 0)
+	{
+		for (int32 i = 0; i < Scene.CarTextures.Num(); ++i)
+		{
+			const FJakLobbyCarTexSnapshot& Snap = Scene.CarTextures[i];
+			const int32 ExpectedBytes = static_cast<int32>(Snap.Width * Snap.Height * 4u);
+			if (Snap.Width == 0 || Snap.Height == 0 || Snap.RGBA.Num() != ExpectedBytes || Snap.TexName.IsEmpty())
+			{
+				continue;
+			}
+			UTexture2D* Tex = UTexture2D::CreateTransient(static_cast<int32>(Snap.Width), static_cast<int32>(Snap.Height), PF_R8G8B8A8,
+				FName(*FString::Printf(TEXT("JakLobbyCarTex_%d_%d"), static_cast<int32>(Scene.GameId), i)));
+			if (!Tex)
+			{
+				continue;
+			}
+			Tex->Filter = TF_Bilinear;
+			Tex->SRGB = true;
+			Tex->AddressX = TA_Wrap;
+			Tex->AddressY = TA_Wrap;
+			Tex->NeverStream = true;
+			Tex->UpdateResource();
+
+			const FString LowLvl = Snap.LevelName.ToLower();
+			const FString LowTex = Snap.TexName.ToLower();
+			if (!LowLvl.IsEmpty())
+			{
+				LiveCarTextures.Add(FString::Printf(TEXT("%s:%s"), *LowLvl, *LowTex), Tex);
+				bHasLiveCarPaintTex = true;
+			}
+			LiveCarTextures.Add(LowTex, Tex);
+
+			if (FTextureResource* TexRes = Tex->GetResource())
+			{
+				TArray<uint8> Copy = Snap.RGBA;
+				const uint32 W = Snap.Width;
+				const uint32 H = Snap.Height;
+				ENQUEUE_RENDER_COMMAND(UpdateJakIsolatedCarTex)(
+					[TexRes, Data = MoveTemp(Copy), W, H](FRHICommandListImmediate& RHICmdList)
+					{
+						if (FRHITexture* RHI = TexRes ? TexRes->GetTexture2DRHI() : nullptr)
+						{
+							const FUpdateTextureRegion2D Region(0, 0, 0, 0, W, H);
+							RHICmdList.UpdateTexture2D(RHI, 0, Region, W * 4u, Data.GetData());
+						}
+					});
+			}
+		}
+		static uint64 GLobbyCarTexSeq = 10000u;
+		LastCarTexGlobalSeq = ++GLobbyCarTexSeq;
+	}
+}
+
+bool UJakBridgeSubsystem::IsLobbySceneCaptureComplete() const
+{
+	if (!bLobbyCaptureActive)
+	{
+		return true;
+	}
+	if (!bLobbyCaptureSceneSaved)
+	{
+		return false;
+	}
+	return HasLobbyMusicFile(LobbyCaptureGame);
+}
+
+bool UJakBridgeSubsystem::BeginLobbySceneCapture(EJakGameId TargetGame)
+{
+	if (TargetGame == EJakGameId::None)
+	{
+		TargetGame = EJakGameId::Jak1;
+	}
+	if (!IsGameReady(TargetGame))
+	{
+		UE_LOG(LogJakBridge, Warning, TEXT("[LobbyCapture] Skipping %s: ISO game data not extracted."), *GetGameCliName(TargetGame));
+		return false;
+	}
+	if (!FPackageName::DoesPackageExist(GetLobbyCheckPackagePath(TargetGame)))
+	{
+		UE_LOG(LogJakBridge, Warning, TEXT("[LobbyCapture] Skipping %s: UE package missing."), *GetGameCliName(TargetGame));
+		return false;
+	}
+
+	StopIsolatedLobbyScene();
+	StopBridge();
+
+	FString StartLevel;
+	FString LobbyWarp;
+	if (TargetGame == EJakGameId::Jak1)
+	{
+		StartLevel = TEXT("village1");
+	}
+	else if (TargetGame == EJakGameId::Jak2)
+	{
+		LobbyWarp = TEXT("ctyport-hiphog");
+	}
+	else if (TargetGame == EJakGameId::Jak3)
+	{
+		LobbyWarp = TEXT("wascitya-start");
+	}
+
+	const FString MusicPath = JakLobbySceneIO::GetLobbyMusicFilePath(TargetGame);
+	IFileManager::Get().Delete(*MusicPath, false, true);
+	PendingAudioCaptureWavPath = MusicPath;
+
+	SetAmbientLauncherMode(true);
+	NextLaunchMode = EJakLaunchMode::FastSandbox;
+
+	const bool bOk = StartBridgeForGame(TargetGame, StartLevel);
+	if (!bOk)
+	{
+		PendingAudioCaptureWavPath.Empty();
+		return false;
+	}
+	if (!LobbyWarp.IsEmpty())
+	{
+		SetPendingContinueWarp(LobbyWarp);
+	}
+
+	bLobbyCaptureActive = true;
+	bLobbyCaptureSceneSaved = false;
+	LobbyCaptureGame = TargetGame;
+	LobbyCaptureTargetSettleFrames = (TargetGame == EJakGameId::Jak1) ? 90 : 60;
+	LobbyCaptureFrameToggle = 0;
+	LobbyCaptureStartSeq = 0;
+	LobbyCaptureStartedWallTime = FPlatformTime::Seconds();
+	ActiveLobbyCaptureData = MakeShared<FJakLobbySceneData>();
+	ActiveLobbyCaptureData->GameId = TargetGame;
+	ActiveLobbyCaptureData->SampleFps = 30.0f;
+	ActiveLobbyCaptureData->bPingPongLoop = (TargetGame != EJakGameId::JakX);
+	UE_LOG(LogJakBridge, Log, TEXT("[LobbyCapture] Started live capture for %s -> %s"),
+		*GetGameCliName(TargetGame), *JakLobbySceneIO::GetLobbySceneDir(TargetGame));
+	return true;
+}
+
 bool UJakBridgeSubsystem::SwitchAmbientLobbyGame(EJakGameId TargetGame)
 {
 	if (TargetGame == EJakGameId::None)
@@ -655,10 +947,58 @@ bool UJakBridgeSubsystem::SwitchAmbientLobbyGame(EJakGameId TargetGame)
 		return false;
 	}
 
+	const double SwitchStartSec = FPlatformTime::Seconds();
+
+	// Fast path: isolated native lobby diorama (zero gk.exe spawn, instant switch + looping music!)
+	if (!bLobbyCaptureActive && HasIsolatedLobbyScene(TargetGame))
+	{
+		if (bIsolatedLobbyActive && ActiveGameId == TargetGame)
+		{
+			return true;
+		}
+		if (bBridgeActive)
+		{
+			StopBridge();
+		}
+		TSharedPtr<FJakLobbySceneData> Scene = LoadOrGetCachedLobbyScene(TargetGame);
+		if (Scene.IsValid() && Scene->IsValid())
+		{
+			LoadOrGetCachedLobbyMusic(TargetGame);
+			ActiveGameId = TargetGame;
+			SetAmbientLauncherMode(true);
+			bIsolatedLobbyActive = true;
+			IsolatedLobbyElapsedSec = 0.0;
+			IsolatedLobbyFrameSeq = FMath::Max<uint64>(100, IsolatedLobbyFrameSeq + 10);
+			IsolatedLobbyLastSampleIdx = 0;
+			LastLaunchError.Empty();
+			UploadIsolatedLobbyTextures(*Scene);
+			FMemory::Memzero(PrevFrame);
+			bHasPrevFrame = false;
+			Scene->BuildFrameSlot(0.0, IsolatedLobbyFrameSeq, SwitchStartSec, CurrFrame);
+			bHasCurrFrame = true;
+			LastNewFrameWallTime = SwitchStartSec;
+			InterpAlpha = 1.0f;
+			UE_LOG(LogJakBridge, Log, TEXT("[LobbyBackdrop] Instant isolated switch -> %s (%s) in %.1f ms (frames=%d, music=%d)"),
+				*GetLobbyBackdropLabel(TargetGame), *GetGameCliName(TargetGame),
+				(FPlatformTime::Seconds() - SwitchStartSec) * 1000.0,
+				Scene->Frames.Num(),
+				CachedLobbyMusic.Contains(TargetGame) ? 1 : 0);
+			return true;
+		}
+	}
+
 	if (bBridgeActive && bAmbientLauncherMode && ActiveGameId == TargetGame)
 	{
 		return true;
 	}
+
+	// Fallback path: boot live gk.exe and passively capture the isolated scene for next time
+	if (!HasIsolatedLobbyScene(TargetGame) && !bLobbyCaptureActive)
+	{
+		return BeginLobbySceneCapture(TargetGame);
+	}
+
+	StopIsolatedLobbyScene();
 
 	FString StartLevel;
 	FString LobbyWarp;
@@ -751,8 +1091,11 @@ void UJakBridgeSubsystem::RestartBridge()
 {
 	const EJakGameId Game = ActiveGameId;
 	const FString Level = LastStartLevel;
+	StopIsolatedLobbyScene();
 	StopBridge();
 	GkRestartCount = 0;
+	bGkCrashPendingRestart = false;
+	LastGkExitCode = 0;
 	StartBridgeForGame(Game, Level);
 }
 
@@ -1081,42 +1424,293 @@ bool UJakBridgeSubsystem::IsSimAdvancing() const
 	return bHasCurrFrame && (FPlatformTime::Seconds() - LastNewFrameWallTime) < 1.0;
 }
 
+void UJakBridgeSubsystem::SampleLobbySceneCaptureFrame()
+{
+	if (!bLobbyCaptureActive || bLobbyCaptureSceneSaved || !ActiveLobbyCaptureData.IsValid() || !bHasCurrFrame)
+	{
+		return;
+	}
+	if (!PendingContinueWarp.IsEmpty())
+	{
+		return;
+	}
+
+	const FString ExpectedLvl = (LobbyCaptureGame == EJakGameId::Jak2)
+		? TEXT("ctyport")
+		: ((LobbyCaptureGame == EJakGameId::Jak3)
+			? TEXT("wascitya")
+			: ((LobbyCaptureGame == EJakGameId::JakX) ? TEXT("menu2") : TEXT("village1")));
+
+	bool bHasExpectedLvl = false;
+	const uint8 LvlCnt = FMath::Min<uint8>(CurrFrame.world.active_level_count, JAK_BRIDGE_MAX_LEVELS);
+	for (uint8 i = 0; i < LvlCnt; ++i)
+	{
+		FString Lvl = UTF8_TO_TCHAR(CurrFrame.world.active_levels[i]);
+		Lvl = Lvl.ToLower().TrimStartAndEnd();
+		Lvl.ReplaceInline(TEXT("-vis"), TEXT(""));
+		if (Lvl == ExpectedLvl)
+		{
+			bHasExpectedLvl = true;
+			break;
+		}
+	}
+	if (!bHasExpectedLvl)
+	{
+		return;
+	}
+	if (LobbyCaptureGame == EJakGameId::JakX && !bHasLiveCarPaintTex && CurrFrame.frame_seq < 720u)
+	{
+		return;
+	}
+	if (LobbyCaptureStartSeq == 0)
+	{
+		LobbyCaptureStartSeq = CurrFrame.frame_seq;
+		return;
+	}
+	if (static_cast<int64>(CurrFrame.frame_seq - LobbyCaptureStartSeq) < LobbyCaptureTargetSettleFrames)
+	{
+		return;
+	}
+
+	// Sample every 2nd 60Hz frame (30 Hz)
+	if ((++LobbyCaptureFrameToggle & 1) != 0)
+	{
+		return;
+	}
+
+	FJakLobbyRecordedFrame Rec;
+	Rec.Camera = CurrFrame.camera;
+	FMemory::Memcpy(Rec.JakPos, CurrFrame.world.jak_pos, sizeof(Rec.JakPos));
+
+	const uint32 ActorCnt = FMath::Min(CurrFrame.actor_count, JAK_BRIDGE_MAX_ACTORS);
+	const uint32 BonePoolUsed = FMath::Min(CurrFrame.bone_pool_used, JAK_BRIDGE_MAX_BONES);
+	bool bAnySkin = false;
+	for (uint32 i = 0; i < ActorCnt; ++i)
+	{
+		const JakBridgeActor& Src = CurrFrame.actors[i];
+		if ((Src.flags & JAK_ACTOR_HUD_SPACE) != 0)
+		{
+			continue;
+		}
+		const FString ModelName = UTF8_TO_TCHAR(Src.model_name);
+		if (!JakLobbySceneIO::ShouldKeepActorForLobby(LobbyCaptureGame, ModelName))
+		{
+			continue;
+		}
+		if (static_cast<uint32>(Src.bone_offset) + static_cast<uint32>(Src.bone_count) > BonePoolUsed)
+		{
+			continue;
+		}
+		if (Rec.BonePool.Num() + Src.bone_count > static_cast<int32>(JAK_BRIDGE_MAX_BONES))
+		{
+			break;
+		}
+
+		JakBridgeActor Copy = Src;
+		const uint32 NewBoneOff = static_cast<uint32>(Rec.BonePool.Num());
+		Copy.bone_offset = static_cast<uint16>(NewBoneOff);
+		Rec.BonePool.Append(CurrFrame.bone_pool + Src.bone_offset, Src.bone_count);
+		if ((Src.flags & JAK_ACTOR_SKIN_MATS) != 0)
+		{
+			bAnySkin = true;
+			Rec.SkinPool.Append(CurrFrame.skin_pool + Src.bone_offset, Src.bone_count);
+		}
+		else
+		{
+			const int32 OldLen = Rec.SkinPool.Num();
+			Rec.SkinPool.SetNumZeroed(OldLen + Src.bone_count);
+		}
+		Rec.Actors.Add(Copy);
+	}
+
+	if (Rec.Actors.IsEmpty())
+	{
+		return;
+	}
+	if (!bAnySkin)
+	{
+		Rec.SkinPool.Empty();
+	}
+
+	if (ActiveLobbyCaptureData->ActiveLevels.IsEmpty())
+	{
+		ActiveLobbyCaptureData->TimeOfDay = CurrFrame.world.time_of_day;
+		for (uint8 i = 0; i < LvlCnt; ++i)
+		{
+			FString Lvl = UTF8_TO_TCHAR(CurrFrame.world.active_levels[i]);
+			Lvl = Lvl.ToLower().TrimStartAndEnd();
+			Lvl.ReplaceInline(TEXT("-vis"), TEXT(""));
+			if (!Lvl.IsEmpty() && Lvl != TEXT("none") && Lvl != TEXT("#f") && Lvl != TEXT("title"))
+			{
+				ActiveLobbyCaptureData->ActiveLevels.AddUnique(Lvl);
+			}
+		}
+		if (!ActiveLobbyCaptureData->ActiveLevels.Contains(ExpectedLvl))
+		{
+			ActiveLobbyCaptureData->ActiveLevels.Insert(ExpectedLvl, 0);
+		}
+	}
+
+	ActiveLobbyCaptureData->Frames.Add(MoveTemp(Rec));
+
+	if (ActiveLobbyCaptureData->Frames.Num() >= 150)
+	{
+		FinalizeLobbySceneCapture();
+	}
+}
+
+void UJakBridgeSubsystem::FinalizeLobbySceneCapture()
+{
+	if (!ActiveLobbyCaptureData.IsValid() || bLobbyCaptureSceneSaved)
+	{
+		return;
+	}
+
+	// Snapshot live eye atlas
+	if (EyesShmPtr && EyesShmPtr->magic == JAK_BRIDGE_MAGIC && EyesShmPtr->version == JAK_BRIDGE_VERSION)
+	{
+		const uint64 Mask = EyesShmPtr->valid_mask.load(std::memory_order_acquire);
+		if (Mask != 0)
+		{
+			constexpr uint32 Dim = JAK_EYE_TEX_DIM;
+			constexpr uint32 AtlasW = JAK_EYE_ATLAS_COLS * Dim;
+			constexpr uint32 AtlasH = JAK_EYE_ATLAS_ROWS * Dim;
+			constexpr uint32 SlotRowBytes = Dim * 4u;
+			constexpr uint32 AtlasRowBytes = AtlasW * 4u;
+			ActiveLobbyCaptureData->EyeValidMask = Mask;
+			ActiveLobbyCaptureData->EyeAtlasRGBA.SetNumZeroed(static_cast<int32>(AtlasW * AtlasH * 4u));
+			uint8* DstBase = ActiveLobbyCaptureData->EyeAtlasRGBA.GetData();
+			for (uint32 s = 0; s < JAK_EYE_MAX_SLOTS; ++s)
+			{
+				if ((Mask & (1ULL << s)) == 0) continue;
+				const uint32 Col = s % JAK_EYE_ATLAS_COLS;
+				const uint32 Row = s / JAK_EYE_ATLAS_COLS;
+				const uint8* Src = EyesShmPtr->rgba[s];
+				for (uint32 y = 0; y < Dim; ++y)
+				{
+					FMemory::Memcpy(DstBase + static_cast<SIZE_T>((Row * Dim + y) * AtlasRowBytes + Col * SlotRowBytes),
+						Src + static_cast<SIZE_T>(y) * SlotRowBytes, SlotRowBytes);
+				}
+			}
+		}
+	}
+
+	// Snapshot live Jak X car/wheel textures
+	if (CarTexShmPtr && CarTexShmPtr->magic == JAK_BRIDGE_MAGIC && CarTexShmPtr->version == JAK_BRIDGE_VERSION)
+	{
+		const uint32 Count = FMath::Min<uint32>(CarTexShmPtr->slot_count.load(std::memory_order_acquire), JAK_CARTEX_MAX_SLOTS);
+		for (uint32 i = 0; i < Count; ++i)
+		{
+			const JakBridgeCarTexSlot& Slot = CarTexShmPtr->slots[i];
+			if (Slot.seq.load(std::memory_order_acquire) == 0 || Slot.width == 0 || Slot.height == 0 ||
+				Slot.width > JAK_CARTEX_MAX_DIM || Slot.height > JAK_CARTEX_MAX_DIM)
+			{
+				continue;
+			}
+			char TexBuf[65] = {};
+			char LvlBuf[33] = {};
+			FMemory::Memcpy(TexBuf, Slot.tex_name, 63);
+			FMemory::Memcpy(LvlBuf, Slot.level_name, 31);
+			const FString TexName = UTF8_TO_TCHAR(TexBuf);
+			if (TexName.IsEmpty()) continue;
+
+			FJakLobbyCarTexSnapshot Snap;
+			Snap.TexName = TexName.ToLower();
+			Snap.LevelName = FString(UTF8_TO_TCHAR(LvlBuf)).ToLower();
+			Snap.Width = Slot.width;
+			Snap.Height = Slot.height;
+			const int32 NumBytes = static_cast<int32>(Slot.width * Slot.height * 4u);
+			Snap.RGBA.SetNumUninitialized(NumBytes);
+			FMemory::Memcpy(Snap.RGBA.GetData(), Slot.rgba, NumBytes);
+			ActiveLobbyCaptureData->CarTextures.Add(MoveTemp(Snap));
+		}
+	}
+
+	const FString SavePath = JakLobbySceneIO::GetLobbySceneFilePath(LobbyCaptureGame);
+	if (JakLobbySceneIO::SaveLobbyScene(*ActiveLobbyCaptureData, SavePath))
+	{
+		CachedLobbyScenes.Add(LobbyCaptureGame, ActiveLobbyCaptureData);
+	}
+	bLobbyCaptureSceneSaved = true;
+}
+
 void UJakBridgeSubsystem::Tick(float DeltaTime)
 {
+	const double Now = FPlatformTime::Seconds();
+
+	if (bIsolatedLobbyActive && !bBridgeActive)
+	{
+		TSharedPtr<FJakLobbySceneData> Scene = LoadOrGetCachedLobbyScene(ActiveGameId);
+		if (Scene.IsValid() && Scene->IsValid())
+		{
+			IsolatedLobbyElapsedSec += FMath::Clamp(static_cast<double>(DeltaTime), 0.0, 0.1);
+			const int32 RawIdx = FMath::FloorToInt(IsolatedLobbyElapsedSec * FMath::Max(1.0f, Scene->SampleFps));
+			if (RawIdx != IsolatedLobbyLastSampleIdx)
+			{
+				IsolatedLobbyLastSampleIdx = RawIdx;
+				if (bHasCurrFrame)
+				{
+					std::memcpy(&PrevFrame, &CurrFrame, sizeof(JakBridgeFrameSlot));
+					bHasPrevFrame = true;
+				}
+				IsolatedLobbyFrameSeq++;
+				Scene->BuildFrameSlot(IsolatedLobbyElapsedSec, IsolatedLobbyFrameSeq, Now, CurrFrame);
+				bHasCurrFrame = true;
+				LastNewFrameWallTime = Now;
+			}
+			InterpAlpha = 1.0f;
+		}
+		return;
+	}
+
 	if (!bBridgeActive)
 	{
 		return;
 	}
 
-	const double Now = FPlatformTime::Seconds();
 	if (bWeSpawnedGk && GkProcHandle.IsValid() && !FPlatformProcess::IsProcRunning(GkProcHandle))
 	{
-		int32 ExitCode = -1;
-		FPlatformProcess::GetProcReturnCode(GkProcHandle, &ExitCode);
+		LastGkExitCode = -1;
+		FPlatformProcess::GetProcReturnCode(GkProcHandle, &LastGkExitCode);
 		FPlatformProcess::CloseProc(GkProcHandle);
 		if (ShmPtr)
 		{
 			ShmPtr->gk_ready = 0;
 			ShmPtr->input.flags &= ~JAK_INPUT_REQUEST_SHUTDOWN;
 		}
-		if (GkRestartCount < 3 && (Now - LastRestartAttemptTime) > 1.5)
+		bGkCrashPendingRestart = true;
+		if (LastRestartAttemptTime == 0.0)
 		{
-			GkRestartCount++;
 			LastRestartAttemptTime = Now;
-			UE_LOG(LogJakBridge, Warning, TEXT("gk.exe exited unexpectedly (code=%d); auto-restarting (%d/3)..."), ExitCode, GkRestartCount);
-			LaunchOpenGoalProcess(LastStartLevel);
 		}
-		else if (GkRestartCount >= 3 && !bHasCurrFrame)
+		UE_LOG(LogJakBridge, Warning, TEXT("gk.exe exited unexpectedly (code=%d, restart_count=%d/3)"), LastGkExitCode, GkRestartCount);
+	}
+
+	if (bGkCrashPendingRestart)
+	{
+		if (GkRestartCount < 3)
 		{
+			if ((Now - LastRestartAttemptTime) > 1.5)
+			{
+				bGkCrashPendingRestart = false;
+				GkRestartCount++;
+				LastRestartAttemptTime = Now;
+				UE_LOG(LogJakBridge, Warning, TEXT("Auto-restarting gk.exe (%d/3, last_code=%d)..."), GkRestartCount, LastGkExitCode);
+				LaunchOpenGoalProcess(LastStartLevel);
+			}
+		}
+		else
+		{
+			bGkCrashPendingRestart = false;
+			bWeSpawnedGk = false;
 			const FString CliName = GetGameCliName(ActiveGameId);
 			const FString DataDir = ResolveGameDataDir(GetProjectRootDir(), CliName);
 			LastLaunchError = FString::Printf(
 				TEXT("OpenGOAL (gk.exe) exited immediately (code %d) after 3 attempts.\nData dir: %s\nVerify %s is installed in OpenGOAL Launcher or re-run Setup [O] with your ISO."),
-				ExitCode,
+				LastGkExitCode,
 				*DataDir,
 				*CliName.ToUpper());
 			UE_LOG(LogJakBridge, Error, TEXT("%s"), *LastLaunchError);
-			bWeSpawnedGk = false;
 		}
 	}
 
@@ -1176,6 +1770,13 @@ void UJakBridgeSubsystem::Tick(float DeltaTime)
 			const FString WarpToSend = PendingContinueWarp;
 			PendingContinueWarp.Empty();
 			SendContinueWarp(WarpToSend);
+		}
+		if (bLobbyCaptureActive && !bLobbyCaptureSceneSaved)
+		{
+			if (bGotNew)
+			{
+				SampleLobbySceneCaptureFrame();
+			}
 		}
 		if (!bAmbientLauncherMode && CurrFrame.world.current_continue[0] != '\0' && (Now - LastCampaignSaveTime) >= 3.0)
 		{
@@ -1469,6 +2070,7 @@ bool UJakBridgeSubsystem::TransitionToTrilogyChapterWithMode(UWorld* World, EJak
 	}
 
 	SetAmbientLauncherMode(false);
+	StopIsolatedLobbyScene();
 	SetNextLaunchMode(EffectiveMode);
 	SetPendingContinueWarp(EffectiveCheckpoint);
 	if (EffectiveMode == EJakLaunchMode::NewGameCutscenes ||

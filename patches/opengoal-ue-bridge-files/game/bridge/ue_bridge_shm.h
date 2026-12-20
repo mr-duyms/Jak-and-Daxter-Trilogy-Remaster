@@ -4,6 +4,7 @@
 #include "common/dma/dma_chain_read.h"
 
 struct CPadInfo;
+class TexturePool;
 
 bool ue_bridge_init();
 void ue_bridge_shutdown();
@@ -33,7 +34,8 @@ void ue_bridge_add_sprite(float x,
                           float qz,
                           u16 tex_id,
                           u8 blend_mode,
-                          bool is_3d);
+                          bool is_3d,
+                          u32 sprite_flags = 0);
 void ue_bridge_publish_frame(u64 frame_seq, float pmode_alp, const u8 fog_rgba[4]);
 bool ue_bridge_is_sim_paused();
 void ue_bridge_publish_paused_heartbeat();
@@ -61,7 +63,13 @@ void ue_bridge_publish_overlay(u32 width, u32 height, bool flip_y, bool active, 
 bool ue_bridge_should_capture_overlay();
 bool ue_bridge_should_freeze_half_rate();
 bool ue_bridge_is_dev_mode();
+bool ue_bridge_is_stdcon_ptr(uint32_t ptr);
 void ue_bridge_poll_sdl_gamepad(u64 frame_idx);
 void ue_bridge_shutdown_sdl_gamepad();
+void ue_bridge_record_tpage_upload(const u8* tpage, int mode, u32 s7_ptr);
+void ue_bridge_record_texture_relocate(u32 dst, u32 src);
 void ue_bridge_extract_jak1_sprites(const DmaTransfer& setup, bool is_pre_sprite_tex);
-void ue_bridge_process_jak1_sprite_dma(DmaFollower dma_copy, u32 next_bucket, bool is_pre_sprite_tex);
+void ue_bridge_process_jak1_sprite_dma(DmaFollower dma_copy,
+                                       u32 next_bucket,
+                                       bool is_pre_sprite_tex,
+                                       TexturePool* tex_pool = nullptr);

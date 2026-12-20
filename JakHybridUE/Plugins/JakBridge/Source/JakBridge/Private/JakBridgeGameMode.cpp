@@ -9,6 +9,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "GenericPlatform/GenericPlatformMisc.h"
@@ -61,6 +62,46 @@ void AJakBridgeGameMode::BeginPlay()
 					InitialLobbyGame = Campaign.LastGame;
 				}
 			}
+		}
+
+		if (FParse::Param(FCommandLine::Get(), TEXT("JakCaptureLobbyScenes")))
+		{
+			CaptureQueue.Empty();
+			CaptureQueueIdx = 0;
+			FString SingleGameArg;
+			if (FParse::Value(FCommandLine::Get(), TEXT("JakCaptureLobbyGame="), SingleGameArg) && !SingleGameArg.IsEmpty())
+			{
+				CaptureQueue.Add(ParseLobbyGameArg(SingleGameArg));
+			}
+			else
+			{
+				CaptureQueue = { EJakGameId::Jak1, EJakGameId::Jak2, EJakGameId::Jak3, EJakGameId::JakX };
+			}
+			if (UGameInstance* GI = GetGameInstance())
+			{
+				if (UJakBridgeSubsystem* Bridge = GI->GetSubsystem<UJakBridgeSubsystem>())
+				{
+					Bridge->SetAmbientLauncherMode(true);
+				}
+			}
+			if (World)
+			{
+				FActorSpawnParameters Params;
+				Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				World->SpawnActor<AJakBridgeCameraActor>(AJakBridgeCameraActor::StaticClass(), FTransform::Identity, Params);
+				World->SpawnActor<AJakBridgeWorldManager>(AJakBridgeWorldManager::StaticClass(), FTransform::Identity, Params);
+			}
+			AdvanceLobbyCaptureQueue();
+			if (World)
+			{
+				World->GetTimerManager().SetTimer(
+					LobbyCapturePollHandle,
+					this,
+					&AJakBridgeGameMode::PollLobbyCaptureQueue,
+					0.5f,
+					true);
+			}
+			return;
 		}
 
 		if (UGameInstance* GI = GetGameInstance())
@@ -227,11 +268,70 @@ void AJakBridgeGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(LobbySwitchTimerHandle);
+		World->GetTimerManager().ClearTimer(LobbyCapturePollHandle);
 		World->GetTimerManager().ClearTimer(AutoShotTimerHandle);
 		World->GetTimerManager().ClearTimer(AutoExitTimerHandle);
 	}
 	UnmountTrilogyLauncher();
 	Super::EndPlay(EndPlayReason);
+}
+
+void AJakBridgeGameMode::AdvanceLobbyCaptureQueue()
+{
+	UJakBridgeSubsystem* Bridge = nullptr;
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		Bridge = GI->GetSubsystem<UJakBridgeSubsystem>();
+	}
+	if (!Bridge)
+	{
+		FGenericPlatformMisc::RequestExit(false);
+		return;
+	}
+
+	while (CaptureQueueIdx < CaptureQueue.Num())
+	{
+		const EJakGameId Game = CaptureQueue[CaptureQueueIdx++];
+		if (Bridge->BeginLobbySceneCapture(Game))
+		{
+			CaptureGameStartSec = FPlatformTime::Seconds();
+			UE_LOG(LogJakBridge, Log, TEXT("[LobbyCapture] Queue %d/%d started: %s"),
+				CaptureQueueIdx, CaptureQueue.Num(), *UJakBridgeSubsystem::GetGameCliName(Game));
+			return;
+		}
+		UE_LOG(LogJakBridge, Warning, TEXT("[LobbyCapture] Queue %d/%d skipped: %s"),
+			CaptureQueueIdx, CaptureQueue.Num(), *UJakBridgeSubsystem::GetGameCliName(Game));
+	}
+
+	UE_LOG(LogJakBridge, Log, TEXT("[LobbyCapture] All queued lobby scenes complete! Exiting."));
+	Bridge->SetAmbientLauncherMode(false);
+	Bridge->StopBridge();
+	FGenericPlatformMisc::RequestExit(false);
+}
+
+void AJakBridgeGameMode::PollLobbyCaptureQueue()
+{
+	UJakBridgeSubsystem* Bridge = nullptr;
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		Bridge = GI->GetSubsystem<UJakBridgeSubsystem>();
+	}
+	if (!Bridge)
+	{
+		return;
+	}
+	const double Elapsed = FPlatformTime::Seconds() - CaptureGameStartSec;
+	const bool bDone = Bridge->IsLobbySceneCaptureComplete();
+	if (bDone || Elapsed >= 55.0)
+	{
+		UE_LOG(LogJakBridge, Log, TEXT("[LobbyCapture] Finishing %s (done=%d, elapsed=%.1fs, has_scene=%d, has_music=%d)"),
+			*UJakBridgeSubsystem::GetGameCliName(Bridge->GetActiveGameId()),
+			bDone ? 1 : 0, Elapsed,
+			Bridge->HasIsolatedLobbyScene(Bridge->GetActiveGameId()) ? 1 : 0,
+			Bridge->HasLobbyMusicFile(Bridge->GetActiveGameId()) ? 1 : 0);
+		Bridge->StopBridge();
+		AdvanceLobbyCaptureQueue();
+	}
 }
 
 bool AJakBridgeGameMode::SwitchLobbyBackdropGame(EJakGameId TargetGame)
@@ -275,6 +375,39 @@ void AJakBridgeGameMode::MountTrilogyLauncher()
 				if (UJakBridgeSubsystem* Bridge = GameInst->GetSubsystem<UJakBridgeSubsystem>())
 				{
 					Bridge->SetDevModeEnabled(bNewDevMode);
+				}
+			}
+		})
+		.OnCharacterSkinChanged_Lambda([this](EJakGameId TargetGame, int32 SkinIdx)
+		{
+			if (UWorld* W = GetWorld())
+			{
+				for (TActorIterator<AJakBridgeWorldManager> It(W); It; ++It)
+				{
+					It->SetCharacterSkinForGame(TargetGame, SkinIdx);
+					break;
+				}
+			}
+		})
+		.OnDaxterSkinChanged_Lambda([this](EJakGameId TargetGame, int32 SkinIdx)
+		{
+			if (UWorld* W = GetWorld())
+			{
+				for (TActorIterator<AJakBridgeWorldManager> It(W); It; ++It)
+				{
+					It->SetDaxterSkinForGame(TargetGame, SkinIdx);
+					break;
+				}
+			}
+		})
+		.OnEyeModeChanged_Lambda([this](bool bHighResEyes)
+		{
+			if (UWorld* W = GetWorld())
+			{
+				for (TActorIterator<AJakBridgeWorldManager> It(W); It; ++It)
+				{
+					It->SetUseHighResEyes(bHighResEyes);
+					break;
 				}
 			}
 		})

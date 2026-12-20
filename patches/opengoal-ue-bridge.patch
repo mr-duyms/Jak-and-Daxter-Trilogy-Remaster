@@ -809,7 +809,7 @@ index ece2f3a2..ca44e21d 100644
  
    glBindVertexArray(0);
 diff --git a/game/graphics/opengl_renderer/OpenGLRenderer.cpp b/game/graphics/opengl_renderer/OpenGLRenderer.cpp
-index 37c92257..866d548d 100644
+index 37c92257..9b27b2ac 100644
 --- a/game/graphics/opengl_renderer/OpenGLRenderer.cpp
 +++ b/game/graphics/opengl_renderer/OpenGLRenderer.cpp
 @@ -1,10 +1,14 @@
@@ -910,7 +910,7 @@ index 37c92257..866d548d 100644
  void OpenGLRenderer::dispatch_buckets_jak1(DmaFollower dma,
                                             ScopedProfilerNode& prof,
                                             bool sync_after_buckets) {
-@@ -1732,8 +1778,38 @@ void OpenGLRenderer::dispatch_buckets_jak1(DmaFollower dma,
+@@ -1732,8 +1778,37 @@ void OpenGLRenderer::dispatch_buckets_jak1(DmaFollower dma,
      auto& renderer = m_bucket_renderers[bucket_id];
      auto bucket_prof = prof.make_scoped_child(renderer->name_and_id());
      g_current_renderer = renderer->name_and_id();
@@ -920,10 +920,9 @@ index 37c92257..866d548d 100644
 +      if (bucket_id == 0) {
 +        clear_overlay_fbo(m_fbo_state.render_fbo);
 +      }
-+      if (bucket_id == (size_t)jak1::BucketId::PRE_SPRITE_TEX) {
-+        ue_bridge_process_jak1_sprite_dma(dma, m_render_state.next_bucket, true);
-+      } else if (bucket_id == (size_t)jak1::BucketId::SPRITE) {
-+        ue_bridge_process_jak1_sprite_dma(dma, m_render_state.next_bucket, false);
++      if (bucket_id == (size_t)jak1::BucketId::SPRITE) {
++        ue_bridge_process_jak1_sprite_dma(dma, m_render_state.next_bucket, false,
++                                          m_render_state.texture_pool.get());
 +      }
 +      const bool non_dev = !ue_bridge_is_dev_mode();
 +      const auto cat = m_bucket_categories[bucket_id];
@@ -951,7 +950,7 @@ index 37c92257..866d548d 100644
      if (sync_after_buckets) {
        auto pp = scoped_prof("finish");
        glFinish();
-@@ -1772,8 +1848,35 @@ void OpenGLRenderer::dispatch_buckets_jak2(DmaFollower dma,
+@@ -1772,8 +1847,35 @@ void OpenGLRenderer::dispatch_buckets_jak2(DmaFollower dma,
      auto& renderer = m_bucket_renderers[bucket_id];
      auto bucket_prof = prof.make_scoped_child(renderer->name_and_id());
      g_current_renderer = renderer->name_and_id();
@@ -989,7 +988,7 @@ index 37c92257..866d548d 100644
      if (sync_after_buckets) {
        auto pp = scoped_prof("finish");
        glFinish();
-@@ -1814,8 +1917,37 @@ void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower dma,
+@@ -1814,8 +1916,37 @@ void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower dma,
      auto& renderer = m_bucket_renderers[bucket_id];
      auto bucket_prof = prof.make_scoped_child(renderer->name_and_id());
      g_current_renderer = renderer->name_and_id();
@@ -1029,7 +1028,7 @@ index 37c92257..866d548d 100644
      if (sync_after_buckets) {
        auto pp = scoped_prof("finish");
        glFinish();
-@@ -1835,7 +1967,8 @@ void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower dma,
+@@ -1835,7 +1966,8 @@ void OpenGLRenderer::dispatch_buckets_jak3(DmaFollower dma,
        m_collide_renderer.render(&m_render_state, p);
      }
  
@@ -1039,7 +1038,7 @@ index 37c92257..866d548d 100644
        auto p = prof.make_scoped_child("color-filter");
        m_blit_displays->apply_color_filter(&m_render_state, p);
      }
-@@ -1864,7 +1997,32 @@ void OpenGLRenderer::dispatch_buckets_jakx(DmaFollower dma,
+@@ -1864,7 +1996,32 @@ void OpenGLRenderer::dispatch_buckets_jakx(DmaFollower dma,
      }
      auto bucket_prof = prof.make_scoped_child(renderer->name_and_id());
      g_current_renderer = renderer->name_and_id();
@@ -1073,7 +1072,7 @@ index 37c92257..866d548d 100644
      if (sync_after_buckets) {
        auto pp = scoped_prof("finish");
        glFinish();
-@@ -1887,11 +2045,13 @@ void OpenGLRenderer::dispatch_buckets_jakx(DmaFollower dma,
+@@ -1887,11 +2044,13 @@ void OpenGLRenderer::dispatch_buckets_jakx(DmaFollower dma,
        m_render_state.select_viewport(viewport);
      }
  
@@ -1099,6 +1098,83 @@ index 27ce0466..793a757f 100644
    GameVersion m_version;
 +  std::vector<u8> m_overlay_readback_buf;
  };
+diff --git a/game/graphics/opengl_renderer/Shader.cpp b/game/graphics/opengl_renderer/Shader.cpp
+index b18f749a..35daff38 100644
+--- a/game/graphics/opengl_renderer/Shader.cpp
++++ b/game/graphics/opengl_renderer/Shader.cpp
+@@ -1,21 +1,56 @@
+ #include "Shader.h"
+ 
++#include <cstdlib>
++#include <filesystem>
++
+ #include "common/log/log.h"
+ #include "common/util/Assert.h"
+ #include "common/util/FileUtil.h"
+ 
+ #include "game/graphics/pipelines/opengl.h"
+ 
++std::string Shader::resolve_shader_file_path(const std::string& filename) {
++  namespace fs = std::filesystem;
++  std::error_code ec;
++
++  // 1. Explicit override via JAK_SHADER_DIR env var (set by UE5 JakBridgeSubsystem)
++  if (const char* env_dir = std::getenv("JAK_SHADER_DIR"); env_dir && env_dir[0] != '\0') {
++    fs::path p = fs::path(env_dir) / filename;
++    if (fs::is_regular_file(p, ec)) {
++      return p.string();
++    }
++  }
++
++  // 2. Executable-relative shader folders (works for hotfix zips and repo builds even when
++  // --proj-path points to an external read-only OpenGOAL Launcher active/<game>/data directory)
++  const std::string exe_path_str = file_util::get_current_executable_path();
++  if (!exe_path_str.empty()) {
++    const fs::path exe_dir = fs::path(exe_path_str).parent_path();
++    const fs::path candidates[] = {
++        exe_dir / "shaders" / filename,
++        exe_dir / ".." / ".." / ".." / ".." / "game" / "graphics" / "opengl_renderer" / "shaders" /
++            filename,
++    };
++    for (const fs::path& cand : candidates) {
++      ec.clear();
++      if (fs::is_regular_file(cand, ec)) {
++        return cand.lexically_normal().string();
++      }
++    }
++  }
++
++  // 3. Standard OpenGOAL project-path fallback
++  return file_util::get_file_path({shader_folder, filename});
++}
++
+ Shader::Shader(const std::string& shader_name, GameVersion version) : m_name(shader_name) {
+   const std::string height_scale = version == GameVersion::Jak1 ? "1.0" : "0.5";
+   const std::string scissor_height = version == GameVersion::Jak1 ? "448.0" : "416.0";
+   const std::string scissor_adjust = "512.0 / " + scissor_height;
+ 
+   // read the shader source
+-  auto vert_src =
+-      file_util::read_text_file(file_util::get_file_path({shader_folder, shader_name + ".vert"}));
+-  auto frag_src =
+-      file_util::read_text_file(file_util::get_file_path({shader_folder, shader_name + ".frag"}));
++  auto vert_src = file_util::read_text_file(resolve_shader_file_path(shader_name + ".vert"));
++  auto frag_src = file_util::read_text_file(resolve_shader_file_path(shader_name + ".frag"));
+ 
+   vert_src = std::regex_replace(vert_src, std::regex("HEIGHT_SCALE"), height_scale);
+   vert_src = std::regex_replace(vert_src, std::regex("SCISSOR_HEIGHT"), scissor_height);
+diff --git a/game/graphics/opengl_renderer/Shader.h b/game/graphics/opengl_renderer/Shader.h
+index 6f141f0f..83daecdc 100644
+--- a/game/graphics/opengl_renderer/Shader.h
++++ b/game/graphics/opengl_renderer/Shader.h
+@@ -8,6 +8,7 @@
+ class Shader {
+  public:
+   static constexpr char shader_folder[] = "game/graphics/opengl_renderer/shaders/";
++  static std::string resolve_shader_file_path(const std::string& filename);
+   Shader(const std::string& shader_name, GameVersion version);
+   Shader() = default;
+   void activate() const;
 diff --git a/game/graphics/opengl_renderer/TextureAnimator.cpp b/game/graphics/opengl_renderer/TextureAnimator.cpp
 index ad1fb2dc..efc5cd83 100644
 --- a/game/graphics/opengl_renderer/TextureAnimator.cpp
@@ -1164,6 +1240,32 @@ index ad1fb2dc..efc5cd83 100644
    }
    // Finish
    m_private_output_slots.at(anim.dest_slot) = anim.fbt->texture();
+diff --git a/game/graphics/opengl_renderer/TextureUploadHandler.cpp b/game/graphics/opengl_renderer/TextureUploadHandler.cpp
+index 20378da8..9917bf7d 100644
+--- a/game/graphics/opengl_renderer/TextureUploadHandler.cpp
++++ b/game/graphics/opengl_renderer/TextureUploadHandler.cpp
+@@ -3,8 +3,10 @@
+ #include "common/global_profiler/GlobalProfiler.h"
+ #include "common/log/log.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/graphics/opengl_renderer/EyeRenderer.h"
+ #include "game/graphics/pipelines/opengl.h"
++#include "game/runtime.h"
+ 
+ #include "fmt/format.h"
+ #include "third-party/imgui/imgui.h"
+@@ -139,6 +141,10 @@ void TextureUploadHandler::flush_uploads(std::vector<TextureUpload>& uploads,
+     for (auto& upload : uploads) {
+       render_state->texture_pool->handle_upload_now(ee_mem + upload.page, upload.mode, ee_mem,
+                                                     render_state->offset_of_s7, m_my_id == 999);
++      if (g_ue_bridge_enabled) {
++        ue_bridge_record_tpage_upload(ee_mem + upload.page, upload.mode,
++                                      render_state->offset_of_s7);
++      }
+     }
+   }
+ }
 diff --git a/game/graphics/opengl_renderer/background/background_common.cpp b/game/graphics/opengl_renderer/background/background_common.cpp
 index d04ece66..ebac3cd3 100644
 --- a/game/graphics/opengl_renderer/background/background_common.cpp
@@ -1762,10 +1864,10 @@ index 5b251e81..39b0fb4c 100644
    }
  
 diff --git a/game/graphics/pipelines/opengl.cpp b/game/graphics/pipelines/opengl.cpp
-index 2f2e5e5a..18dc497c 100644
+index 2f2e5e5a..18a3e0aa 100644
 --- a/game/graphics/pipelines/opengl.cpp
 +++ b/game/graphics/pipelines/opengl.cpp
-@@ -19,12 +19,16 @@
+@@ -19,12 +19,17 @@
  #include "common/util/Timer.h"
  #include "common/util/compress.h"
  
@@ -1773,6 +1875,7 @@ index 2f2e5e5a..18dc497c 100644
  #include "game/graphics/display.h"
  #include "game/graphics/gfx.h"
  #include "game/graphics/opengl_renderer/OpenGLRenderer.h"
++#include "game/graphics/opengl_renderer/Shader.h"
  #include "game/graphics/opengl_renderer/debug_gui.h"
  #include "game/graphics/screenshot.h"
  #include "game/graphics/texture/TexturePool.h"
@@ -1782,7 +1885,7 @@ index 2f2e5e5a..18dc497c 100644
  #include "game/runtime.h"
  #include "game/sce/libscf.h"
  #include "game/system/hid/input_manager.h"
-@@ -146,10 +150,16 @@ static int gl_init(GfxGlobalSettings& settings) {
+@@ -146,10 +151,16 @@ static int gl_init(GfxGlobalSettings& settings) {
      SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
    }
    lg::info("gl init took {:.3f}s\n", gl_init_timer.getSeconds());
@@ -1799,7 +1902,7 @@ index 2f2e5e5a..18dc497c 100644
    g_gfx_data.reset();
    gl_inited = false;
  }
-@@ -198,9 +208,11 @@ static std::shared_ptr<GfxDisplay> gl_make_display(int width,
+@@ -198,9 +209,11 @@ static std::shared_ptr<GfxDisplay> gl_make_display(int width,
    // Setup the window
    prof().instant_event("ROOT");
    prof().begin_event("startup::sdl::create_window");
@@ -1814,7 +1917,7 @@ index 2f2e5e5a..18dc497c 100644
    prof().end_event();
    if (!window) {
      sdl_util::log_error("gl_make_display failed - Could not create display window");
-@@ -297,7 +309,7 @@ static std::shared_ptr<GfxDisplay> gl_make_display(int width,
+@@ -297,7 +310,7 @@ static std::shared_ptr<GfxDisplay> gl_make_display(int width,
  
    prof().begin_event("startup::sdl::create_GLDisplay");
    auto display = std::make_shared<GLDisplay>(window, gl_context, is_main);
@@ -1823,7 +1926,21 @@ index 2f2e5e5a..18dc497c 100644
    prof().end_event();
  
    {
-@@ -549,6 +561,9 @@ void render_game_frame(int game_width,
+@@ -353,11 +366,8 @@ void GLDisplay::init_splash() {
+   if (!Gfx::g_splash.ready.load())
+     return;
+ 
+-  auto shader_folder = "game/graphics/opengl_renderer/shaders";
+-  auto vert_src =
+-      file_util::read_text_file(file_util::get_file_path({shader_folder, "splash.vert"}));
+-  auto frag_src =
+-      file_util::read_text_file(file_util::get_file_path({shader_folder, "splash.frag"}));
++  auto vert_src = file_util::read_text_file(Shader::resolve_shader_file_path("splash.vert"));
++  auto frag_src = file_util::read_text_file(Shader::resolve_shader_file_path("splash.frag"));
+ 
+   constexpr int len = 1024;
+   GLint compile_ok;
+@@ -549,6 +559,9 @@ void render_game_frame(int game_width,
        options.msaa_samples = msaa_max;
      }
  
@@ -1833,7 +1950,7 @@ index 2f2e5e5a..18dc497c 100644
      if constexpr (run_dma_copy) {
        auto& chain = g_gfx_data->dma_copier.get_last_result();
        g_gfx_data->ogl_renderer.render(DmaFollower(chain.data.data(), chain.start_offset), options,
-@@ -559,6 +574,10 @@ void render_game_frame(int game_width,
+@@ -559,6 +572,10 @@ void render_game_frame(int game_width,
                                                    g_gfx_data->dma_copier.get_last_input_offset()),
                                        options, movie_frame, movie_caption_chain);
      }
@@ -1844,7 +1961,7 @@ index 2f2e5e5a..18dc497c 100644
    }
  
    // before vsync, mark the chain as rendered.
-@@ -599,6 +618,31 @@ void GLDisplay::process_sdl_events() {
+@@ -599,6 +616,31 @@ void GLDisplay::process_sdl_events() {
   * Main function called to render graphics frames. This is called in a loop.
   */
  void GLDisplay::render() {
@@ -1876,7 +1993,7 @@ index 2f2e5e5a..18dc497c 100644
    // Before we process the current frames SDL events we for keyboard/mouse button inputs.
    //
    // This technically means that keyboard/mouse button inputs will be a frame behind but the
-@@ -642,36 +686,42 @@ void GLDisplay::render() {
+@@ -642,36 +684,42 @@ void GLDisplay::render() {
  
    // framebuffer size
    int fbuf_w, fbuf_h;
@@ -1928,7 +2045,7 @@ index 2f2e5e5a..18dc497c 100644
          Gfx::g_global_settings.brightness_contrast_color,
          Gfx::g_global_settings.brightness_contrast_alpha,
          m_take_screenshot_next_frame && g_gfx_data->debug_gui.screenshot_hotkey_enabled);
-@@ -696,12 +746,15 @@ void GLDisplay::render() {
+@@ -696,12 +744,15 @@ void GLDisplay::render() {
    g_gfx_data->debug_gui.finish_frame();
    if (Gfx::g_global_settings.framelimiter) {
      auto p = scoped_prof("frame-limiter");
@@ -1946,7 +2063,7 @@ index 2f2e5e5a..18dc497c 100644
      auto p = scoped_prof("swap-buffers");
      SDL_GL_SwapWindow(m_window);
    }
-@@ -745,8 +798,8 @@ void GLDisplay::render() {
+@@ -745,8 +796,8 @@ void GLDisplay::render() {
  
    {
      auto p = scoped_prof("check-close-window");
@@ -1957,6 +2074,26 @@ index 2f2e5e5a..18dc497c 100644
        std::unique_lock<std::mutex> lock(g_gfx_data->sync_mutex);
        MasterExit = RuntimeExitStatus::EXIT;
        g_gfx_data->sync_cv.notify_all();
+@@ -851,6 +902,9 @@ void gl_texture_upload_now(const u8* tpage, int mode, u32 s7_ptr) {
+     // the texture pool will take care of locking.
+     // we don't want to lock here for the entire duration of the conversion.
+     g_gfx_data->texture_pool->handle_upload_now(tpage, mode, g_ee_main_mem, s7_ptr, false);
++    if (g_ue_bridge_enabled) {
++      ue_bridge_record_tpage_upload(tpage, mode, s7_ptr);
++    }
+   }
+ }
+ 
+@@ -861,6 +915,9 @@ void gl_texture_upload_now(const u8* tpage, int mode, u32 s7_ptr) {
+ void gl_texture_relocate(u32 destination, u32 source, u32 format) {
+   if (g_gfx_data) {
+     g_gfx_data->texture_pool->relocate(destination, source, format);
++    if (g_ue_bridge_enabled) {
++      ue_bridge_record_texture_relocate(destination, source);
++    }
+   }
+ }
+ 
 diff --git a/game/kernel/common/kmachine.cpp b/game/kernel/common/kmachine.cpp
 index c9088a8d..1dbff11a 100644
 --- a/game/kernel/common/kmachine.cpp
@@ -2083,6 +2220,36 @@ index a258c8ba..e21e50be 100644
    Gfx::GetCurrentRenderer()->set_levels(levels);
  }
  
+diff --git a/game/kernel/jak1/kprint.cpp b/game/kernel/jak1/kprint.cpp
+index 919b4eb2..cdac2579 100644
+--- a/game/kernel/jak1/kprint.cpp
++++ b/game/kernel/jak1/kprint.cpp
+@@ -7,12 +7,14 @@
+ #include "common/log/log.h"
+ #include "common/symbols.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/kernel/common/Ptr.h"
+ #include "game/kernel/common/fileio.h"
+ #include "game/kernel/common/klisten.h"
+ #include "game/kernel/common/kprint.h"
+ #include "game/kernel/common/kscheme.h"
+ #include "game/kernel/jak1/kscheme.h"
++#include "game/runtime.h"
+ #include "game/sce/sif_ee.h"
+ 
+ using namespace jak1_symbols;
+@@ -47,6 +49,10 @@ s32 format_impl_jak1(uint64_t* args) {
+   char* format_gstring = Ptr<char>(args[1]).c();
+ 
+   u32 original_dest = args[0];
++  if (g_ue_bridge_enabled && !ue_bridge_is_dev_mode() && original_dest != 0 &&
++      (original_dest & OFFSET_MASK) == BASIC_OFFSET && ue_bridge_is_stdcon_ptr(original_dest)) {
++    return 0;
++  }
+ 
+   // set up print pending
+   char* print_temp = PrintPending.cast<char>().c();
 diff --git a/game/kernel/jak2/kboot.cpp b/game/kernel/jak2/kboot.cpp
 index ecab015f..e722336b 100644
 --- a/game/kernel/jak2/kboot.cpp
@@ -2244,6 +2411,35 @@ index 71893d3d..27b6c88f 100644
  u32 alloc_vagdir_names(u32 heap_sym);
  inline u64 bool_to_symbol(const bool val);
  void init_autosplit_struct();
+diff --git a/game/kernel/jak2/kprint.cpp b/game/kernel/jak2/kprint.cpp
+index 1012836f..1a113c9b 100644
+--- a/game/kernel/jak2/kprint.cpp
++++ b/game/kernel/jak2/kprint.cpp
+@@ -8,11 +8,13 @@
+ #include "common/log/log.h"
+ #include "common/symbols.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/kernel/common/fileio.h"
+ #include "game/kernel/common/kboot.h"
+ #include "game/kernel/common/klisten.h"
+ #include "game/kernel/common/kprint.h"
+ #include "game/kernel/jak2/kscheme.h"
++#include "game/runtime.h"
+ #include "game/sce/sif_ee.h"
+ 
+ namespace jak2 {
+@@ -70,6 +72,10 @@ s32 format_impl_jak2(uint64_t* args) {
+   char* format_gstring = Ptr<char>(args[1]).c();
+ 
+   u32 original_dest = args[0];
++  if (g_ue_bridge_enabled && !ue_bridge_is_dev_mode() && original_dest != 0 &&
++      (original_dest & OFFSET_MASK) == BASIC_OFFSET && ue_bridge_is_stdcon_ptr(original_dest)) {
++    return 0;
++  }
+ 
+   // set up print pending
+   char* print_temp = PrintPending.cast<char>().c();
 diff --git a/game/kernel/jak3/kboot.cpp b/game/kernel/jak3/kboot.cpp
 index dbc08958..1366cd41 100644
 --- a/game/kernel/jak3/kboot.cpp
@@ -2383,6 +2579,35 @@ index 112a1ac8..9e430150 100644
  u32 alloc_vagdir_names(u32 heap_sym);
  inline u64 bool_to_symbol(const bool val);
  void init_autosplit_struct();
+diff --git a/game/kernel/jak3/kprint.cpp b/game/kernel/jak3/kprint.cpp
+index d5e138a7..87db9d86 100644
+--- a/game/kernel/jak3/kprint.cpp
++++ b/game/kernel/jak3/kprint.cpp
+@@ -8,11 +8,13 @@
+ #include "common/log/log.h"
+ #include "common/symbols.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/kernel/common/fileio.h"
+ #include "game/kernel/common/kboot.h"
+ #include "game/kernel/common/klisten.h"
+ #include "game/kernel/common/kprint.h"
+ #include "game/kernel/jak3/kscheme.h"
++#include "game/runtime.h"
+ #include "game/sce/sif_ee.h"
+ 
+ /*!
+@@ -40,6 +42,10 @@ s32 format_impl_jak3(uint64_t* args) {
+   char* format_gstring = Ptr<char>(args[1]).c();
+ 
+   u32 original_dest = args[0];
++  if (g_ue_bridge_enabled && !ue_bridge_is_dev_mode() && original_dest != 0 &&
++      (original_dest & OFFSET_MASK) == BASIC_OFFSET && ue_bridge_is_stdcon_ptr(original_dest)) {
++    return 0;
++  }
+ 
+   // set up print pending
+   char* print_temp = PrintPending.cast<char>().c();
 diff --git a/game/kernel/jakx/kmachine_extras.cpp b/game/kernel/jakx/kmachine_extras.cpp
 index 2e08d66f..ea436686 100644
 --- a/game/kernel/jakx/kmachine_extras.cpp
@@ -2554,6 +2779,35 @@ index 4600f520..076d1c1c 100644
  u32 alloc_vagdir_names(u32 heap_sym);
  inline u64 bool_to_symbol(const bool val);
  void init_autosplit_struct();
+diff --git a/game/kernel/jakx/kprint.cpp b/game/kernel/jakx/kprint.cpp
+index 1c51117a..3e1d04e8 100644
+--- a/game/kernel/jakx/kprint.cpp
++++ b/game/kernel/jakx/kprint.cpp
+@@ -8,11 +8,13 @@
+ #include "common/log/log.h"
+ #include "common/symbols.h"
+ 
++#include "game/bridge/ue_bridge_shm.h"
+ #include "game/kernel/common/fileio.h"
+ #include "game/kernel/common/kboot.h"
+ #include "game/kernel/common/klisten.h"
+ #include "game/kernel/common/kprint.h"
+ #include "game/kernel/jakx/kscheme.h"
++#include "game/runtime.h"
+ #include "game/sce/sif_ee.h"
+ 
+ /*!
+@@ -37,6 +39,10 @@ s32 format_impl_jakx(uint64_t* args) {
+   u32 arg_reg_idx = 0;
+ 
+   u32 original_dest = args[0];
++  if (g_ue_bridge_enabled && !ue_bridge_is_dev_mode() && original_dest != 0 &&
++      (original_dest & OFFSET_MASK) == BASIC_OFFSET && ue_bridge_is_stdcon_ptr(original_dest)) {
++    return 0;
++  }
+   // the gstring
+   char* format_gstring = Ptr<char>(args[1]).c();
+ 
 diff --git a/game/main.cpp b/game/main.cpp
 index 92eeecb7..7dcae514 100644
 --- a/game/main.cpp
@@ -2779,3 +3033,174 @@ index 085d80d2..cb4459f3 100644
    // offsets are set by scePadSetActAlign, but we already know the game uses 0 for big motor and 1
    // for small motor
    // also, the "slow" motor corresponds to the "large" motor on the PS2
+diff --git a/game/sound/989snd/player.cpp b/game/sound/989snd/player.cpp
+index 75187366..027bdfb4 100644
+--- a/game/sound/989snd/player.cpp
++++ b/game/sound/989snd/player.cpp
+@@ -2,7 +2,11 @@
+ // SPDX-License-Identifier: ISC
+ #include "player.h"
+ 
++#include <algorithm>
++#include <cstdlib>
++#include <filesystem>
+ #include <fstream>
++#include <vector>
+ 
+ #include "sfxblock.h"
+ 
+@@ -98,6 +102,125 @@ void Player::Tick(s16Output* stream, int samples) {
+   std::scoped_lock lock(mTickLock);
+   static int htick = 200;
+   static int stick = 48000;
++
++  // Optional zero-overhead WAV loop capture tap driven by JAK_AUDIO_CAPTURE_WAV.
++  struct LobbyAudioCaptureState {
++    bool initialized = false;
++    bool enabled = false;
++    bool done = false;
++    bool started_audio = false;
++    std::string out_path;
++    size_t skip_frames = 0;
++    size_t max_wait_frames = 0;
++    size_t skipped_frames = 0;
++    size_t target_frames = 0;
++    size_t fade_frames = 24000;  // 0.5s @ 48kHz seamless loop crossfade
++    std::vector<s16Output> buffer;
++
++    void init_if_needed() {
++      if (initialized) {
++        return;
++      }
++      initialized = true;
++      const char* wav_env = std::getenv("JAK_AUDIO_CAPTURE_WAV");
++      if (!wav_env || wav_env[0] == '\0') {
++        return;
++      }
++      out_path = wav_env;
++      double cap_sec = 26.0;
++      double skip_sec = 3.5;
++      if (const char* s = std::getenv("JAK_AUDIO_CAPTURE_SEC"); s && s[0] != '\0') {
++        cap_sec = std::clamp(std::atof(s), 4.0, 120.0);
++      }
++      if (const char* s = std::getenv("JAK_AUDIO_CAPTURE_SKIP_SEC"); s && s[0] != '\0') {
++        skip_sec = std::clamp(std::atof(s), 0.0, 60.0);
++      }
++      target_frames = static_cast<size_t>(cap_sec * 48000.0);
++      skip_frames = static_cast<size_t>(skip_sec * 48000.0);
++      max_wait_frames = skip_frames + static_cast<size_t>(4.0 * 48000.0);
++      buffer.reserve(target_frames + fade_frames);
++      enabled = true;
++      lg::info("[LobbyAudioCapture] Armed WAV capture -> {} ({:.1f}s, skip {:.1f}s)", out_path,
++               cap_sec, skip_sec);
++    }
++
++    void write_wav_atomic() {
++      const size_t n = target_frames;
++      if (n == 0 || buffer.size() < n) {
++        return;
++      }
++      const size_t actual_fade =
++          (std::min)(fade_frames, (std::min)(n / 4, buffer.size() - n));
++      for (size_t i = 0; i < actual_fade; ++i) {
++        const float alpha = static_cast<float>(i) / static_cast<float>(actual_fade);
++        const s16Output& tail = buffer[n + i];
++        const s16Output& head = buffer[i];
++        const s32 l =
++            static_cast<s32>(tail.left * (1.0f - alpha) + head.left * alpha);
++        const s32 r =
++            static_cast<s32>(tail.right * (1.0f - alpha) + head.right * alpha);
++        buffer[i].left = static_cast<s16>(std::clamp<s32>(l, INT16_MIN, INT16_MAX));
++        buffer[i].right = static_cast<s16>(std::clamp<s32>(r, INT16_MIN, INT16_MAX));
++      }
++
++      namespace fs = std::filesystem;
++      const fs::path final_path(out_path);
++      std::error_code ec;
++      if (final_path.has_parent_path()) {
++        fs::create_directories(final_path.parent_path(), ec);
++      }
++      const fs::path tmp_path = final_path.string() + ".tmp";
++      std::ofstream out(tmp_path, std::ios::binary | std::ios::trunc);
++      if (!out.is_open()) {
++        lg::error("[LobbyAudioCapture] Failed to open temp WAV: {}", tmp_path.string());
++        return;
++      }
++
++      const u32 sample_rate = 48000;
++      const u16 num_channels = 2;
++      const u16 bits_per_sample = 16;
++      const u32 byte_rate = sample_rate * num_channels * (bits_per_sample / 8);
++      const u16 block_align = num_channels * (bits_per_sample / 8);
++      const u32 data_bytes = static_cast<u32>(n * sizeof(s16Output));
++      const u32 riff_size = 36 + data_bytes;
++      const u32 fmt_chunk_size = 16;
++      const u16 audio_format = 1;
++
++      out.write("RIFF", 4);
++      out.write(reinterpret_cast<const char*>(&riff_size), 4);
++      out.write("WAVE", 4);
++      out.write("fmt ", 4);
++      out.write(reinterpret_cast<const char*>(&fmt_chunk_size), 4);
++      out.write(reinterpret_cast<const char*>(&audio_format), 2);
++      out.write(reinterpret_cast<const char*>(&num_channels), 2);
++      out.write(reinterpret_cast<const char*>(&sample_rate), 4);
++      out.write(reinterpret_cast<const char*>(&byte_rate), 4);
++      out.write(reinterpret_cast<const char*>(&block_align), 2);
++      out.write(reinterpret_cast<const char*>(&bits_per_sample), 2);
++      out.write("data", 4);
++      out.write(reinterpret_cast<const char*>(&data_bytes), 4);
++      out.write(reinterpret_cast<const char*>(buffer.data()), data_bytes);
++      out.close();
++
++      ec.clear();
++      fs::remove(final_path, ec);
++      ec.clear();
++      fs::rename(tmp_path, final_path, ec);
++      if (ec) {
++        lg::error("[LobbyAudioCapture] Rename failed: {}", ec.message());
++      } else {
++        lg::info("[LobbyAudioCapture] Saved looping WAV ({} bytes): {}", data_bytes + 44,
++                 final_path.string());
++      }
++      buffer.clear();
++      buffer.shrink_to_fit();
++    }
++  };
++  static LobbyAudioCaptureState s_cap;
++  if (!s_cap.initialized) {
++    s_cap.init_if_needed();
++  }
++
+   for (int i = 0; i < samples; i++) {
+     // The handlers expect to tick at 240hz
+     // 48000/240 = 200
+@@ -125,7 +248,27 @@ void Player::Tick(s16Output* stream, int samples) {
+ 
+     stick++;
+     htick++;
+-    *stream++ = mSynth.Tick();
++    const s16Output out_sample = mSynth.Tick();
++    *stream++ = out_sample;
++
++    if (s_cap.enabled && !s_cap.done) {
++      if (!s_cap.started_audio) {
++        s_cap.skipped_frames++;
++        const bool audible = (std::abs(static_cast<int>(out_sample.left)) >= 64) ||
++                             (std::abs(static_cast<int>(out_sample.right)) >= 64);
++        if (s_cap.skipped_frames >= s_cap.skip_frames &&
++            (audible || s_cap.skipped_frames >= s_cap.max_wait_frames)) {
++          s_cap.started_audio = true;
++        }
++      }
++      if (s_cap.started_audio) {
++        s_cap.buffer.push_back(out_sample);
++        if (s_cap.buffer.size() >= s_cap.target_frames + s_cap.fade_frames) {
++          s_cap.done = true;
++          s_cap.write_wav_atomic();
++        }
++      }
++    }
+   }
+ }
+ 

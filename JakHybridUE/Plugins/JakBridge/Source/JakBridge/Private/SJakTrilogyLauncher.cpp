@@ -1,6 +1,7 @@
 #include "SJakTrilogyLauncher.h"
 #include "JakBridgeShared.h"
 #include "JakBridgeStyleHelpers.h"
+#include "JakBridgeWorldManager.h"
 
 #include "Dom/JsonObject.h"
 #include "Framework/Application/SlateApplication.h"
@@ -100,6 +101,9 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 	OnSelectGameDelegate = InArgs._OnSelectGame;
 	OnSwitchBackdropDelegate = InArgs._OnSwitchBackdrop;
 	OnToggleDevModeDelegate = InArgs._OnToggleDevMode;
+	OnCharacterSkinChangedDelegate = InArgs._OnCharacterSkinChanged;
+	OnDaxterSkinChangedDelegate = InArgs._OnDaxterSkinChanged;
+	OnEyeModeChangedDelegate = InArgs._OnEyeModeChanged;
 	OnQuitDelegate = InArgs._OnQuit;
 	bDevModeEnabled = InArgs._bInitialDevMode;
 	ActiveBackdropGame = (InArgs._InitialBackdropGame != EJakGameId::None) ? InArgs._InitialBackdropGame : EJakGameId::Jak1;
@@ -279,10 +283,23 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 				.FillWidth(1.0f)
 				.VAlign(VAlign_Center)
 				[
-					SNew(STextBlock)
-					.Text(FText::FromString(Label))
-					.Font(OptLabelFont)
-					.ColorAndOpacity(JakTrilogyPalette::Parchment)
+					OptIdx == 3
+						? StaticCastSharedRef<SWidget>(
+							SAssignNew(CharacterSkinRowLabel, STextBlock)
+							.Text(FText::FromString(Label))
+							.Font(OptLabelFont)
+							.ColorAndOpacity(JakTrilogyPalette::Parchment))
+						: (OptIdx == 4
+							? StaticCastSharedRef<SWidget>(
+								SAssignNew(DaxterSkinRowLabel, STextBlock)
+								.Text(FText::FromString(Label))
+								.Font(OptLabelFont)
+								.ColorAndOpacity(JakTrilogyPalette::Parchment))
+							: StaticCastSharedRef<SWidget>(
+								SNew(STextBlock)
+								.Text(FText::FromString(Label))
+								.Font(OptLabelFont)
+								.ColorAndOpacity(JakTrilogyPalette::Parchment)))
 				]
 				+ SHorizontalBox::Slot()
 				.AutoWidth()
@@ -529,192 +546,6 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 							]
 						]
 
-						// Live Lobby Backdrop Switcher ([JAK 1] [JAK 2] [JAK 3] + [CYCLE B])
-						+ SVerticalBox::Slot()
-						.AutoHeight()
-						.Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
-						[
-							SNew(SBorder)
-							.BorderImage(WhiteBrush)
-							.BorderBackgroundColor(JakTrilogyPalette::DrawerCardBg)
-							.Padding(FMargin(10.0f, 6.0f))
-							[
-								SNew(SVerticalBox)
-								+ SVerticalBox::Slot()
-								.AutoHeight()
-								.Padding(FMargin(0.0f, 0.0f, 0.0f, 5.0f))
-								[
-									SNew(SHorizontalBox)
-									+ SHorizontalBox::Slot()
-									.AutoWidth()
-									.VAlign(VAlign_Center)
-									[
-										SNew(STextBlock)
-										.Text(FText::FromString(TEXT("LOBBY WORLD")))
-										.Font(DrawerBtnFont)
-										.ColorAndOpacity(JakTrilogyPalette::AccentTeal)
-									]
-									+ SHorizontalBox::Slot()
-									.FillWidth(1.0f)
-									.VAlign(VAlign_Center)
-									.HAlign(HAlign_Right)
-									[
-										SAssignNew(BackdropStatusText, STextBlock)
-										.Text(FText::FromString(TEXT("LIVE: SANDOVER VILLAGE")))
-										.Font(MetaFont)
-										.ColorAndOpacity(JakTrilogyPalette::Parchment)
-									]
-								]
-								+ SVerticalBox::Slot()
-								.AutoHeight()
-								[
-									SNew(SHorizontalBox)
-									+ SHorizontalBox::Slot()
-									.FillWidth(1.0f)
-									.Padding(FMargin(0.0f, 0.0f, 5.0f, 0.0f))
-									[
-										SAssignNew(BackdropPillBorders[0], SBorder)
-										.BorderImage(WhiteBrush)
-										.BorderBackgroundColor(JakTrilogyPalette::Gold)
-										.Padding(FMargin(1.5f))
-										[
-											SNew(SBorder)
-											.BorderImage(WhiteBrush)
-											.BorderBackgroundColor(JakTrilogyPalette::DrawerBg)
-											[
-												SNew(SButton)
-												.ButtonStyle(&RowBtnStyle)
-												.ContentPadding(FMargin(6.0f, 4.0f))
-												.HAlign(HAlign_Center)
-												.OnClicked_Lambda([this]()
-												{
-													RequestBackdropSwitch(EJakGameId::Jak1, true);
-													return FReply::Handled();
-												})
-												[
-													SAssignNew(BackdropPillTexts[0], STextBlock)
-													.Text(FText::FromString(TEXT("JAK 1")))
-													.Font(DrawerBtnFont)
-													.ColorAndOpacity(JakTrilogyPalette::Gold)
-												]
-											]
-										]
-									]
-									+ SHorizontalBox::Slot()
-									.FillWidth(1.0f)
-									.Padding(FMargin(0.0f, 0.0f, 5.0f, 0.0f))
-									[
-										SAssignNew(BackdropPillBorders[1], SBorder)
-										.BorderImage(WhiteBrush)
-										.BorderBackgroundColor(JakTrilogyPalette::SubtleRule)
-										.Padding(FMargin(1.5f))
-										[
-											SNew(SBorder)
-											.BorderImage(WhiteBrush)
-											.BorderBackgroundColor(JakTrilogyPalette::DrawerBg)
-											[
-												SNew(SButton)
-												.ButtonStyle(&RowBtnStyle)
-												.ContentPadding(FMargin(6.0f, 4.0f))
-												.HAlign(HAlign_Center)
-												.OnClicked_Lambda([this]()
-												{
-													RequestBackdropSwitch(EJakGameId::Jak2, true);
-													return FReply::Handled();
-												})
-												[
-													SAssignNew(BackdropPillTexts[1], STextBlock)
-													.Text(FText::FromString(TEXT("JAK 2")))
-													.Font(DrawerBtnFont)
-													.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
-												]
-											]
-										]
-									]
-									+ SHorizontalBox::Slot()
-									.FillWidth(1.0f)
-									.Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
-									[
-										SAssignNew(BackdropPillBorders[2], SBorder)
-										.BorderImage(WhiteBrush)
-										.BorderBackgroundColor(JakTrilogyPalette::SubtleRule)
-										.Padding(FMargin(1.5f))
-										[
-											SNew(SBorder)
-											.BorderImage(WhiteBrush)
-											.BorderBackgroundColor(JakTrilogyPalette::DrawerBg)
-											[
-												SNew(SButton)
-												.ButtonStyle(&RowBtnStyle)
-												.ContentPadding(FMargin(6.0f, 4.0f))
-												.HAlign(HAlign_Center)
-												.OnClicked_Lambda([this]()
-												{
-													RequestBackdropSwitch(EJakGameId::Jak3, true);
-													return FReply::Handled();
-												})
-												[
-													SAssignNew(BackdropPillTexts[2], STextBlock)
-													.Text(FText::FromString(TEXT("JAK 3")))
-													.Font(DrawerBtnFont)
-													.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
-												]
-											]
-										]
-									]
-									+ SHorizontalBox::Slot()
-									.FillWidth(1.0f)
-									.Padding(FMargin(0.0f, 0.0f, 6.0f, 0.0f))
-									[
-										SAssignNew(BackdropPillBorders[3], SBorder)
-										.BorderImage(WhiteBrush)
-										.BorderBackgroundColor(JakTrilogyPalette::SubtleRule)
-										.Padding(FMargin(1.5f))
-										[
-											SNew(SBorder)
-											.BorderImage(WhiteBrush)
-											.BorderBackgroundColor(JakTrilogyPalette::DrawerBg)
-											[
-												SNew(SButton)
-												.ButtonStyle(&RowBtnStyle)
-												.ContentPadding(FMargin(6.0f, 4.0f))
-												.HAlign(HAlign_Center)
-												.OnClicked_Lambda([this]()
-												{
-													RequestBackdropSwitch(EJakGameId::JakX, true);
-													return FReply::Handled();
-												})
-												[
-													SAssignNew(BackdropPillTexts[3], STextBlock)
-													.Text(FText::FromString(TEXT("JAK X")))
-													.Font(DrawerBtnFont)
-													.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
-												]
-											]
-										]
-									]
-									+ SHorizontalBox::Slot()
-									.AutoWidth()
-									[
-										SNew(SButton)
-										.ButtonStyle(&DrawerBtnStyle)
-										.ContentPadding(FMargin(8.0f, 4.0f))
-										.OnClicked_Lambda([this]()
-										{
-											CycleBackdropWorld();
-											return FReply::Handled();
-										})
-										[
-											SNew(STextBlock)
-											.Text(FText::FromString(TEXT("SWITCH [B]")))
-											.Font(DrawerBtnFont)
-											.ColorAndOpacity(JakTrilogyPalette::Gold)
-										]
-									]
-								]
-							]
-						]
-
 						// Main Trilogy Menu Rail
 						+ SVerticalBox::Slot()
 						.AutoHeight()
@@ -853,7 +684,7 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 						.AutoHeight()
 						[
 							SAssignNew(ControllerBadgeText, STextBlock)
-							.Text(FText::FromString(TEXT("Input: Keyboard + Mouse   |   W/S: Select   |   Q/E: Chapter   |   B: Lobby World")))
+							.Text(FText::FromString(TEXT("Input: Keyboard + Mouse   |   W/S: Select   |   Q/E: Chapter   |   Enter: Launch")))
 							.Font(MetaFont)
 							.ColorAndOpacity(JakTrilogyPalette::ParchmentDim)
 						]
@@ -1012,10 +843,12 @@ void SJakTrilogyLauncher::Construct(const FArguments& InArgs)
 							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(0, TEXT("Graphics Preset")) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(1, TEXT("Resolution Scale (TSR)")) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(2, TEXT("Remaster Color Grade")) ]
-							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(3, TEXT("Character Models")) ]
-							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(4, TEXT("HUD Visibility")) ]
-							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(5, TEXT("OG Menu Overlay Mode")) ]
-							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(6, TEXT("Developer Mode")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(3, TEXT("Jak Skin")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(4, TEXT("Daxter Skin")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(5, TEXT("Eye Textures")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(6, TEXT("HUD Visibility")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(7, TEXT("OG Menu Overlay Mode")) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.0f, 0.0f, 0.0f, 7.0f))[ BuildOptionRow(8, TEXT("Developer Mode")) ]
 							+ SVerticalBox::Slot()
 							.AutoHeight()
 							.Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))
@@ -1245,15 +1078,6 @@ void SJakTrilogyLauncher::Tick(const FGeometry& AllottedGeometry, const double I
 		ExecuteBackdropSwitch(Target);
 	}
 
-	if (BackdropStatusOverride.StartsWith(TEXT("SWITCHING")) &&
-		BridgeSubsystem && BridgeSubsystem->HasValidFrame() &&
-		!BridgeSubsystem->HasPendingContinueWarp() &&
-		BridgeSubsystem->GetCurrentFrame().frame_seq >= 50)
-	{
-		BackdropStatusOverride.Empty();
-		RefreshSelectionVisuals();
-	}
-
 	if (!BridgeSubsystem || !BridgeSubsystem->HasValidFrame())
 	{
 		return;
@@ -1266,11 +1090,11 @@ void SJakTrilogyLauncher::Tick(const FGeometry& AllottedGeometry, const double I
 	if (ControllerBadgeText.IsValid())
 	{
 		const FString InputLabel = bSdlConn && Frame.world.controller_name[0]
-			? FString::Printf(TEXT("Controller: %s [SDL]   |   D-Pad: Select   |   L1/R1: Chapter   |   Triangle: Lobby"),
+			? FString::Printf(TEXT("Controller: %s [SDL]   |   D-Pad: Select   |   L1/R1: Chapter   |   X: Launch"),
 				UTF8_TO_TCHAR(Frame.world.controller_name))
 			: (bSawXInputActivity
-				? TEXT("Controller: XInput Gamepad   |   D-Pad: Select   |   LB/RB: Chapter   |   Y: Lobby")
-				: TEXT("Input: Keyboard + Mouse   |   W/S: Select   |   Q/E: Chapter   |   B: Lobby World"));
+				? TEXT("Controller: XInput Gamepad   |   D-Pad: Select   |   LB/RB: Chapter   |   A: Launch")
+				: TEXT("Input: Keyboard + Mouse   |   W/S: Select   |   Q/E: Chapter   |   Enter: Launch"));
 		ControllerBadgeText->SetText(FText::FromString(InputLabel));
 	}
 
@@ -1330,10 +1154,6 @@ void SJakTrilogyLauncher::Tick(const FGeometry& AllottedGeometry, const double I
 	{
 		SetActiveDrawer(EJakLobbyDrawer::None);
 	}
-	else if (JustPressed(JAK_BTN_TRIANGLE))
-	{
-		CycleBackdropWorld();
-	}
 
 	PrevSdlButtons = CurrBtns;
 	PrevStickYDir = StickYDir;
@@ -1377,8 +1197,23 @@ FReply SJakTrilogyLauncher::OnAnalogValueChanged(const FGeometry& MyGeometry, co
 
 void SJakTrilogyLauncher::SetFocusedRow(int32 NewIdx)
 {
-	FocusedRowIdx = FMath::Clamp(NewIdx, 0, NumMenuRows - 1);
+	const int32 Clamped = FMath::Clamp(NewIdx, 0, NumMenuRows - 1);
+	const bool bChanged = (Clamped != FocusedRowIdx);
+	FocusedRowIdx = Clamped;
 	RefreshSelectionVisuals();
+
+	if (bChanged)
+	{
+		const int32 LastGameIdx = FMath::Clamp(static_cast<int32>(CampaignState.LastGame) - 1, 0, 3);
+		if (FocusedRowIdx == 0 && CampaignState.bHasSavedProgress && bGameReady[LastGameIdx])
+		{
+			SyncLobbySceneToSelection(CampaignState.LastGame);
+		}
+		else if (FocusedRowIdx >= 0 && FocusedRowIdx <= 3)
+		{
+			SyncLobbySceneToSelection(Chapters[FMath::Clamp(SelectedGameIdx, 0, 3)].GameId);
+		}
+	}
 }
 
 void SJakTrilogyLauncher::CycleSelectedChapter(int32 StepDir)
@@ -1386,7 +1221,13 @@ void SJakTrilogyLauncher::CycleSelectedChapter(int32 StepDir)
 	SelectedGameIdx = (SelectedGameIdx + StepDir + 4) % 4;
 	RefreshLoadSlots();
 	RefreshSelectionVisuals();
-	RequestBackdropSwitch(Chapters[SelectedGameIdx].GameId, false);
+	SyncLobbySceneToSelection(Chapters[SelectedGameIdx].GameId);
+}
+
+void SJakTrilogyLauncher::SyncLobbySceneToSelection(EJakGameId TargetGame)
+{
+	const bool bImmediate = (BridgeSubsystem && BridgeSubsystem->HasIsolatedLobbyScene(TargetGame));
+	RequestBackdropSwitch(TargetGame, bImmediate);
 }
 
 void SJakTrilogyLauncher::SyncExternalBackdropGame(EJakGameId NewGame)
@@ -1397,8 +1238,6 @@ void SJakTrilogyLauncher::SyncExternalBackdropGame(EJakGameId NewGame)
 		const int32 Idx = FMath::Clamp(static_cast<int32>(NewGame) - 1, 0, 3);
 		SelectedGameIdx = Idx;
 		bPendingBackdropSwitch = false;
-		BackdropStatusOverride = FString::Printf(TEXT("SWITCHING TO %s..."),
-			*UJakBridgeSubsystem::GetLobbyBackdropLabel(NewGame).ToUpper());
 		RefreshLoadSlots();
 		RefreshSelectionVisuals();
 	}
@@ -1414,17 +1253,11 @@ void SJakTrilogyLauncher::RequestBackdropSwitch(EJakGameId TargetGame, bool bImm
 	if (!bGameReady[TargetIdx])
 	{
 		bPendingBackdropSwitch = false;
-		BackdropStatusOverride = FString::Printf(TEXT("LIVE: %s (%s NEEDS ISO)"),
-			*UJakBridgeSubsystem::GetLobbyBackdropLabel(ActiveBackdropGame).ToUpper(),
-			*UJakBridgeSubsystem::GetGameCliName(TargetGame).ToUpper());
-		RefreshSelectionVisuals();
 		return;
 	}
 	if (TargetGame == ActiveBackdropGame)
 	{
 		bPendingBackdropSwitch = false;
-		BackdropStatusOverride.Empty();
-		RefreshSelectionVisuals();
 		return;
 	}
 	if (bImmediate)
@@ -1436,24 +1269,7 @@ void SJakTrilogyLauncher::RequestBackdropSwitch(EJakGameId TargetGame, bool bImm
 	{
 		PendingBackdropTarget = TargetGame;
 		bPendingBackdropSwitch = true;
-		PendingBackdropExecuteTime = FSlateApplication::Get().GetCurrentTime() + 0.55;
-		BackdropStatusOverride = FString::Printf(TEXT("LOADING %s..."),
-			*UJakBridgeSubsystem::GetLobbyBackdropLabel(TargetGame).ToUpper());
-		RefreshSelectionVisuals();
-	}
-}
-
-void SJakTrilogyLauncher::CycleBackdropWorld()
-{
-	int32 StartIdx = FMath::Clamp(static_cast<int32>(ActiveBackdropGame) - 1, 0, 3);
-	for (int32 Offset = 1; Offset <= 4; ++Offset)
-	{
-		const int32 CandIdx = (StartIdx + Offset) % 4;
-		if (bGameReady[CandIdx])
-		{
-			RequestBackdropSwitch(Chapters[CandIdx].GameId, true);
-			return;
-		}
+		PendingBackdropExecuteTime = FSlateApplication::Get().GetCurrentTime() + 0.30;
 	}
 }
 
@@ -1464,14 +1280,6 @@ void SJakTrilogyLauncher::ExecuteBackdropSwitch(EJakGameId TargetGame)
 		if (OnSwitchBackdropDelegate.Execute(TargetGame))
 		{
 			ActiveBackdropGame = TargetGame;
-			BackdropStatusOverride = FString::Printf(TEXT("SWITCHING TO %s..."),
-				*UJakBridgeSubsystem::GetLobbyBackdropLabel(TargetGame).ToUpper());
-		}
-		else
-		{
-			BackdropStatusOverride = FString::Printf(TEXT("LIVE: %s (%s UNAVAILABLE)"),
-				*UJakBridgeSubsystem::GetLobbyBackdropLabel(ActiveBackdropGame).ToUpper(),
-				*UJakBridgeSubsystem::GetGameCliName(TargetGame).ToUpper());
 		}
 		RefreshSelectionVisuals();
 	}
@@ -1632,21 +1440,41 @@ void SJakTrilogyLauncher::StepOptionRow(int32 OptIdx, int32 StepDir)
 			break;
 		}
 		case 3:
-			bUseAuthenticChars = !bUseAuthenticChars;
+		{
+			const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 3);
+			const EJakGameId TargetGame = Chapters[CapIdx].GameId;
+			const int32 N = FMath::Max(1, AJakBridgeWorldManager::GetCharacterSkinCount(TargetGame));
+			CharacterSkinIdx[CapIdx] = (CharacterSkinIdx[CapIdx] + StepDir + N) % N;
+			bUseAuthenticChars = (CharacterSkinIdx[0] == AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::Jak1) - 1);
+			OnCharacterSkinChangedDelegate.ExecuteIfBound(TargetGame, CharacterSkinIdx[CapIdx]);
 			break;
+		}
 		case 4:
+		{
+			const int32 CapIdx = FMath::Clamp(SelectedGameIdx, 0, 3);
+			const EJakGameId TargetGame = Chapters[CapIdx].GameId;
+			const int32 N = FMath::Max(1, AJakBridgeWorldManager::GetDaxterSkinCount(TargetGame));
+			DaxterSkinIdx[CapIdx] = (DaxterSkinIdx[CapIdx] + StepDir + N) % N;
+			OnDaxterSkinChangedDelegate.ExecuteIfBound(TargetGame, DaxterSkinIdx[CapIdx]);
+			break;
+		}
+		case 5:
+			bUseHighResEyes = !bUseHighResEyes;
+			OnEyeModeChangedDelegate.ExecuteIfBound(bUseHighResEyes);
+			break;
+		case 6:
 		{
 			const int32 N = UE_ARRAY_COUNT(kOptHudModeLabels);
 			HudModeIdx = (HudModeIdx + StepDir + N) % N;
 			break;
 		}
-		case 5:
+		case 7:
 		{
 			const int32 N = UE_ARRAY_COUNT(kOptOverlayLabels);
 			OgOverlayModeIdx = (OgOverlayModeIdx + StepDir + N) % N;
 			break;
 		}
-		case 6:
+		case 8:
 			bDevModeEnabled = !bDevModeEnabled;
 			OnToggleDevModeDelegate.ExecuteIfBound(bDevModeEnabled);
 			break;
@@ -1696,30 +1524,6 @@ void SJakTrilogyLauncher::RefreshSelectionVisuals()
 		ChapterZoneCountText->SetColorAndOpacity(ActiveAccent);
 	}
 
-	const int32 BgIdx = FMath::Clamp(static_cast<int32>(ActiveBackdropGame) - 1, 0, 3);
-	for (int32 i = 0; i < 4; ++i)
-	{
-		const bool bIsActiveBg = (i == BgIdx);
-		if (BackdropPillBorders[i].IsValid())
-		{
-			BackdropPillBorders[i]->SetBorderBackgroundColor(
-				bIsActiveBg ? ChapterAccents[i] : (bGameReady[i] ? JakTrilogyPalette::SubtleRule : FLinearColor(1.0f, 1.0f, 1.0f, 0.05f)));
-		}
-		if (BackdropPillTexts[i].IsValid())
-		{
-			BackdropPillTexts[i]->SetColorAndOpacity(
-				bIsActiveBg ? ChapterAccents[i] : (bGameReady[i] ? JakTrilogyPalette::ParchmentDim : FLinearColor(0.55f, 0.55f, 0.60f, 0.55f)));
-		}
-	}
-	if (BackdropStatusText.IsValid())
-	{
-		const FString StatusStr = !BackdropStatusOverride.IsEmpty()
-			? BackdropStatusOverride
-			: FString::Printf(TEXT("LIVE: %s"), *UJakBridgeSubsystem::GetLobbyBackdropLabel(ActiveBackdropGame).ToUpper());
-		BackdropStatusText->SetText(FText::FromString(StatusStr));
-		BackdropStatusText->SetColorAndOpacity(ChapterAccents[BgIdx]);
-	}
-
 	if (LoadDrawerValueText.IsValid())
 	{
 		LoadDrawerValueText->SetText(FText::FromString(ActiveDrawer == EJakLobbyDrawer::LoadGame ? TEXT("OPENED") : TEXT("SLOTS")));
@@ -1736,16 +1540,38 @@ void SJakTrilogyLauncher::RefreshSelectionVisuals()
 		SetupDrawerValueText->SetColorAndOpacity(ActiveDrawer == EJakLobbyDrawer::Setup ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim);
 	}
 
+	static const TCHAR* kSkinRowGameNames[4] = {
+		TEXT("Jak 1 Jak Skin"),
+		TEXT("Jak II Jak Skin"),
+		TEXT("Jak 3 Jak Skin"),
+		TEXT("Jak X Jak Skin")
+	};
+	static const TCHAR* kDaxRowGameNames[4] = {
+		TEXT("Jak 1 Daxter Skin"),
+		TEXT("Jak II Daxter Skin"),
+		TEXT("Jak 3 Daxter Skin"),
+		TEXT("Jak X Daxter Skin")
+	};
+	if (CharacterSkinRowLabel.IsValid())
+	{
+		CharacterSkinRowLabel->SetText(FText::FromString(kSkinRowGameNames[CapIdx]));
+	}
+	if (DaxterSkinRowLabel.IsValid())
+	{
+		DaxterSkinRowLabel->SetText(FText::FromString(kDaxRowGameNames[CapIdx]));
+	}
 	if (OptionValueTexts[0].IsValid()) OptionValueTexts[0]->SetText(FText::FromString(kOptQualityLabels[FMath::Clamp(QualityPresetIdx, 0, 4)]));
 	if (OptionValueTexts[1].IsValid()) OptionValueTexts[1]->SetText(FText::FromString(kOptResScaleLabels[FMath::Clamp(ResScaleIdx, 0, 4)]));
 	if (OptionValueTexts[2].IsValid()) OptionValueTexts[2]->SetText(FText::FromString(kOptGradeLabels[FMath::Clamp(VisualGradeIdx, 0, 3)]));
-	if (OptionValueTexts[3].IsValid()) OptionValueTexts[3]->SetText(FText::FromString(bUseAuthenticChars ? TEXT("Authentic PS2 (OG Eyes)") : TEXT("V3 Remastered")));
-	if (OptionValueTexts[4].IsValid()) OptionValueTexts[4]->SetText(FText::FromString(kOptHudModeLabels[FMath::Clamp(HudModeIdx, 0, 3)]));
-	if (OptionValueTexts[5].IsValid()) OptionValueTexts[5]->SetText(FText::FromString(kOptOverlayLabels[FMath::Clamp(OgOverlayModeIdx, 0, 2)]));
-	if (OptionValueTexts[6].IsValid())
+	if (OptionValueTexts[3].IsValid()) OptionValueTexts[3]->SetText(FText::FromString(AJakBridgeWorldManager::GetCharacterSkinLabel(Chapters[CapIdx].GameId, CharacterSkinIdx[CapIdx])));
+	if (OptionValueTexts[4].IsValid()) OptionValueTexts[4]->SetText(FText::FromString(AJakBridgeWorldManager::GetDaxterSkinLabel(Chapters[CapIdx].GameId, DaxterSkinIdx[CapIdx])));
+	if (OptionValueTexts[5].IsValid()) OptionValueTexts[5]->SetText(FText::FromString(bUseHighResEyes ? TEXT("HD Remastered") : TEXT("Live PS2 Animated")));
+	if (OptionValueTexts[6].IsValid()) OptionValueTexts[6]->SetText(FText::FromString(kOptHudModeLabels[FMath::Clamp(HudModeIdx, 0, 3)]));
+	if (OptionValueTexts[7].IsValid()) OptionValueTexts[7]->SetText(FText::FromString(kOptOverlayLabels[FMath::Clamp(OgOverlayModeIdx, 0, 2)]));
+	if (OptionValueTexts[8].IsValid())
 	{
-		OptionValueTexts[6]->SetText(FText::FromString(bDevModeEnabled ? TEXT("ON") : TEXT("OFF")));
-		OptionValueTexts[6]->SetColorAndOpacity(bDevModeEnabled ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim);
+		OptionValueTexts[8]->SetText(FText::FromString(bDevModeEnabled ? TEXT("ON") : TEXT("OFF")));
+		OptionValueTexts[8]->SetColorAndOpacity(bDevModeEnabled ? JakTrilogyPalette::Gold : JakTrilogyPalette::ParchmentDim);
 	}
 }
 
@@ -1849,11 +1675,6 @@ FReply SJakTrilogyLauncher::OnKeyDown(const FGeometry& MyGeometry, const FKeyEve
 	{
 		return HandleOpenUpdateClicked();
 	}
-	if (Key == EKeys::B || Key == EKeys::Gamepad_FaceButton_Top)
-	{
-		CycleBackdropWorld();
-		return FReply::Handled();
-	}
 	if (Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right)
 	{
 		if (ActiveDrawer != EJakLobbyDrawer::None)
@@ -1889,8 +1710,31 @@ void SJakTrilogyLauncher::LoadRemasterSettings()
 	if (Root->TryGetNumberField(TEXT("VisualGradeIdx"), Val)) VisualGradeIdx = FMath::Clamp(Val, 0, UE_ARRAY_COUNT(kOptGradeLabels) - 1);
 	if (Root->TryGetNumberField(TEXT("HudModeIdx"), Val)) HudModeIdx = FMath::Clamp(Val, 0, UE_ARRAY_COUNT(kOptHudModeLabels) - 1);
 	if (Root->TryGetNumberField(TEXT("OgOverlayModeIdx"), Val)) OgOverlayModeIdx = FMath::Clamp(Val, 0, UE_ARRAY_COUNT(kOptOverlayLabels) - 1);
-	bool bAuth = bUseAuthenticChars;
-	if (Root->TryGetBoolField(TEXT("bUseAuthenticChars"), bAuth)) bUseAuthenticChars = bAuth;
+	bool bAuth = false;
+	const bool bHasAuth = Root->TryGetBoolField(TEXT("bUseAuthenticChars"), bAuth);
+	if (bHasAuth) bUseAuthenticChars = bAuth;
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJak1"), Val))
+		CharacterSkinIdx[0] = FMath::Clamp(Val, 0, AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::Jak1) - 1);
+	else if (bHasAuth && bAuth)
+		CharacterSkinIdx[0] = AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::Jak1) - 1;
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJak2"), Val))
+		CharacterSkinIdx[1] = FMath::Clamp(Val, 0, AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::Jak2) - 1);
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJak3"), Val))
+		CharacterSkinIdx[2] = FMath::Clamp(Val, 0, AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::Jak3) - 1);
+	if (Root->TryGetNumberField(TEXT("CharacterSkinJakX"), Val))
+		CharacterSkinIdx[3] = FMath::Clamp(Val, 0, AJakBridgeWorldManager::GetCharacterSkinCount(EJakGameId::JakX) - 1);
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJak1"), Val))
+		DaxterSkinIdx[0] = FMath::Clamp(Val, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::Jak1) - 1);
+	else if (bHasAuth && bAuth)
+		DaxterSkinIdx[0] = AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::Jak1) - 1;
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJak2"), Val))
+		DaxterSkinIdx[1] = FMath::Clamp(Val, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::Jak2) - 1);
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJak3"), Val))
+		DaxterSkinIdx[2] = FMath::Clamp(Val, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::Jak3) - 1);
+	if (Root->TryGetNumberField(TEXT("DaxterSkinJakX"), Val))
+		DaxterSkinIdx[3] = FMath::Clamp(Val, 0, AJakBridgeWorldManager::GetDaxterSkinCount(EJakGameId::JakX) - 1);
+	bool bHighRes = bUseHighResEyes;
+	if (Root->TryGetBoolField(TEXT("bUseHighResEyes"), bHighRes)) bUseHighResEyes = bHighRes;
 }
 
 void SJakTrilogyLauncher::SaveRemasterSettings() const
@@ -1911,6 +1755,15 @@ void SJakTrilogyLauncher::SaveRemasterSettings() const
 	Root->SetNumberField(TEXT("ResScaleIdx"), ResScaleIdx);
 	Root->SetNumberField(TEXT("VisualGradeIdx"), VisualGradeIdx);
 	Root->SetBoolField(TEXT("bUseAuthenticChars"), bUseAuthenticChars);
+	Root->SetNumberField(TEXT("CharacterSkinJak1"), CharacterSkinIdx[0]);
+	Root->SetNumberField(TEXT("CharacterSkinJak2"), CharacterSkinIdx[1]);
+	Root->SetNumberField(TEXT("CharacterSkinJak3"), CharacterSkinIdx[2]);
+	Root->SetNumberField(TEXT("CharacterSkinJakX"), CharacterSkinIdx[3]);
+	Root->SetNumberField(TEXT("DaxterSkinJak1"), DaxterSkinIdx[0]);
+	Root->SetNumberField(TEXT("DaxterSkinJak2"), DaxterSkinIdx[1]);
+	Root->SetNumberField(TEXT("DaxterSkinJak3"), DaxterSkinIdx[2]);
+	Root->SetNumberField(TEXT("DaxterSkinJakX"), DaxterSkinIdx[3]);
+	Root->SetBoolField(TEXT("bUseHighResEyes"), bUseHighResEyes);
 	Root->SetNumberField(TEXT("HudModeIdx"), HudModeIdx);
 	Root->SetNumberField(TEXT("OgOverlayModeIdx"), OgOverlayModeIdx);
 	FString OutJson;

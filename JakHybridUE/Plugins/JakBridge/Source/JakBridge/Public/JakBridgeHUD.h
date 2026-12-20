@@ -61,7 +61,10 @@ private:
 	bool bMenuOpen = false;
 	bool bShowTelemetry = false;
 	bool bDebugBones = false;
-	bool bUseAuthenticChars = true;
+	bool bUseAuthenticChars = false;
+	int32 CharacterSkinIdx[4] = { 0, 0, 0, 0 };
+	int32 DaxterSkinIdx[4] = { 0, 0, 0, 0 };
+	bool bUseHighResEyes = true;
 	bool bUseAuthenticOGHud = true;
 	bool bHideGameplayHud = false;
 	bool bTempHidHudForMoneyShot = false;
