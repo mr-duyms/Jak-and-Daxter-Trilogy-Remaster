@@ -159,6 +159,16 @@ JakTextureTool/CharacterNanoPipeline_Jak2/
 JakTextureTool/CharacterNanoPipeline_Jak3/
 JakTextureTool/CharacterNanoPipeline_JakX/
 
+# ---------- Unified Texture Upgrade Pack (raw/generated assets stay local / on Drive) ----------
+TextureUpgradePack/*
+!TextureUpgradePack/README.md
+!TextureUpgradePack/Jak1/
+TextureUpgradePack/Jak1/*
+!TextureUpgradePack/Jak1/Jak1_Outfit_Tool/
+TextureUpgradePack/Jak1/Jak1_Outfit_Tool/*
+!TextureUpgradePack/Jak1/Jak1_Outfit_Tool/Apply_Jak_Textures.cmd
+!TextureUpgradePack/Jak1/Jak1_Outfit_Tool/README_Jak_Texture_Tool.txt
+
 # ---------- Included Remaster Meshes & AI-Upscaled / HD Textures ----------
 !JakHybridUE/RawAssets/Characters/
 JakHybridUE/RawAssets/Characters/*

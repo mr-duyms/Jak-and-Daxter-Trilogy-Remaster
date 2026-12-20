@@ -2,10 +2,10 @@
 and composite contact sheets matching `_ALL_JAK1_CONTACT_SHEET.png` (9 cols x 8 rows).
 
 Outputs:
-  - JakTextureTool/CharacterNanoPipeline/<char_id>/ortho_views/view_front_upgraded.png (512x512)
-  - JakTextureTool/CharacterNanoPipeline/_ALL_JAK1_UPGRADED_CONTACT_SHEET.png (4608x4352)
-  - JakTextureTool/CharacterNanoPipeline/_ALL_JAK1_UPGRADED_CONTACT_SHEET_2K.png (2160x2144)
-  - JakTextureTool/CharacterNanoPipeline/_UPGRADED_SHEET_METRICS.json
+  - TextureUpgradePack/Jak1/Characters_And_Mobs/<char_id>/ortho_views/view_front_upgraded.png (512x512)
+  - TextureUpgradePack/Jak1/Characters_And_Mobs/_ALL_JAK1_UPGRADED_CONTACT_SHEET.png (4608x4352)
+  - TextureUpgradePack/Jak1/Characters_And_Mobs/_ALL_JAK1_UPGRADED_CONTACT_SHEET_2K.png (2160x2144)
+  - TextureUpgradePack/Jak1/Characters_And_Mobs/_UPGRADED_SHEET_METRICS.json
 
 Usage:
   "C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe" --background --python-exit-code 1 --python tools/render_upgraded_contact_sheet.py

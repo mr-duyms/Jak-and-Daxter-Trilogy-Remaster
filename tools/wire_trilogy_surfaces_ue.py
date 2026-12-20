@@ -24,7 +24,12 @@ from collections import Counter
 from pathlib import Path
 import unreal
 
+import sys
 ROOT_DIR = Path(__file__).resolve().parents[1]
+TOOLS_DIR = ROOT_DIR / "tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+from texture_pack_paths import JAK2_WORLD_DIR, JAK3_WORLD_DIR, JAKX_WORLD_DIR
 RAW_TEXTURES = ROOT_DIR / "JakHybridUE" / "RawAssets" / "Textures"
 OPAQUE_MAT_PATH = "/Game/Sandover/M_JakWorldOpaque"
 MASKED_MAT_PATH = "/Game/Sandover/M_JakWorldMasked"
@@ -32,7 +37,7 @@ SKIP_PARENT_PREFIXES = ("M_JakCharacter_HybridPBR", "M_Daxter_", "M_JakEye")
 
 GAME_CONFIG = {
     "jak2": {
-        "ai_dir": ROOT_DIR / "Textures_For_AI_Upscale_Jak2",
+        "ai_dir": JAK2_WORLD_DIR,
         "staged_dir": RAW_TEXTURES / "TrilogySurfaces_Jak2",
         "manifest": "trilogy_surfaces_jak2_manifest.json",
         "ue_tex_dest": "/Game/Jak2/Textures/UpscaledSurfaces",
@@ -40,7 +45,7 @@ GAME_CONFIG = {
         "target_dirs": ("/Game/Jak2/Authentic", "/Game/Jak2/MercActors"),
     },
     "jak3": {
-        "ai_dir": ROOT_DIR / "Textures_For_AI_Upscale_Jak3",
+        "ai_dir": JAK3_WORLD_DIR,
         "staged_dir": RAW_TEXTURES / "TrilogySurfaces_Jak3",
         "manifest": "trilogy_surfaces_jak3_manifest.json",
         "ue_tex_dest": "/Game/Jak3/Textures/UpscaledSurfaces",
@@ -48,7 +53,7 @@ GAME_CONFIG = {
         "target_dirs": ("/Game/Jak3/Authentic", "/Game/Jak3/MercActors"),
     },
     "jakx": {
-        "ai_dir": ROOT_DIR / "Textures_For_AI_Upscale_JakX",
+        "ai_dir": JAKX_WORLD_DIR,
         "staged_dir": RAW_TEXTURES / "TrilogySurfaces_JakX",
         "manifest": "trilogy_surfaces_jakx_manifest.json",
         "ue_tex_dest": "/Game/JakX/Textures/UpscaledSurfaces",

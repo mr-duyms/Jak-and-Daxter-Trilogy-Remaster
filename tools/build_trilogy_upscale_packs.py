@@ -30,12 +30,22 @@ import numpy as np
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-JAK1_AI_DIR = REPO_ROOT / "Textures_For_AI_Upscale"
+TOOLS_DIR = REPO_ROOT / "tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+from texture_pack_paths import (
+    JAK1_WORLD_DIR,
+    JAK2_WORLD_DIR,
+    JAK3_WORLD_DIR,
+    JAKX_WORLD_DIR,
+)
+
+JAK1_AI_DIR = JAK1_WORLD_DIR
 DECOMP_DIR = REPO_ROOT / "opengoal" / "decompiler_out"
 
-JAK2_OUT_DIR = REPO_ROOT / "Textures_For_AI_Upscale_Jak2"
-JAK3_OUT_DIR = REPO_ROOT / "Textures_For_AI_Upscale_Jak3"
-JAKX_OUT_DIR = REPO_ROOT / "Textures_For_AI_Upscale_JakX"
+JAK2_OUT_DIR = JAK2_WORLD_DIR
+JAK3_OUT_DIR = JAK3_WORLD_DIR
+JAKX_OUT_DIR = JAKX_WORLD_DIR
 
 # Priority surface keywords
 EXCLUDE_SURFACE_KW = (

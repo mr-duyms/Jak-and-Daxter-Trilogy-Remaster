@@ -26,7 +26,9 @@ if str(TOOLS_DIR) not in sys.path:
 
 from tone_match_and_bake_pbr import bake_normal_and_roughness
 
-AI_DIR = REPO_ROOT / "Textures_For_AI_Upscale"
+from texture_pack_paths import JAK1_WORLD_DIR
+
+AI_DIR = JAK1_WORLD_DIR
 PRIORITY_DIR = AI_DIR / "00_Priority_Cliffs_Walls_And_Ground"
 HUB1_DIR = PRIORITY_DIR / "01_Area1_Sandover_Hub"
 PREVIEW_DIR = AI_DIR / "_Already_Upscaled_Area1_Surfaces"
@@ -358,7 +360,7 @@ def main() -> None:
                     "N": n_name,
                     "ORM": orm_name,
                 },
-                "preview_file": f"Textures_For_AI_Upscale/_Already_Upscaled_Area1_Surfaces/{primary_stem}.png",
+                "preview_file": f"TextureUpgradePack/Jak1/World_Textures/_Already_Upscaled_Area1_Surfaces/{primary_stem}.png",
             }
         )
 

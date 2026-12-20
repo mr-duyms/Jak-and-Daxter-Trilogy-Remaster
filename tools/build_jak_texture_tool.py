@@ -37,8 +37,14 @@ except ImportError:
 
 BLENDER_EXE = Path(r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe")
 
+import sys
 REPO_ROOT = Path(__file__).resolve().parents[1]
-TOOL_DIR = REPO_ROOT / "JakTextureTool"
+TOOLS_DIR = REPO_ROOT / "tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+from texture_pack_paths import JAK1_OUTFIT_TOOL_DIR
+
+TOOL_DIR = JAK1_OUTFIT_TOOL_DIR
 EICHAR_UPGRADED = REPO_ROOT / "JakHybridUE" / "RawAssets" / "Characters" / "eichar_upgraded_ue.glb"
 def _resolve_eichar_dec() -> Path:
     candidates: list[Path] = []

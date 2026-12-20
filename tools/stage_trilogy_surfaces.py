@@ -26,23 +26,27 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+TOOLS_DIR = REPO_ROOT / "tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+from texture_pack_paths import JAK2_WORLD_DIR, JAK3_WORLD_DIR, JAKX_WORLD_DIR
 RAW_TEXTURES_DIR = REPO_ROOT / "JakHybridUE" / "RawAssets" / "Textures"
 
 GAME_DIRS = {
     "jak2": {
-        "ai_dir": REPO_ROOT / "Textures_For_AI_Upscale_Jak2",
+        "ai_dir": JAK2_WORLD_DIR,
         "staged_dir": RAW_TEXTURES_DIR / "TrilogySurfaces_Jak2",
         "manifest": "trilogy_surfaces_jak2_manifest.json",
         "prefix": "T_Jak2Up",
     },
     "jak3": {
-        "ai_dir": REPO_ROOT / "Textures_For_AI_Upscale_Jak3",
+        "ai_dir": JAK3_WORLD_DIR,
         "staged_dir": RAW_TEXTURES_DIR / "TrilogySurfaces_Jak3",
         "manifest": "trilogy_surfaces_jak3_manifest.json",
         "prefix": "T_Jak3Up",
     },
     "jakx": {
-        "ai_dir": REPO_ROOT / "Textures_For_AI_Upscale_JakX",
+        "ai_dir": JAKX_WORLD_DIR,
         "staged_dir": RAW_TEXTURES_DIR / "TrilogySurfaces_JakX",
         "manifest": "trilogy_surfaces_jakx_manifest.json",
         "prefix": "T_JakXUp",

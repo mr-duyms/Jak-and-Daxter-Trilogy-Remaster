@@ -1,6 +1,6 @@
 @echo off
 setlocal
-for %%I in ("%~dp0..") do set "REPO=%%~fI"
+for %%I in ("%~dp0..\..\..") do set "REPO=%%~fI"
 if not defined UE_ROOT if exist "%REPO%\setup_settings.json" (
   for /f "usebackq delims=" %%U in (`powershell.exe -NoProfile -Command "try { (Get-Content -LiteralPath '%REPO%\setup_settings.json' -Raw | ConvertFrom-Json).ue_root } catch {}"`) do set "UE_ROOT=%%U"
 )

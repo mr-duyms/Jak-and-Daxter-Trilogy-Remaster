@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Asset &amp; Texture Upgrade Tracker — Jak &amp; Daxter Trilogy Remaster + Jak X</title>
+  <meta name="description" content="Live tracker of complete and outstanding characters, bosses, mobs, vehicles, eyes, and world texture packs across Jak 1, Jak II, Jak 3, and Jak X." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-elevated: #0c1322;
+      --card: rgba(14, 22, 40, 0.86);
+      --card-solid: #0f172a;
+      --inset: #080d19;
+      --border: rgba(148, 163, 184, 0.18);
+      --border-gold: rgba(245, 158, 11, 0.44);
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --gold: #f59e0b;
+      --gold-bright: #fbbf24;
+      --green-eco: #10b981;
+      --blue-eco: #06b6d4;
+      --yellow-eco: #facc15;
+      --dark-eco: #a855f7;
+      --red-eco: #ef4444;
+      --era-primary: #10b981;
+      --era-secondary: #06b6d4;
+      --era-accent: #f59e0b;
+      --era-glow-1: rgba(16, 185, 129, 0.12);
+      --era-glow-2: rgba(6, 182, 212, 0.11);
+      --era-glow-3: rgba(245, 158, 11, 0.09);
+      --hero-grad: linear-gradient(125deg, #fef3c7 0%, #fbbf24 38%, #34d399 76%, #38bdf8 100%);
+    }
+
+    body[data-era="jak2"] {
+      --bg: #09070e;
+      --bg-elevated: #120e1c;
+      --card: rgba(20, 14, 32, 0.88);
+      --border-gold: rgba(239, 68, 68, 0.44);
+      --era-primary: #a855f7;
+      --era-secondary: #ef4444;
+      --era-accent: #f97316;
+      --era-glow-1: rgba(168, 85, 247, 0.14);
+      --era-glow-2: rgba(239, 68, 68, 0.12);
+      --era-glow-3: rgba(249, 115, 22, 0.10);
+      --hero-grad: linear-gradient(125deg, #fef2f2 0%, #f97316 36%, #ef4444 68%, #c084fc 100%);
+    }
+
+    body[data-era="jak3"] {
+      --bg: #0e0a07;
+      --bg-elevated: #18110c;
+      --card: rgba(28, 20, 14, 0.88);
+      --border-gold: rgba(250, 204, 21, 0.48);
+      --era-primary: #facc15;
+      --era-secondary: #22d3ee;
+      --era-accent: #f59e0b;
+      --era-glow-1: rgba(250, 204, 21, 0.13);
+      --era-glow-2: rgba(34, 211, 238, 0.11);
+      --era-glow-3: rgba(245, 158, 11, 0.12);
+      --hero-grad: linear-gradient(125deg, #ffffff 0%, #fef08a 38%, #f59e0b 72%, #22d3ee 100%);
+    }
+
+    body[data-era="jakx"] {
+      --bg: #0c0709;
+      --bg-elevated: #170d11;
+      --card: rgba(28, 14, 19, 0.88);
+      --border-gold: rgba(249, 115, 22, 0.5);
+      --era-primary: #f97316;
+      --era-secondary: #ef4444;
+      --era-accent: #facc15;
+      --era-glow-1: rgba(239, 68, 68, 0.15);
+      --era-glow-2: rgba(249, 115, 22, 0.13);
+      --era-glow-3: rgba(250, 204, 21, 0.10);
+      --hero-grad: linear-gradient(125deg, #fff7ed 0%, #facc15 34%, #f97316 66%, #ef4444 100%);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.55;
+      overflow-x: clip;
+      transition: background-color 0.35s ease;
+    }
+    h1, h2, h3, .font-precursor { font-family: "Cinzel", Georgia, serif; letter-spacing: 0.02em; }
+    code, pre, .font-mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    a { color: inherit; text-decoration: none; }
+
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse 65% 45% at 12% 10%, var(--era-glow-1), transparent 60%),
+        radial-gradient(ellipse 55% 40% at 88% 15%, var(--era-glow-2), transparent 55%),
+        radial-gradient(ellipse 60% 45% at 50% 85%, var(--era-glow-3), transparent 65%);
+    }
+
+    .container { width: 100%; max-width: 78rem; margin: 0 auto; padding: 0 1.25rem; position: relative; z-index: 1; }
+
+    /* Navbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(7, 11, 20, 0.84);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-height: 4.1rem;
+      padding: 0.5rem 0;
+    }
+    .brand { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+    .brand-title { display: block; font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.94rem; color: #fef3c7; white-space: nowrap; }
+    .brand-sub { display: block; font-size: 0.69rem; color: var(--muted); letter-spacing: 0.04em; white-space: nowrap; }
+    .nav-right { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+    .nav-link {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      padding: 0.42rem 0.72rem;
+      border-radius: 0.5rem;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+    }
+    .nav-link:hover { color: #fef08a; background: rgba(255, 255, 255, 0.05); border-color: var(--border); }
+    .nav-cta {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(217, 119, 6, 0.18));
+      border: 1px solid var(--border-gold);
+      color: #fef3c7;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 0.45rem 0.85rem;
+      border-radius: 0.55rem;
+      white-space: nowrap;
+    }
+    .nav-cta:hover { filter: brightness(1.12); }
+
+    /* Hero / Header */
+    .hero-head { padding: 2.5rem 0 1.4rem; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 0.45rem;
+      font-size: 0.74rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--era-primary);
+      padding: 0.28rem 0.72rem; border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(15, 23, 42, 0.65);
+    }
+    h1 {
+      margin: 0.75rem 0 0.5rem;
+      font-size: clamp(1.85rem, 3.8vw, 2.75rem);
+      line-height: 1.16;
+      background: var(--hero-grad);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .lead { margin: 0; color: #cbd5e1; max-width: 54rem; font-size: 0.96rem; }
+    .meta-strip { margin-top: 0.75rem; font-size: 0.8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+
+    /* Overall Progress & Stats */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.9rem;
+      margin: 1.4rem 0 1.2rem;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 0.9rem;
+      padding: 1rem 1.1rem;
+      backdrop-filter: blur(10px);
+    }
+    .stat-label { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
+    .stat-val { font-family: "Space Grotesk", sans-serif; font-size: 1.75rem; font-weight: 700; color: #f8fafc; margin-top: 0.25rem; line-height: 1.15; }
+    .stat-sub { font-size: 0.76rem; color: var(--muted); margin-top: 0.25rem; }
+
+    .overall-bar-card {
+      background: var(--card);
+      border: 1px solid var(--border-gold);
+      border-radius: 0.9rem;
+      padding: 0.95rem 1.15rem;
+      margin-bottom: 1.2rem;
+    }
+    .bar-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; font-size: 0.85rem; margin-bottom: 0.45rem; }
+    .progress-track { height: 10px; background: rgba(15, 23, 42, 0.95); border-radius: 9999px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.08); }
+    .progress-fill { height: 100%; border-radius: 9999px; background: linear-gradient(90deg, var(--green-eco), var(--blue-eco), var(--gold-bright)); transition: width 0.45s ease; }
+
+    /* Game Cards */
+    .game-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.85rem;
+      margin-bottom: 1.4rem;
+    }
+    .game-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 0.9rem;
+      padding: 0.95rem 1rem;
+      cursor: pointer;
+      text-align: left;
+      color: inherit;
+      font: inherit;
+      transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .game-card:hover { transform: translateY(-2px); border-color: rgba(250, 204, 21, 0.5); }
+    .game-card.active { border-color: var(--gold-bright); box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35), 0 12px 28px rgba(0, 0, 0, 0.32); }
+    .gc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; }
+    .gc-title { font-family: "Cinzel", Georgia, serif; font-weight: 700; font-size: 0.98rem; color: #f8fafc; }
+    .gc-badge { font-size: 0.7rem; font-weight: 700; padding: 0.14rem 0.45rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.08); color: #e2e8f0; }
+    .gc-metric { font-size: 0.76rem; color: #cbd5e1; margin: 0.22rem 0; display: flex; justify-content: space-between; gap: 0.4rem; }
+    .gc-metric strong { color: #fef08a; font-family: "JetBrains Mono", monospace; font-size: 0.74rem; }
+    .mini-track { height: 6px; background: rgba(15, 23, 42, 0.9); border-radius: 9999px; overflow: hidden; margin-top: 0.55rem; }
+    .mini-fill { height: 100%; border-radius: 9999px; transition: width 0.35s ease; }
+
+    /* Filters */
+    .filter-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 0.95rem;
+      padding: 1rem 1.1rem;
+      margin-bottom: 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+    .filter-row { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; justify-content: space-between; }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+    .pill-btn {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      padding: 0.38rem 0.78rem;
+      border-radius: 9999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .pill-btn:hover { color: #fef08a; border-color: rgba(250, 204, 21, 0.45); }
+    .pill-btn.active { background: var(--gold); border-color: var(--gold-bright); color: #0b0f19; font-weight: 700; }
+
+    .controls-row { display: grid; grid-template-columns: minmax(0, 1.8fr) repeat(2, minmax(0, 1fr)) auto; gap: 0.65rem; align-items: center; }
+    .inp, .sel {
+      width: 100%;
+      background: var(--inset);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      border-radius: 0.55rem;
+      padding: 0.54rem 0.78rem;
+      font-size: 0.85rem;
+      font-family: inherit;
+    }
+    .inp:focus, .sel:focus { outline: none; border-color: var(--gold-bright); }
+    .btn-export {
+      background: rgba(6, 182, 212, 0.16);
+      border: 1px solid rgba(6, 182, 212, 0.5);
+      color: #67e8f9;
+      padding: 0.54rem 0.92rem;
+      border-radius: 0.55rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-export:hover { background: rgba(6, 182, 212, 0.28); }
+
+    /* Table */
+    .table-wrap {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 0.95rem;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.84rem; }
+    thead th {
+      text-align: left;
+      padding: 0.78rem 0.85rem;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.96);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 0.68rem 0.85rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.11);
+      vertical-align: middle;
+    }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
+    .asset-name { font-weight: 600; color: #f8fafc; }
+    .asset-sub { font-size: 0.72rem; color: var(--muted); font-family: "JetBrains Mono", monospace; }
+    .pack-path { font-family: "JetBrains Mono", monospace; font-size: 0.72rem; color: #cbd5e1; word-break: break-all; max-width: 260px; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      font-size: 0.71rem; font-weight: 700; padding: 0.2rem 0.55rem;
+      border-radius: 9999px; white-space: nowrap;
+    }
+    .b-complete { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
+    .b-pack { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.45); }
+    .b-nano { background: rgba(6, 182, 212, 0.18); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.45); }
+    .b-pending { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
+    .b-claimed { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.48); margin-left: 0.35rem; }
+
+    .game-tag { font-size: 0.72rem; font-weight: 700; padding: 0.16rem 0.48rem; border-radius: 0.38rem; white-space: nowrap; }
+    .gt-jak1 { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+    .gt-jak2 { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; }
+    .gt-jak3 { background: rgba(250, 204, 21, 0.16); color: #fef08a; }
+    .gt-jakx { background: rgba(249, 115, 22, 0.2); color: #fdba74; }
+    .gt-shared { background: rgba(6, 182, 212, 0.18); color: #67e8f9; }
+
+    .btn-claim {
+      display: inline-flex; align-items: center; gap: 0.28rem;
+      padding: 0.32rem 0.65rem; border-radius: 0.45rem;
+      background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a; font-size: 0.73rem; font-weight: 700; white-space: nowrap;
+    }
+    .btn-claim:hover { background: rgba(245, 158, 11, 0.28); }
+    .btn-done-link { font-size: 0.72rem; color: #6ee7b7; font-weight: 600; white-space: nowrap; }
+
+    .pager {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem;
+      margin: 1rem 0 2.5rem; font-size: 0.83rem; color: var(--muted);
+    }
+    .pager-btns { display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 1.5rem 0 2.2rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .empty-msg { padding: 2.2rem 1rem; text-align: center; color: var(--muted); }
+
+    @media (max-width: 1080px) {
+      .game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .controls-row { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 720px) {
+      .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .controls-row { grid-template-columns: 1fr; }
+      .brand-sub { display: none; }
+      .nav-link { padding: 0.35rem 0.5rem; font-size: 0.78rem; }
+    }
+    @media (max-width: 480px) {
+      .game-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body data-era="jak1">
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="index.html">
+        <svg width="30" height="30" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <ellipse cx="18" cy="18" rx="13" ry="15" fill="url(#orbG)" stroke="#fbbf24" stroke-width="1.6"/>
+          <path d="M9 14C13 11 23 11 27 14" stroke="#78350f" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M8.5 21C13 24 23 24 27.5 21" stroke="#78350f" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="18" cy="17.5" r="2.6" fill="#fef08a" opacity="0.85"/>
+          <defs>
+            <radialGradient id="orbG" cx="0.35" cy="0.3" r="0.8">
+              <stop offset="0%" stop-color="#fde047"/>
+              <stop offset="55%" stop-color="#d97706"/>
+              <stop offset="100%" stop-color="#78350f"/>
+            </radialGradient>
+          </defs>
+        </svg>
+        <div>
+          <span class="brand-title">Jak &amp; Daxter Remaster</span>
+          <span class="brand-sub">Live Asset &amp; Texture Tracker</span>
+        </div>
+      </a>
+      <div class="nav-right">
+        <a class="nav-link" href="index.html">← Home</a>
+        <a class="nav-link" href="index.html#contribute">Contribute</a>
+        <a class="nav-link" href="https://discord.gg/KAMjMDRhFu" target="_blank" rel="noopener noreferrer">Discord ↗</a>
+        <a class="nav-cta" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero-head">
+      <div class="eyebrow">Single Source of Truth • Zero Duplicate Work</div>
+      <h1>Asset &amp; Texture Upgrade Tracker</h1>
+      <p class="lead">
+        Live status of every character, boss, mob, vehicle, eye texture, and world texture pack across <strong>Jak 1</strong>, <strong>Jak II</strong>, <strong>Jak 3</strong>, and <strong>Jak X</strong>. Filter for <code>Pack Ready</code> items and click <strong>Claim / Submit</strong> to coordinate directly on GitHub Issues before starting.
+      </p>
+      <div class="meta-strip">
+        <span id="meta-updated">Loading tracker data…</span>
+        <span id="meta-claims">Checking active GitHub claims…</span>
+      </div>
+    </section>
+
+    <section class="summary-grid" aria-label="Overall Progress Summary">
+      <div class="stat-card">
+        <div class="stat-label">Total Tracked Entries</div>
+        <div class="stat-val" id="st-total">—</div>
+        <div class="stat-sub">Chars, mobs, bosses, meshes, eyes &amp; level packs</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Complete</div>
+        <div class="stat-val" style="color:#6ee7b7;" id="st-complete">—</div>
+        <div class="stat-sub" id="st-complete-pct">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Ready To Upgrade</div>
+        <div class="stat-val" style="color:#fcd34d;" id="st-ready">—</div>
+        <div class="stat-sub" id="st-nano-sub">Includes Nano Ready items</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">World PNGs Remaining</div>
+        <div class="stat-val" style="color:#67e8f9;" id="st-pngs">—</div>
+        <div class="stat-sub" id="st-pngs-done">—</div>
+      </div>
+    </section>
+
+    <section class="overall-bar-card">
+      <div class="bar-head">
+        <strong>Overall Character &amp; Mob Completion (All 4 Games)</strong>
+        <span class="font-mono" id="overall-char-label">—</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="overall-char-bar" style="width:0%;"></div>
+      </div>
+    </section>
+
+    <section class="game-grid" id="game-cards" aria-label="Per-game progress cards"></section>
+
+    <section class="filter-panel" aria-label="Filter tracker items">
+      <div class="filter-row">
+        <div class="pill-group" id="game-pills" role="group" aria-label="Filter by game">
+          <button class="pill-btn active" type="button" data-game="all">All Games</button>
+          <button class="pill-btn" type="button" data-game="jak1">Jak 1</button>
+          <button class="pill-btn" type="button" data-game="jak2">Jak II</button>
+          <button class="pill-btn" type="button" data-game="jak3">Jak 3</button>
+          <button class="pill-btn" type="button" data-game="jakx">Jak X</button>
+          <button class="pill-btn" type="button" data-game="shared">Shared</button>
+        </div>
+        <div style="font-size:0.82rem;color:var(--muted);" id="match-count">—</div>
+      </div>
+      <div class="controls-row">
+        <input id="search-input" class="inp" type="search" placeholder="Search by name, ID, level, or TextureUpgradePack path…" aria-label="Search assets" />
+        <select id="cat-select" class="sel" aria-label="Filter by category">
+          <option value="all">All Categories</option>
+          <option value="Hero">Hero</option>
+          <option value="Cast / NPC">Cast / NPC</option>
+          <option value="Boss">Boss</option>
+          <option value="Mob / Enemy">Mob / Enemy</option>
+          <option value="Vehicle / Mesh">Vehicle / Mesh</option>
+          <option value="Prop / Collectable">Prop / Collectable</option>
+          <option value="Foliage Mesh">Foliage Mesh</option>
+          <option value="Eyes">Eyes</option>
+          <option value="World Texture Pack">World Texture Pack</option>
+        </select>
+        <select id="status-select" class="sel" aria-label="Filter by status">
+          <option value="all">All Statuses</option>
+          <option value="outstanding">Outstanding (Pack Ready / Pending)</option>
+          <option value="Pack Ready">Pack Ready</option>
+          <option value="Nano Ready">Nano Ready</option>
+          <option value="Pending">Pending</option>
+          <option value="Complete">Complete</option>
+        </select>
+        <button id="export-csv-btn" class="btn-export" type="button">⬇ Export CSV</button>
+      </div>
+    </section>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Asset</th>
+            <th>Game</th>
+            <th>Category</th>
+            <th>Status</th>
+            <th>Details / Res</th>
+            <th>Pack Path</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="tracker-tbody">
+          <tr><td colspan="7" class="empty-msg">Loading upgrade tracker…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <div id="pager-info">Showing 0 items</div>
+      <div class="pager-btns">
+        <button class="pill-btn" id="btn-prev" type="button">← Prev</button>
+        <button class="pill-btn" id="btn-next" type="button">Next →</button>
+        <button class="pill-btn" id="btn-show-all" type="button">Show All</button>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:0.8rem;">
+      <span>Unofficial, non-commercial fan project. Data synced directly from <code>docs/assets/upgrade_tracker.json</code> (no stale spreadsheets!).</span>
+      <span><a href="index.html" style="color:#fcd34d;text-decoration:underline;">Back to Main Site</a></span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const REPO_URL = "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster";
+      const CLAIMS_API = "https://api.github.com/repos/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues?state=open&labels=asset-claim&per_page=100";
+      const PAGE_SIZE = 100;
+
+      const GAME_BAR_COLORS = {
+        jak1: "#10b981",
+        jak2: "#a855f7",
+        jak3: "#facc15",
+        jakx: "#f97316",
+        shared: "#06b6d4"
+      };
+
+      const state = {
+        data: null,
+        items: [],
+        filtered: [],
+        game: "all",
+        category: "all",
+        status: "all",
+        search: "",
+        page: 1,
+        showAll: false,
+        claimsById: new Map()
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function el(tag, attrs, children) {
+        const node = document.createElement(tag);
+        if (attrs) {
+          Object.entries(attrs).forEach(([k, v]) => {
+            if (k === "className") node.className = v;
+            else if (k === "textContent") node.textContent = v;
+            else if (k.startsWith("data-")) node.setAttribute(k, v);
+            else node.setAttribute(k, v);
+          });
+        }
+        if (Array.isArray(children)) {
+          children.forEach((ch) => { if (ch) node.appendChild(ch); });
+        }
+        return node;
+      }
+
+      function applyEraTheme(gameKey) {
+        if (gameKey === "jak2" || gameKey === "jak3" || gameKey === "jakx") {
+          document.body.setAttribute("data-era", gameKey);
+        } else {
+          document.body.setAttribute("data-era", "jak1");
+        }
+      }
+
+      function formatPct(done, total) {
+        if (!total) return "0%";
+        return Math.round((done / total) * 100) + "%";
+      }
+
+      function renderSummary(summary) {
+        $("st-total").textContent = summary.total_items.toLocaleString();
+        $("st-complete").textContent = summary.complete.toLocaleString();
+        $("st-complete-pct").textContent = formatPct(summary.complete, summary.total_items) + " of tracked entries";
+        $("st-ready").textContent = (summary.pack_ready + summary.nano_ready + summary.pending).toLocaleString();
+        $("st-nano-sub").textContent = `${summary.pack_ready.toLocaleString()} Pack Ready • ${summary.nano_ready.toLocaleString()} Nano Ready`;
+        $("st-pngs").textContent = summary.world_pngs_remaining.toLocaleString();
+        $("st-pngs-done").textContent = `${summary.world_pngs_complete.toLocaleString()} PNGs already upscaled`;
+
+        let charsDone = 0;
+        let charsTotal = 0;
+        Object.values(summary.by_game).forEach((g) => {
+          charsDone += g.chars_complete;
+          charsTotal += g.chars_total;
+        });
+        const pct = charsTotal ? Math.round((charsDone / charsTotal) * 100) : 0;
+        $("overall-char-label").textContent = `${charsDone} / ${charsTotal} complete (${pct}%)`;
+        $("overall-char-bar").style.width = `${pct}%`;
+
+        const cardsHost = $("game-cards");
+        cardsHost.innerHTML = "";
+        ["jak1", "jak2", "jak3", "jakx", "shared"].forEach((gk) => {
+          const g = summary.by_game[gk];
+          if (!g) return;
+          const pctVal = g.chars_total ? Math.round((g.chars_complete / g.chars_total) * 100) : (g.eyes_total ? Math.round((g.eyes_complete / g.eyes_total) * 100) : 0);
+          const card = el("button", {
+            type: "button",
+            className: "game-card" + (state.game === gk ? " active" : ""),
+            "data-card-game": gk
+          });
+          card.appendChild(el("div", { className: "gc-head" }, [
+            el("span", { className: "gc-title", textContent: g.label }),
+            el("span", { className: "gc-badge", textContent: `${g.outstanding_items} left` })
+          ]));
+          if (g.chars_total > 0) {
+            card.appendChild(el("div", { className: "gc-metric" }, [
+              el("span", { textContent: "Chars & Mobs" }),
+              el("strong", { textContent: `${g.chars_complete}/${g.chars_total}` })
+            ]));
+          } else if (g.eyes_total > 0) {
+            card.appendChild(el("div", { className: "gc-metric" }, [
+              el("span", { textContent: "Eye Textures" }),
+              el("strong", { textContent: `${g.eyes_complete}/${g.eyes_total}` })
+            ]));
+          }
+          if (g.world_packs_total > 0) {
+            card.appendChild(el("div", { className: "gc-metric" }, [
+              el("span", { textContent: "World PNGs Left" }),
+              el("strong", { textContent: g.world_pngs_remaining.toLocaleString() })
+            ]));
+          } else if (g.meshes_total > 0) {
+            card.appendChild(el("div", { className: "gc-metric" }, [
+              el("span", { textContent: "Meshes Done" }),
+              el("strong", { textContent: `${g.meshes_complete}/${g.meshes_total}` })
+            ]));
+          }
+          const track = el("div", { className: "mini-track" });
+          const fill = el("div", { className: "mini-fill" });
+          fill.style.width = `${pctVal}%`;
+          fill.style.background = GAME_BAR_COLORS[gk] || "#10b981";
+          track.appendChild(fill);
+          card.appendChild(track);
+
+          card.addEventListener("click", () => {
+            setGameFilter(state.game === gk ? "all" : gk);
+          });
+          cardsHost.appendChild(card);
+        });
+      }
+
+      function buildClaimUrl(item) {
+        const gameLabelMap = { jak1: "jak1", jak2: "jak2", jak3: "jak3", jakx: "jakx" };
+        const labels = ["textures", "asset-claim", "triage-needed"];
+        if (gameLabelMap[item.game_key]) labels.push(gameLabelMap[item.game_key]);
+        const title = `[Asset Claim] ${item.game} — ${item.name} (${item.id})`;
+        const body = [
+          `### Asset Claim / Upgrade Submission`,
+          `- **Asset ID:** \`${item.id}\``,
+          `- **Game:** ${item.game}`,
+          `- **Category:** ${item.category}`,
+          `- **Name:** ${item.name}`,
+          `- **Current Status:** ${item.status}`,
+          `- **Pack Path:** \`${item.pack_path}\``,
+          ``,
+          `I'm claiming this asset to upgrade its textures (or attaching a completed submission link below).`,
+          ``,
+          `- [ ] I have checked CONTRIBUTING.md / CONTRIBUTOR_AGREEMENT.md`,
+          `- [ ] Filenames and alpha channels match the originals`,
+        ].join("\n");
+        const q = new URLSearchParams({
+          labels: labels.join(","),
+          title,
+          body
+        });
+        return `${REPO_URL}/issues/new?${q.toString()}`;
+      }
+
+      function statusBadgeClass(status) {
+        if (status === "Complete") return "badge b-complete";
+        if (status === "Nano Ready") return "badge b-nano";
+        if (status === "Pack Ready") return "badge b-pack";
+        return "badge b-pending";
+      }
+
+      function renderTable() {
+        const tbody = $("tracker-tbody");
+        tbody.innerHTML = "";
+        const total = state.filtered.length;
+        $("match-count").textContent = `${total.toLocaleString()} matching ${total === 1 ? "item" : "items"}`;
+
+        if (total === 0) {
+          const tr = el("tr");
+          tr.appendChild(el("td", { colspan: "7", className: "empty-msg", textContent: "No assets match the current filters." }));
+          tbody.appendChild(tr);
+          $("pager-info").textContent = "Showing 0 items";
+          $("btn-prev").disabled = true;
+          $("btn-next").disabled = true;
+          return;
+        }
+
+        const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+        if (state.page > totalPages) state.page = totalPages;
+        const start = state.showAll ? 0 : (state.page - 1) * PAGE_SIZE;
+        const end = state.showAll ? total : Math.min(total, start + PAGE_SIZE);
+        const slice = state.filtered.slice(start, end);
+
+        const frag = document.createDocumentFragment();
+        slice.forEach((item) => {
+          const tr = el("tr");
+
+          const nameCell = el("td");
+          nameCell.appendChild(el("div", { className: "asset-name", textContent: item.name }));
+          nameCell.appendChild(el("div", { className: "asset-sub", textContent: item.id }));
+          tr.appendChild(nameCell);
+
+          const gameCell = el("td");
+          gameCell.appendChild(el("span", { className: `game-tag gt-${item.game_key}`, textContent: item.game }));
+          tr.appendChild(gameCell);
+
+          tr.appendChild(el("td", { textContent: item.category }));
+
+          const statusCell = el("td");
+          statusCell.appendChild(el("span", { className: statusBadgeClass(item.status), textContent: item.status }));
+          const claim = state.claimsById.get(item.id);
+          if (claim) {
+            const cb = el("a", {
+              className: "badge b-claimed",
+              href: claim.url,
+              target: "_blank",
+              rel: "noopener noreferrer",
+              textContent: `Claimed by @${claim.user}`
+            });
+            statusCell.appendChild(cb);
+          }
+          tr.appendChild(statusCell);
+
+          const detailCell = el("td");
+          detailCell.appendChild(el("div", { textContent: item.resolution || "—" }));
+          if (item.notes) {
+            const note = el("div", { textContent: item.notes });
+            note.style.fontSize = "0.72rem";
+            note.style.color = "#94a3b8";
+            note.style.maxWidth = "210px";
+            detailCell.appendChild(note);
+          }
+          tr.appendChild(detailCell);
+
+          tr.appendChild(el("td", { className: "pack-path", textContent: item.pack_path }));
+
+          const actCell = el("td");
+          if (item.status === "Complete") {
+            actCell.appendChild(el("span", { className: "btn-done-link", textContent: "✓ Done" }));
+          } else {
+            actCell.appendChild(el("a", {
+              className: "btn-claim",
+              href: buildClaimUrl(item),
+              target: "_blank",
+              rel: "noopener noreferrer",
+              textContent: "Claim / Submit ↗"
+            }));
+          }
+          tr.appendChild(actCell);
+
+          frag.appendChild(tr);
+        });
+
+        tbody.appendChild(frag);
+        $("pager-info").textContent = state.showAll
+          ? `Showing all ${total.toLocaleString()} items`
+          : `Showing ${(start + 1).toLocaleString()}–${end.toLocaleString()} of ${total.toLocaleString()} (Page ${state.page}/${totalPages})`;
+        $("btn-prev").disabled = state.showAll || state.page <= 1;
+        $("btn-next").disabled = state.showAll || state.page >= totalPages;
+        $("btn-show-all").textContent = state.showAll ? "Paginate (100)" : "Show All";
+      }
+
+      function applyFilters() {
+        const q = state.search.trim().toLowerCase();
+        state.filtered = state.items.filter((it) => {
+          if (state.game !== "all" && it.game_key !== state.game) return false;
+          if (state.category !== "all" && it.category !== state.category) return false;
+          if (state.status === "outstanding" && it.status === "Complete") return false;
+          if (state.status !== "all" && state.status !== "outstanding" && it.status !== state.status) return false;
+          if (q) {
+            const hay = `${it.name} ${it.id} ${it.game} ${it.category} ${it.pack_path} ${it.notes}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+        state.page = 1;
+        renderTable();
+      }
+
+      function setGameFilter(gk) {
+        state.game = gk;
+        applyEraTheme(gk);
+        document.querySelectorAll("#game-pills .pill-btn").forEach((b) => {
+          b.classList.toggle("active", b.getAttribute("data-game") === gk);
+        });
+        document.querySelectorAll("#game-cards .game-card").forEach((c) => {
+          c.classList.toggle("active", c.getAttribute("data-card-game") === gk);
+        });
+        applyFilters();
+      }
+
+      function exportCsv() {
+        const headers = ["ID", "Name", "Game", "Category", "Type", "Status", "Resolution / Count", "Texture Count", "Pack Path", "Notes"];
+        const esc = (v) => {
+          const s = String(v ?? "");
+          return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        };
+        const lines = [headers.join(",")];
+        state.filtered.forEach((it) => {
+          lines.push([
+            it.id, it.name, it.game, it.category, it.asset_type,
+            it.status, it.resolution, it.texture_count, it.pack_path, it.notes
+          ].map(esc).join(","));
+        });
+        const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `jak_upgrade_tracker_${state.game}_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      async function loadClaims() {
+        try {
+          const res = await fetch(CLAIMS_API, { headers: { Accept: "application/vnd.github+json" } });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const issues = await res.json();
+          let count = 0;
+          issues.forEach((iss) => {
+            const text = `${iss.title || ""}\n${iss.body || ""}`;
+            const m = text.match(/((?:jak1|jak2|jak3|jakx|shared):[a-z0-9_:.-]+)/i);
+            if (m && iss.user && iss.user.login) {
+              state.claimsById.set(m[1], { user: iss.user.login, url: iss.html_url });
+              count += 1;
+            }
+          });
+          $("meta-claims").textContent = count > 0
+            ? `${count} active GitHub claim${count === 1 ? "" : "s"} synced live`
+            : "0 open GitHub asset claims";
+          if (state.items.length) renderTable();
+        } catch (_err) {
+          $("meta-claims").textContent = "Live GitHub claims unavailable (rate limit or offline)";
+        }
+      }
+
+      async function init() {
+        document.querySelectorAll("#game-pills .pill-btn").forEach((btn) => {
+          btn.addEventListener("click", () => setGameFilter(btn.getAttribute("data-game")));
+        });
+        $("cat-select").addEventListener("change", (e) => { state.category = e.target.value; applyFilters(); });
+        $("status-select").addEventListener("change", (e) => { state.status = e.target.value; applyFilters(); });
+        $("search-input").addEventListener("input", (e) => { state.search = e.target.value; applyFilters(); });
+        $("export-csv-btn").addEventListener("click", exportCsv);
+        $("btn-prev").addEventListener("click", () => { if (state.page > 1) { state.page -= 1; renderTable(); window.scrollTo({ top: 380, behavior: "smooth" }); } });
+        $("btn-next").addEventListener("click", () => { state.page += 1; renderTable(); window.scrollTo({ top: 380, behavior: "smooth" }); });
+        $("btn-show-all").addEventListener("click", () => { state.showAll = !state.showAll; renderTable(); });
+
+        try {
+          const res = await fetch("./assets/upgrade_tracker.json", { cache: "no-store" });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          state.data = data;
+          state.items = data.items || [];
+          $("meta-updated").textContent = `Updated: ${data.generated_at ? data.generated_at.replace("T", " ").replace("Z", " UTC") : "latest"}`;
+          renderSummary(data.summary);
+          applyFilters();
+        } catch (err) {
+          $("meta-updated").textContent = "Failed to load upgrade_tracker.json";
+          const tbody = $("tracker-tbody");
+          tbody.innerHTML = "";
+          const tr = el("tr");
+          tr.appendChild(el("td", { colspan: "7", className: "empty-msg", textContent: `Unable to load ./assets/upgrade_tracker.json (${err.message}).` }));
+          tbody.appendChild(tr);
+        }
+
+        loadClaims();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

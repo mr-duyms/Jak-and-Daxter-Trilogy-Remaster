@@ -20,7 +20,9 @@ if str(TOOLS_DIR) not in sys.path:
 
 from tone_match_and_bake_pbr import bake_normal_and_roughness
 
-TOOL_DIR = REPO_ROOT / "JakTextureTool"
+from texture_pack_paths import JAK1_OUTFIT_TOOL_DIR
+
+TOOL_DIR = JAK1_OUTFIT_TOOL_DIR
 EDIT_DIR = TOOL_DIR / "04_Put_Reimagined_Textures_Here"
 ORIG_DIR = TOOL_DIR / "01_Original_Jak_Textures"
 RAW_CHAR_TEX = REPO_ROOT / "JakHybridUE" / "RawAssets" / "Textures" / "JakUpgraded"

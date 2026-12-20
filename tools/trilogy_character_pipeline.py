@@ -36,6 +36,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import character_nano_pipeline as cnp  # noqa: E402
+from texture_pack_paths import JAK2_CHARS_DIR, JAK3_CHARS_DIR  # noqa: E402
 
 try:
     import numpy as np
@@ -61,6 +62,8 @@ class TrilogyCharExtra:
     model_key: str  # OpenGOAL MercActor name without -lod0
     hide_mats: tuple[str, ...] = ()
     hide_bones: tuple[str, ...] = ()
+    hide_mat_bone_islands: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    eye_tex_right: str = ""
     eco_variant: str = "normal"  # normal | dark | light
     forward_override: tuple[float, float, float] | None = None
 
@@ -68,7 +71,7 @@ class TrilogyCharExtra:
 GAME_CFG = {
     "jak2": {
         "title": "Jak II",
-        "out_root": REPO_ROOT / "JakTextureTool" / "CharacterNanoPipeline_Jak2",
+        "out_root": JAK2_CHARS_DIR,
         "hybrid_raw": RAW_DIR / "Textures" / "CharacterHybrid_Jak2",
         "raw_sub": "Jak2/MercActors",
         "ue_root": "/Game/Jak2/MercActors",
@@ -77,7 +80,7 @@ GAME_CFG = {
     },
     "jak3": {
         "title": "Jak 3",
-        "out_root": REPO_ROOT / "JakTextureTool" / "CharacterNanoPipeline_Jak3",
+        "out_root": JAK3_CHARS_DIR,
         "hybrid_raw": RAW_DIR / "Textures" / "CharacterHybrid_Jak3",
         "raw_sub": "Jak3/MercActors",
         "ue_root": "/Game/Jak3/MercActors",
@@ -107,8 +110,10 @@ def _spec(
     model_key: str | None = None,
     category: str = "npc",
     eye_tex: str = "",
+    eye_tex_right: str = "",
     hide_mats: tuple[str, ...] = (),
     hide_bones: tuple[str, ...] = (),
+    hide_mat_bone_islands: tuple[tuple[str, tuple[str, ...]], ...] = (),
     eco_variant: str = "normal",
     forward_override: tuple[float, float, float] | None = None,
     capture_pose: dict | None = None,
@@ -138,6 +143,8 @@ def _spec(
         model_key=mkey,
         hide_mats=hide_mats,
         hide_bones=hide_bones,
+        hide_mat_bone_islands=hide_mat_bone_islands,
+        eye_tex_right=eye_tex_right,
         eco_variant=eco_variant,
         forward_override=forward_override,
     )
@@ -168,7 +175,7 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
         add(_spec(
             "jak2", "jakb-dark", "Jak — Dark Form (Horned)",
             "pale spectral lavender-grey skin with faint glowing violet markings, frosted silver-white hair tips darkening to indigo at the roots, curved obsidian-violet brow horns, dark charcoal tunic and boots, crimson sash, and sharp dark clawed fingertips",
-            model_key="jakb", category="hero", eye_tex="", hide_mats=(), eco_variant="dark",
+            model_key="jakb", category="hero", eye_tex="darkjak_eye.png", hide_mats=(), eco_variant="dark",
         ))
         add(_spec(
             "jak2", "jak-highres", "Jak (High-Res Cutscene)",
@@ -183,7 +190,7 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
         add(_spec(
             "jak2", "darkjak-highres", "Dark Jak (High-Res Form)",
             "pale lavender-grey skin with glowing violet energy veins, frosted white-tipped hair, obsidian brow horns, dark charcoal tattered tunic and sash, and glossy obsidian bracers",
-            model_key="darkjak-highres", category="hero", eye_tex="", hide_mats=(), eco_variant="dark",
+            model_key="darkjak-highres", category="hero", eye_tex="darkjak_eye.png", hide_mats=(), eco_variant="dark",
         ))
         add(_spec(
             "jak2", "jakone-highres", "Young Jak (Classic Outfit)",
@@ -205,7 +212,11 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
             "jak2", "keira-highres", "Keira (High-Res)",
             "stylized warm skin, sculpted teal-green hair with headband, cropped mechanic jacket, fitted trousers, stitched leather belt and sandals, and translucent brass goggles",
             model_key="keira-highres", category="npc", eye_tex="04_keira_eye.png",
-            hide_mats=("torch", "keira-mask"),
+            hide_mats=("torch", "keira-mask", "keira-maskbolt"),
+            hide_bones=("maskstrap", "mask", "torch"),
+            hide_mat_bone_islands=(
+                ("keira-blackstrap", ("ltopstrap", "ltopstrap2", "rtopstrap", "rtopstrap2", "lbotstrap", "lbotstrap2", "rbotstrap", "rbotstrap2")),
+            ),
         ))
         add(_spec(
             "jak2", "samos-highres", "Samos the Sage (High-Res)",
@@ -221,17 +232,17 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
         add(_spec(
             "jak2", "ashelin-highres", "Ashelin Praxis",
             "tanned skin shading, swept auburn-red bob hair, crimson-and-gold commander vest armor, fitted dark utility trousers, leather holster belt, and polished metal shoulder plates",
-            model_key="ashelin-highres", category="npc", eye_tex="", hide_mats=("gunbarrel",), hide_bones=("gun",),
+            model_key="ashelin-highres", category="npc", eye_tex="ashelin_eye.png", hide_mats=("gunbarrel",), hide_bones=("gun",),
         ))
         add(_spec(
             "jak2", "torn-highres", "Torn",
             "scarred fair skin, slicked dark ponytail, rugged olive-drab underground commander coat with metallic clasps, leather chest harness, utility boots, and dark trousers",
-            model_key="torn-highres", category="npc", eye_tex="", hide_mats=("gunbarrel",), hide_bones=("gun",),
+            model_key="torn-highres", category="npc", eye_tex="torn_eye.png", hide_mats=("gunbarrel",), hide_bones=("gun",),
         ))
         add(_spec(
             "jak2", "kor-highres", "Kor (Elder)",
             "deeply lined weathered elder skin, tall braided white beard and brows, patched brown hermit cloak, woven scarf, and carved wooden beads",
-            model_key="kor-highres", category="npc", eye_tex="",
+            model_key="kor-highres", category="npc", eye_tex="kor_eye.png",
         ))
         add(_spec(
             "jak2", "metalkor-highres", "Metal Kor (Insectoid Boss)",
@@ -241,27 +252,27 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
         add(_spec(
             "jak2", "krew-highres", "Krew",
             "pale stylized skin, round shaded spectacles, tailored velvet crime-boss coat with gold filigree trim, plump collared vest, and hovering leather-cushioned chair shell",
-            model_key="krew-highres", category="boss", eye_tex="",
+            model_key="krew-highres", category="boss", eye_tex="krew_eye_left.png", eye_tex_right="krew_eye_right.png",
         ))
         add(_spec(
             "jak2", "baron-highres", "Baron Praxis",
             "scarred battle-hardened skin, angular beard, gleaming crimson-and-steel Baron fortress armor plating with gold trim, heavy mechanized prosthetic gauntlet, and tailored cape",
-            model_key="baron-highres", category="boss", eye_tex="", forward_override=(0.0, -1.0, 0.0),
+            model_key="baron-highres", category="boss", eye_tex="baron_eye.png", forward_override=(0.0, -1.0, 0.0),
         ))
         add(_spec(
             "jak2", "errol-highres", "Erol (Commander)",
             "sleek silver-and-crimson racer captain armor plates, sculpted white hair, visor helmet accents, and dark fitted flight suit",
-            model_key="errol-highres", category="npc", eye_tex="", hide_mats=("gunbarrel", "gunhandle"), hide_bones=("gun",),
+            model_key="errol-highres", category="npc", eye_tex="errol_eye.png", hide_mats=("gunbarrel", "gunhandle"), hide_bones=("gun",),
         ))
         add(_spec(
             "jak2", "sig-highres", "Sig",
             "broad-shouldered dark-skinned wastelander hunter shading, spiked mohawk, heavy brass-and-leather utility vest, studded bracers, and rugged boots",
-            model_key="sig-highres", category="npc", eye_tex="", hide_mats=("sig-gun", "charhold"), hide_bones=("gun",),
+            model_key="sig-highres", category="npc", eye_tex="sig_eye.png", hide_mats=("sig-gun", "charhold"), hide_bones=("gun",),
         ))
         add(_spec(
             "jak2", "tess-highres", "Tess",
             "expressive stylized skin, voluminous copper-blonde curled hair, stylish cream-and-plum city blouse, pleated skirt, leather boots, and metallic accessories",
-            model_key="tess-highres", category="npc", eye_tex="",
+            model_key="tess-highres", category="npc", eye_tex="tess_eye.png",
         ))
         add(_spec(
             "jak2", "vin", "Vin",
@@ -271,27 +282,27 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
         add(_spec(
             "jak2", "brutter-highres", "Brutter (Lurker Leader)",
             "textured turquoise-purple scaly hide shading, heavy leather harness straps, bronze shoulder rings, tufted mane, and ragged cloth wraps",
-            model_key="brutter-highres", category="npc", eye_tex="",
+            model_key="brutter-highres", category="npc", eye_tex="brutter_eye.png",
         ))
         add(_spec(
             "jak2", "onin-highres", "Onin",
             "ancient wrinkled fortune-teller skin, ornate ceremonial headdress with dangling amber beads, layered emerald-and-gold mystic robes, and embroidered sash",
-            model_key="onin-highres", category="npc", eye_tex="",
+            model_key="onin-highres", category="npc", eye_tex="onin_eye.png",
         ))
         add(_spec(
             "jak2", "pecker-highres", "Pecker",
             "vibrant tropical macaw plumage in scarlet red, cobalt blue, and golden yellow feathers, expressive white cheek patch, curved keratin beak, and clawed toes",
-            model_key="pecker-highres", category="npc", eye_tex="",
+            model_key="pecker-highres", category="npc", eye_tex="pecker_eye.png",
         ))
         add(_spec(
             "jak2", "kid-highres", "The Kid",
             "youthful fair skin, neat brown hair, regal oversized emerald-and-gold royal jacket sleeve, brass buttons, and neat boots",
-            model_key="kid-highres", category="npc", eye_tex="",
+            model_key="kid-highres", category="npc", eye_tex="kid_eye.png",
         ))
         add(_spec(
             "jak2", "crocadog-highres", "Croca-Dog",
             "glossy emerald crocodile-puppy scales, cream underbelly scales, leather collar studs, and expressive snout nostrils",
-            model_key="crocadog-highres", category="mob", eye_tex="",
+            model_key="crocadog-highres", category="mob", eye_tex="crocadog_eye.png",
         ))
         add(_spec(
             "jak2", "crimson-guard-highres", "Crimson Guard Trooper",
@@ -306,6 +317,60 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
             "painted riveted orange-and-steel miniature mechanical toy casing with brushed copper joints and cartoon painted markings",
             model_key="mecha-daxter", category="mob", eye_tex="", front_cam_dist=2.4,
         ))
+        # Jak II Metal Heads & Creatures (27)
+        add(_spec("jak2", "grunt", "Metal Head Grunt", "armored bronze-brown chitinous carapace, spiky purple crest plates, glowing amber visor eyes, sinewy grey-olive skin, and dark metallic claws", model_key="grunt", category="mob"))
+        add(_spec("jak2", "flitter", "Metal Head Flitter", "compact insectoid dark-violet chitin shell, translucent amber wing membranes, glowing yellow eyes, and articulated bronze-grey legs", model_key="flitter", category="mob"))
+        add(_spec("jak2", "hopper", "Metal Head Hopper", "agile lime-olive armored hide, horned magenta-violet head crest, coiled muscular hind legs, and glowing amber eye lenses", model_key="hopper", category="mob"))
+        add(_spec("jak2", "grenadier", "Metal Head Grenadier", "bulky slate-purple armored carapace, glowing lime-green dorsal sac, heavy clawed forearms, and riveted bronze skull plate", model_key="grenadier", category="mob"))
+        add(_spec("jak2", "juicer", "Metal Head Juicer", "hunched dark-indigo armored torso, glowing translucent amber energy tank on back, pale fleshy ridges, and bronze limb guards", model_key="juicer", category="mob"))
+        add(_spec("jak2", "mantis", "Metal Head Mantis", "sleek emerald-and-bronze segmented exoskeleton, curved iridescent scythe forearms, faceted golden eyes, and sharp dark chitin ridges", model_key="mantis", category="mob"))
+        add(_spec("jak2", "centurion", "Metal Head Centurion", "heavy obsidian-and-violet plated armor torso, gilded spiked pauldrons, glowing emerald chest core, and scarred grey-green skin", model_key="centurion", category="mob"))
+        add(_spec("jak2", "metalmonk", "Metal Head Monk", "tall gaunt plum-grey skeletal creature wearing tattered burgundy robes, glowing amber skull crest, and dark bronze shackles", model_key="metalmonk", category="mob"))
+        add(_spec("jak2", "predator", "Metal Head Predator", "sinister charcoal-violet stealth carapace, elongated horned crest, glowing crimson eyes, and lean agile clawed limbs", model_key="predator", category="mob", hide_mats=("common-white",)))
+        add(_spec("jak2", "amphibian", "Metal Head Amphibian", "slick teal-green amphibious scaly hide, webbed bronze-tipped claws, luminous yellow throat markings, and curved dorsal fins", model_key="amphibian", category="mob"))
+        add(_spec("jak2", "fodder", "Metal Head Fodder", "small wiry dark-olive shelled creature, oversized crested skull plate, mottled amber spots, and clawed feet", model_key="fodder", category="mob"))
+        add(_spec("jak2", "mammoth", "Metal Head Mammoth", "massive weathered charcoal-brown armored hide, curved bone-ivory tusks, thick bronze brow plates, and glowing amber eyes", model_key="mammoth", category="mob"))
+        add(_spec("jak2", "rhino", "Wasteland Rhino Creature", "thick pebbled ochre-slate armored hide, heavy weathered ivory nose horn, dark leathery folds, and bronze ridge plates", model_key="rhino", category="mob"))
+        add(_spec("jak2", "wasp", "Metal Head Wasp", "striped obsidian-and-amber armored thorax, iridescent translucent wings, sharp bronze stinger tail, and faceted glowing eyes", model_key="wasp", category="mob"))
+        add(_spec("jak2", "flamer", "Hover Flamer Unit", "sleek hovering crimson-and-gunmetal mechanical chassis, glowing orange thermal vents, riveted steel hull, and dark glass optic", model_key="flamer", category="mob"))
+        add(_spec("jak2", "hosehead", "Sewer Hosehead", "industrial dark-teal rubberized aquatic hide, coiled flexible breathing tubes, weathered brass collar, and glowing cyan eyes", model_key="hosehead", category="mob"))
+        add(_spec("jak2", "centipede", "Underground Centipede", "glossy segmented chestnut-and-violet chitin armor rings, rows of nimble metallic legs, curved mandibles, and glowing amber eyes", model_key="centipede", category="mob"))
+        add(_spec("jak2", "jellyfish", "Bioluminescent Jellyfish", "translucent electric-cyan and soft violet gelatinous bell dome, glowing bioluminescent ribs, and trailing luminous tendrils", model_key="jellyfish", category="mob"))
+        add(_spec("jak2", "monster-frog", "Cavern Spined Frog", "mottled mossy-emerald warty amphibian skin, pale cream belly, bright amber dorsal spots, and glowing golden eyes", model_key="monster-frog", category="mob"))
+        add(_spec("jak2", "flying-spider", "Nest Flying Spider", "glossy dark-plum armored abdomen, translucent veined membrane wings, metallic bronze legs, and cluster of glowing amber eyes", model_key="flying-spider", category="mob"))
+        add(_spec("jak2", "tomb-baby-spider", "Tomb Spiderling", "compact dark-bronze chitin body, subtle dusty tan markings, spindly articulated legs, and bright amber eye beads", model_key="tomb-baby-spider", category="mob"))
+        add(_spec("jak2", "tomb-beetle", "Tomb Scarab Beetle", "metallic iridescent emerald-gold domed shell, carved stone-dust edge wear, dark bronze legs, and glossy obsidian head", model_key="tomb-beetle", category="mob"))
+        add(_spec("jak2", "tomb-boulder-spider", "Tomb Boulder Spider", "weathered sandstone-textured carapace disguised as ancient carved rock, dark crevices, and segmented amber-eyed legs", model_key="tomb-boulder-spider", category="mob"))
+        add(_spec("jak2", "pegasus", "Forest Pegasus", "graceful pearlescent ivory-and-slate feathered wings, sleek cream equine coat, silver-blue mane, and warm amber hoof highlights", model_key="pegasus", category="mob"))
+        add(_spec("jak2", "yakow", "Haven Yakow", "shaggy russet-brown tufted fur coat, thick curved bone horns, cream snout, and worn leather village harness", model_key="yakow", category="mob"))
+        add(_spec("jak2", "babak", "Jungle Babak", "wiry olive-tan primitive creature with painted tribal markings, leather loin wraps, carved bone beads, and bright amber eyes", model_key="babak", category="mob"))
+        add(_spec("jak2", "dig-balloon-lurker", "Dig Balloon Pilot", "weathered slate-green scaly creature in aviator leather goggles, stitched patched canvas vest, and brass buckle straps", model_key="dig-balloon-lurker", category="mob"))
+        # Jak II Krimson Guard Units, Bots & Turrets (14)
+        add(_spec("jak2", "crimson-guard-hover", "Crimson Guard Hover Trooper", "glossy crimson-and-gunmetal flying armor suit, sleek turbine jetpack with blue exhaust vents, and darkened visor helmet", model_key="crimson-guard-hover", category="mob"))
+        add(_spec("jak2", "roboguard", "Krimson Roboguard", "heavy industrial brushed-steel and crimson painted combat android chassis, glowing amber optic band, and hydraulic joints", model_key="roboguard", category="mob"))
+        add(_spec("jak2", "bombbot", "Krimson Bomb Bot", "spherical riveted charcoal-and-crimson mechanical walker, four sturdy articulated tripod legs, glowing red sensor beacon, and hazard stripes", model_key="bombbot", category="mob"))
+        add(_spec("jak2", "spydroid", "Krimson Spydroid", "compact glossy red-and-silver four-legged reconnaissance drone, domed glass sensor lens, and brushed aluminum legs", model_key="spydroid", category="mob"))
+        add(_spec("jak2", "spyder", "Industrial Spyder Bot", "angular weathered steel-and-ochre mechanical arachnid frame, glowing amber optical eye, and dark hydraulic struts", model_key="spyder", category="mob", hide_mats=("common-white",)))
+        add(_spec("jak2", "ginsu", "Drill Platform Ginsu", "compact spinning crimson-and-steel rotary drone, brushed titanium blade fins, riveted hazard housing, and glowing amber core", model_key="ginsu", category="mob"))
+        add(_spec("jak2", "rapid-gunner", "Ruins Rapid Mechanical Unit", "heavy weathered olive-iron tripod emplacement, riveted brass shield plates, coiled power cables, and glowing amber lens", model_key="rapid-gunner", category="mob"))
+        add(_spec("jak2", "shield-gunner", "Shielded Trooper Unit", "lacquered crimson-and-steel armored frame carrying a tall translucent cyan energy barrier plate with brushed metal trim", model_key="shield-gunner", category="mob"))
+        add(_spec("jak2", "fort-robotank", "Fortress Robotank", "heavy armored crimson-and-slate tracked mechanical vehicle, riveted steel hull plates, amber floodlights, and hazard markings", model_key="fort-robotank", category="mob"))
+        add(_spec("jak2", "fort-turret", "Fortress Auto-Emplacement", "compact riveted dark-steel rotating housing, brushed brass collars, crimson painted stripe markings, and glowing red sensor lens", model_key="fort-turret", category="mob"))
+        add(_spec("jak2", "sew-gunturret", "Sewer Auto-Emplacement", "weathered damp bronze-and-iron mechanical dome, oxidized verdigris patina, yellow hazard trim, and bright red optic light", model_key="sew-gunturret", category="mob"))
+        add(_spec("jak2", "pal-gun-turret", "Palace Security Emplacement", "sleek ivory-and-crimson lacquered security dome, polished brass bezel trim, and glowing ruby sensor eye", model_key="pal-gun-turret", category="mob"))
+        add(_spec("jak2", "cty-guard-turret", "City Security Emplacement", "cylindrical brushed-steel and crimson urban security tower, yellow warning bands, and glowing amber optic lens", model_key="cty-guard-turret", category="mob"))
+        add(_spec("jak2", "gun-buoy", "Aquatic Security Buoy", "weathered painted orange-and-steel floating beacon hull, barnacle-flecked dark base, riveted metal dome, and glowing beacon light", model_key="gun-buoy", category="mob"))
+        # Jak II Bosses (5)
+        add(_spec("jak2", "baron-pod", "Baron Praxis Armored Pod", "heavy ornate crimson-and-gold imperial hover cockpit, riveted gunmetal stabilizer fins, glowing amber energy coils, and tinted glass canopy", model_key="baron-pod", category="boss"))
+        add(_spec("jak2", "widow", "Tomb Spider Mech", "towering weathered crimson-and-brass arachnid mechanical walker, articulated dark-iron legs, glowing amber furnace core, and ornate imperial trim", model_key="widow", category="boss"))
+        add(_spec("jak2", "squid", "Palace Squid Mech", "massive gilded bronze-and-crimson biomechanical octopus machine, flexible ribbed metallic tentacles, glowing cyan visor dome, and riveted plating", model_key="squid", category="boss", hide_mats=("common-white",)))
+        add(_spec("jak2", "krew-clone", "Krew Hover Suit", "bulky glossy ivory-and-brass luxury hover apparatus, weathered crimson velvet cushions, pale stylized skin, and gleaming gold gauges", model_key="krew-clone", category="boss"))
+        add(_spec("jak2", "drill-barons-ship", "Baron Drill Command Ship", "massive industrial crimson-and-gunmetal aerial dreadnought hull, glowing orange thruster turbines, riveted armor panels, and brass insignia", model_key="drill-barons-ship", category="boss"))
+        # Jak II Haven Citizens & Rebels (4)
+        add(_spec("jak2", "citizen-norm", "Haven City Citizen (Male)", "stylized warm fair skin, simple brown hair, fitted indigo-and-cream linen tunic, woven utility belt, and worn leather boots", model_key="citizen-norm", category="npc"))
+        add(_spec("jak2", "citizen-chick", "Haven City Citizen (Female)", "stylized warm skin, neat chestnut bob hair, teal-and-cream pleated urban jacket, fitted trousers, and polished ankle boots", model_key="citizen-chick", category="npc"))
+        add(_spec("jak2", "citizen-fat", "Haven City Merchant", "jovial ruddy stylized skin, thick rolled apron over cream shirt, weathered brown leather vest, and sturdy work boots", model_key="citizen-fat", category="npc"))
+        add(_spec("jak2", "citizen-rebel", "Underground Rebel", "weathered stylized skin, olive-and-charcoal patched utility coat, crimson bandana scarf, leather satchel straps, and scuffed boots", model_key="citizen-rebel", category="npc"))
     else:
         # Playable Jak 3 & Dark/Light Eco Forms + Wings/Shield
         add(_spec(
@@ -316,12 +381,12 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
         add(_spec(
             "jak3", "jakb-c-dark", "Jak 3 — Dark Form (Horned)",
             "pale spectral lavender-grey skin with glowing violet energy markings, frosted white-tipped hair with deep purple roots, curved obsidian brow horns, dark charcoal desert armor and scarf, and dark clawed fingertips",
-            model_key="jakb-c", category="hero", eye_tex="", hide_mats=(), eco_variant="dark",
+            model_key="jakb-c", category="hero", eye_tex="darkjak_eye.png", hide_mats=(), eco_variant="dark",
         ))
         add(_spec(
             "jak3", "jakb-c-light", "Jak 3 — Light Form (Radiant)",
             "luminous pearlescent ivory-white skin with subtle ice-cyan aura highlights, platinum-white spiky hair, radiant white-gold desert armor plates and glowing pale cyan scarf trim",
-            model_key="jakb-c", category="hero", eye_tex="", hide_mats=("horn",), eco_variant="light",
+            model_key="jakb-c", category="hero", eye_tex="lightjak_eye.png", hide_mats=("horn",), eco_variant="light",
         ))
         add(_spec(
             "jak3", "jakb-normal", "Jak 3 (Classic Haven Tunic)",
@@ -336,7 +401,7 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
         add(_spec(
             "jak3", "darkjak-highres", "Dark Jak 3 (High-Res Form)",
             "pale lavender-grey skin with glowing dark purple markings, frosted white hair tips, obsidian curved horns, darkened armor plating, and indigo tattered scarf",
-            model_key="darkjak-highres", category="hero", eye_tex="", hide_mats=(), eco_variant="dark",
+            model_key="darkjak-highres", category="hero", eye_tex="darkjak_eye.png", hide_mats=(), eco_variant="dark",
         ))
         add(_spec(
             "jak3", "jakb-wings-wings", "Light Jak — Angelic Wings",
@@ -362,12 +427,12 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
         add(_spec(
             "jak3", "king-highres", "King Damas",
             "rugged weathered desert ruler skin shading, silver-streaked beard and mane, heavy burnished gold-and-crimson wastelander armor plates, tattered royal cape, and studded leather gauntlets",
-            model_key="king-highres", category="npc", eye_tex="",
+            model_key="king-highres", category="npc", eye_tex="king_eye.png",
         ))
         add(_spec(
             "jak3", "kleever-highres", "Kleiver",
             "heavy scarred olive-ochre wastelander muscle skin, desert mechanic goggles, stitched leather harness belts and heavy iron gauntlets",
-            model_key="kleever-highres", category="npc", eye_tex="",
+            model_key="kleever-highres", category="npc", eye_tex="kleever_eye.png",
             hide_mats=("gunmetal", "klever-horn"),
             hide_bones=("gun",),
             forward_override=(0.0, -1.0, 0.0),
@@ -375,35 +440,39 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
         add(_spec(
             "jak3", "seem-highres", "Seem",
             "pale stylized monk skin with subtle forehead markings, sculpted bronze-and-ivory ascetic robes, woven cord belt, and desert sandals",
-            model_key="seem-highres", category="npc", eye_tex="",
+            model_key="seem-highres", category="npc", eye_tex="seem_eye.png",
         ))
         add(_spec(
             "jak3", "veger-highres", "Count Veger",
             "aristocratic pale skin, combed silver hair, gleaming ivory-and-gold councilman robes with crimson trim and geometric brass filigree",
-            model_key="veger-highres", category="boss", eye_tex="",
+            model_key="veger-highres", category="boss", eye_tex="veger_eye.png",
             hide_mats=("veger-book", "veger-pages", "veger-endpaper", "veger-parchment", "veger-walkingstick", "veger-stickwrap"),
             hide_bones=("cane", "book_MAIN", "book_a", "book_b", "book_c", "book_d"),
         ))
         add(_spec(
             "jak3", "ottsel-veger", "Ottsel Veger",
             "pompous cream-and-plum-furred tiny ottsel creature wearing miniature aristocratic crimson velvet robes and gold trim",
-            model_key="ottsel-veger", category="npc", eye_tex="02_daxter_eye.png", front_cam_dist=2.5,
+            model_key="ottsel-veger", category="npc", eye_tex="veger_eye.png", front_cam_dist=2.5,
         ))
         add(_spec(
             "jak3", "errol-highres", "Cyber Errol",
             "sleek silver-and-crimson cybernetic commander armor plating, metallic visor, brushed steel mechanical limbs, and fitted flight suit",
-            model_key="errol-highres", category="boss", eye_tex="", hide_mats=("gunbarrel", "gunhandle"), hide_bones=("gun",),
+            model_key="errol-highres", category="boss", eye_tex="errol_eye.png", hide_mats=("gunbarrel", "gunhandle"), hide_bones=("gun",),
         ))
         add(_spec(
             "jak3", "ashelin-highres", "Ashelin Praxis",
             "tanned skin, auburn-red bob hair, crimson-and-gold commander vest armor, utility trousers, leather belt, and polished metal shoulder guards",
-            model_key="ashelin-highres", category="npc", eye_tex="", hide_mats=("gunbarrel",), hide_bones=("gun",),
+            model_key="ashelin-highres", category="npc", eye_tex="ashelin_eye.png", hide_mats=("gunbarrel",), hide_bones=("gun",),
         ))
         add(_spec(
             "jak3", "keira-highres", "Keira (High-Res)",
-            "warm stylized skin, teal-green hair with headband straps, crisp cropped mechanic jacket, fitted trousers, stitched leather sandals, and brass goggles",
+            "warm stylized skin, teal-green hair with headband, crisp cropped mechanic jacket, fitted trousers, stitched leather sandals, and brass goggles",
             model_key="keira-highres", category="npc", eye_tex="04_keira_eye.png",
-            hide_mats=("torch", "keira-mask"),
+            hide_mats=("torch", "keira-mask", "keira-maskbolt"),
+            hide_bones=("maskstrap", "mask", "torch"),
+            hide_mat_bone_islands=(
+                ("keira-blackstrap", ("ltopstrap", "ltopstrap2", "rtopstrap", "rtopstrap2", "lbotstrap", "lbotstrap2", "rbotstrap", "rbotstrap2")),
+            ),
         ))
         add(_spec(
             "jak3", "samos-highres", "Samos the Sage (High-Res)",
@@ -413,42 +482,42 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
         add(_spec(
             "jak3", "torn-highres", "Torn",
             "fair scarred skin, dark ponytail, rugged olive-drab commander coat with metal clasps, leather chest harness, and dark utility trousers",
-            model_key="torn-highres", category="npc", eye_tex="", hide_mats=("gunbarrel",), hide_bones=("gun",),
+            model_key="torn-highres", category="npc", eye_tex="torn_eye.png", hide_mats=("gunbarrel",), hide_bones=("gun",),
         ))
         add(_spec(
             "jak3", "sig-highres", "Sig",
             "broad-shouldered dark-skinned wastelander shading, mohawk, brass-and-leather utility vest, studded bracers, and rugged boots",
-            model_key="sig-highres", category="npc", eye_tex="", hide_mats=("sig-gun", "charhold"), hide_bones=("gun",),
+            model_key="sig-highres", category="npc", eye_tex="sig_eye.png", hide_mats=("sig-gun", "charhold"), hide_bones=("gun",),
         ))
         add(_spec(
             "jak3", "tess-highres", "Tess",
             "stylized fair skin, voluminous copper-blonde curled hair, stylish cream-and-plum blouse, pleated skirt, and polished leather boots",
-            model_key="tess-highres", category="npc", eye_tex="",
+            model_key="tess-highres", category="npc", eye_tex="tess_eye.png",
         ))
         add(_spec(
             "jak3", "pecker-highres", "Pecker",
             "vibrant tropical macaw plumage in scarlet red, cobalt blue, and golden yellow feathers, white cheek patch, and curved keratin beak",
-            model_key="pecker-highres", category="npc", eye_tex="",
+            model_key="pecker-highres", category="npc", eye_tex="pecker_eye.png",
         ))
         add(_spec(
             "jak3", "onin-highres", "Onin",
             "ancient wrinkled skin, ornate mystic headdress with amber beads, and layered emerald-and-gold ceremonial robes",
-            model_key="onin-highres", category="npc", eye_tex="",
+            model_key="onin-highres", category="npc", eye_tex="onin_eye.png",
         ))
         add(_spec(
             "jak3", "brutter-highres", "Brutter",
             "textured turquoise-purple scaly hide shading, heavy leather harness straps, bronze rings, and woven cloth wraps",
-            model_key="brutter-highres", category="npc", eye_tex="",
+            model_key="brutter-highres", category="npc", eye_tex="brutter_eye.png",
         ))
         add(_spec(
             "jak3", "kid-highres", "The Kid",
             "youthful fair skin, neat brown hair, ornate emerald-and-gold royal jacket sleeve, and polished boots",
-            model_key="kid-highres", category="npc", eye_tex="",
+            model_key="kid-highres", category="npc", eye_tex="kid_eye.png",
         ))
         add(_spec(
             "jak3", "jinx-highres", "Jinx",
             "grizzled fair skin with dark shade visor goggles, sleek midnight-blue mercenary vest, utility straps, and dark boots",
-            model_key="jinx-highres", category="npc", eye_tex="",
+            model_key="jinx-highres", category="npc", eye_tex="jinx_eye.png",
         ))
         add(_spec(
             "jak3", "crimson-guard-highres", "Crimson Guard Trooper",
@@ -471,6 +540,75 @@ def build_registry(game: str) -> tuple[dict[str, cnp.CharacterSpec], dict[str, T
             "painted riveted orange-and-steel miniature mechanical toy casing with brushed copper joints and cartoon painted markings",
             model_key="mecha-daxter", category="mob", eye_tex="", front_cam_dist=2.4,
         ))
+        # Jak 3 Metal Heads, Dark Makers & Creatures (38)
+        add(_spec("jak3", "grunt", "Metal Head Grunt", "armored bronze-brown chitinous carapace, spiky purple crest plates, glowing amber visor eyes, sinewy grey-olive skin, and dark metallic claws", model_key="grunt", category="mob"))
+        add(_spec("jak3", "city-grunt", "Haven City Grunt", "battle-worn dark-violet armored chitin, dusty bronze shoulder ridges, glowing yellow eye slits, and heavy clawed gauntlets", model_key="city-grunt", category="mob"))
+        add(_spec("jak3", "flitter", "Metal Head Flitter", "compact insectoid dark-violet chitin shell, translucent amber wing membranes, glowing yellow eyes, and articulated bronze-grey legs", model_key="flitter", category="mob"))
+        add(_spec("jak3", "city-flitter", "Haven City Flitter", "dust-streaked violet carapace, iridescent bronze-edged wings, glowing amber optical beads, and dark hooked legs", model_key="city-flitter", category="mob"))
+        add(_spec("jak3", "mantis", "Metal Head Mantis", "sleek emerald-and-bronze segmented exoskeleton, curved iridescent scythe forearms, faceted golden eyes, and sharp dark chitin ridges", model_key="mantis", category="mob"))
+        add(_spec("jak3", "predator", "Metal Head Predator", "sinister charcoal-violet stealth carapace, elongated horned crest, glowing crimson eyes, and lean agile clawed limbs", model_key="predator", category="mob", hide_mats=("common-white",)))
+        add(_spec("jak3", "mh-bat", "Metal Head Winged Bat", "leathery deep-plum wing membranes, bony bronze wing spars, spiked violet cranial crest, and glowing amber eyes", model_key="mh-bat", category="mob"))
+        add(_spec("jak3", "mh-flyer", "Wasteland Flyer Creature", "broad mottled ochre-and-violet gliding wings, streamlined armored torso, curved beak plate, and luminous yellow eyes", model_key="mh-flyer", category="mob"))
+        add(_spec("jak3", "mh-centipede", "Hive Centipede", "segmented glossy dark-purple and crimson chitin rings, nimble bronze underside legs, arched mandibles, and glowing amber eyes", model_key="mh-centipede", category="mob"))
+        add(_spec("jak3", "dp-bipedal", "Ancient Sentinel Bipedal", "ornate dark-obsidian and burnished gold biomechanical armor, glowing cyan precursor runes, slender articulated legs, and angular crest", model_key="dp-bipedal", category="mob"))
+        add(_spec("jak3", "dm-robot", "Dark Maker Mech", "sleek charcoal-purple and tarnished gold biomechanical plating, glowing violet energy vents, curved visor helm, and heavy gauntlets", model_key="dm-robot", category="mob"))
+        add(_spec("jak3", "dm-mine-spider", "Dark Maker Mine Spider", "spherical dark-obsidian armored core, luminous magenta energy seam lines, four sleek gilded legs, and glowing optic eye", model_key="dm-mine-spider", category="mob"))
+        add(_spec("jak3", "dm-urchin", "Dark Maker Spine Urchin", "faceted dark-violet metallic shell bristling with curved obsidian spines and pulsing neon magenta core crevices", model_key="dm-urchin", category="mob"))
+        add(_spec("jak3", "neo-grenadier", "Neo-Metal Head Grenadier", "sleek indigo-and-crimson mutated carapace, glowing electric-magenta dorsal sac, heavy spiked arms, and gilded skull crest", model_key="neo-grenadier", category="mob"))
+        add(_spec("jak3", "neo-juicer", "Neo-Metal Head Juicer", "armored obsidian-violet torso, translucent glowing cyan-magenta energy canister on back, and sharp crimson ridge spikes", model_key="neo-juicer", category="mob"))
+        add(_spec("jak3", "neo-wasp", "Neo-Metal Head Wasp", "striped midnight-purple and neon-gold armored thorax, translucent violet wings, metallic stinger tail, and glowing eyes", model_key="neo-wasp", category="mob"))
+        add(_spec("jak3", "neo-wasp-b", "Ancient Winged Wasp", "sleek dark-obsidian and antique-gold winged drone shell, glowing violet thruster seams, and slender articulated wings", model_key="neo-wasp-b", category="mob"))
+        add(_spec("jak3", "neo-satellite", "Neo-Satellite Orb", "floating geometric dark-purple and brushed-gold concentric rings orbiting a glowing cyan-and-magenta energy core", model_key="neo-satellite", category="mob"))
+        add(_spec("jak3", "flamer-lava", "Temple Lava Flamer", "heat-scorched obsidian-and-copper hovering chassis, glowing molten-orange grill vents, weathered bronze plates, and dark glass visor", model_key="flamer-lava", category="mob"))
+        add(_spec("jak3", "monster-frog", "Mine Spined Frog", "mottled mossy-emerald warty amphibian skin, pale cream belly, bright amber dorsal spots, and glowing golden eyes", model_key="monster-frog", category="mob"))
+        add(_spec("jak3", "sewer-frog", "Sewer Swamp Frog", "damp olive-and-teal slimy amphibian hide, weathered orange spot markings, wide webbed feet, and luminous amber eyes", model_key="sewer-frog", category="mob"))
+        add(_spec("jak3", "spiky-frog", "Volcano Spiky Frog", "charred crimson-and-slate rough hide, sharp obsidian dorsal spikes, glowing amber belly seams, and bright golden eyes", model_key="spiky-frog", category="mob"))
+        add(_spec("jak3", "tomb-baby-spider", "Temple Spiderling", "compact dark-bronze chitin body, subtle dusty tan markings, spindly articulated legs, and bright amber eye beads", model_key="tomb-baby-spider", category="mob"))
+        add(_spec("jak3", "egg-spider", "Nest Egg Spider", "glossy amber-and-plum rounded abdomen, sturdy dark-bronze segmented legs, delicate cream spots, and glowing yellow eyes", model_key="egg-spider", category="mob"))
+        add(_spec("jak3", "gekko", "Mine Cavern Gekko", "vibrant turquoise-and-ochre scaly lizard skin, padded climbing toes, curled spotted tail, and bright golden reptile eyes", model_key="gekko", category="mob"))
+        add(_spec("jak3", "manta", "Subterranean Manta", "iridescent slate-blue and pearlescent ivory gliding skin, broad undulating wing fins, sleek tail ridge, and subtle glowing spots", model_key="manta", category="mob"))
+        add(_spec("jak3", "rat", "Mine Tunnel Rat", "scruffy dusty-brown matted rodent fur, pale pink ears and tail, dark button eyes, and nimble clawed paws", model_key="rat", category="mob"))
+        add(_spec("jak3", "saberfish", "Sewer Saberfish", "metallic silver-blue scaled aquatic body, razor-edged dorsal fins, ivory protruding lower fangs, and glowing amber eyes", model_key="saberfish", category="mob"))
+        add(_spec("jak3", "needle-fish", "Sewer Needle Fish", "sleek iridescent teal-and-chrome narrow swimmer body, tapered metallic snout, fine translucent fins, and glowing cyan markings", model_key="needle-fish", category="mob"))
+        add(_spec("jak3", "des-beast", "Wasteland Armored Beast", "massive sand-dusted slate-and-ochre scaled reptile hide, curved bone dorsal plates, leather harness straps, and fierce amber eyes", model_key="des-beast", category="mob"))
+        add(_spec("jak3", "beast-rider", "Wasteland Beast Rider", "weathered tan desert rider robes, scarred bronze face mask, wrapped leather arm guards, and dusty ochre scarf", model_key="beast-rider", category="mob"))
+        add(_spec("jak3", "kanga-lizard", "Spargus Kanga Lizard", "sun-bleached sandy-gold and terracotta scaly hide, powerful long hind legs, striped tail, and bright expressive amber eyes", model_key="kanga-lizard", category="mob"))
+        add(_spec("jak3", "tizard", "Spargus Desert Tizard", "compact speckled ochre-and-olive desert reptile, smooth cream underside, bright turquoise throat pouch, and amber eyes", model_key="tizard", category="mob"))
+        add(_spec("jak3", "flut-wild", "Wild Wasteland Flut", "vibrant cobalt-and-gold tropical flightless bird plumage, cream chest feathers, strong tan talons, and curved yellow beak", model_key="flut-wild", category="mob"))
+        add(_spec("jak3", "flut-saddle", "Saddled Racing Flut", "cobalt-and-gold plumage fitted with stitched brown leather riding saddle, brass stirrup buckles, and crimson cloth trim", model_key="flut-saddle", category="mob"))
+        add(_spec("jak3", "dogat", "Spargus Stray Dogat", "scruffy sandy-tan short fur coat, floppy patched ears, curled tail, worn leather collar, and warm expressive brown eyes", model_key="dogat", category="mob"))
+        add(_spec("jak3", "cav-eco-lg", "Cavern Eco Creature", "crystalline deep-indigo rocky hide cracked with glowing turquoise energy veins, horned brow crest, and bright cyan eyes", model_key="cav-eco-lg", category="mob"))
+        add(_spec("jak3", "marauder-male", "Desert Marauder", "sun-weathered olive skin, ragged rust-and-charcoal nomad rags, brass-studded leather pauldrons, desert goggles, and dust wraps", model_key="marauder-male", category="mob"))
+        # Jak 3 KG Deathbots, Turrets & Cyber Units (16)
+        add(_spec("jak3", "kg-grunt", "KG Deathbot Grunt", "angular lacquered crimson-and-gunmetal mechanical soldier chassis, glowing red visor slit, riveted shoulder shields, and steel joints", model_key="kg-grunt", category="mob"))
+        add(_spec("jak3", "kg-hopper", "KG Deathbot Hopper", "agile brushed-steel and crimson mechanical quadruped, coiled hydraulic spring legs, glowing amber optic core, and caution stripes", model_key="kg-hopper", category="mob"))
+        add(_spec("jak3", "kg-fighter", "KG Aerial Fighter", "sleek swept-wing crimson-and-charcoal metallic drone craft, glowing blue rear thrusters, riveted canopy glass, and hazard trim", model_key="kg-fighter", category="mob"))
+        add(_spec("jak3", "kg-flying-turret", "KG Flying Security Drone", "compact hovering steel-and-crimson octagonal ring chassis, glowing red lens dome, brushed aluminum fins, and vent louvers", model_key="kg-flying-turret", category="mob"))
+        add(_spec("jak3", "roboguard", "Factory Roboguard", "heavy industrial brushed-steel and crimson combat android chassis, glowing amber optic band, hydraulic forearms, and hazard stripes", model_key="roboguard", category="mob"))
+        add(_spec("jak3", "roboguard-city", "Haven City Roboguard", "scuffed crimson-and-slate street patrol android frame, chipped enamel paint, glowing red sensor strip, and riveted chest plate", model_key="roboguard-city", category="mob"))
+        add(_spec("jak3", "robo-hover", "KG Hover Robot", "sleek crimson-and-gunmetal hovering android torso, glowing cyan turbine ring beneath waist, articulated metal arms, and visor head", model_key="robo-hover", category="mob"))
+        add(_spec("jak3", "missile-bot", "Factory Missile Bot", "bulky olive-and-crimson tracked launcher robot, hinged steel pod doors, yellow hazard striping, and glowing amber eye sensor", model_key="missile-bot", category="mob"))
+        add(_spec("jak3", "bombbot", "KG Bomb Bot", "spherical riveted charcoal-and-crimson mechanical walker, four sturdy articulated tripod legs, glowing red sensor beacon, and hazard stripes", model_key="bombbot", category="mob"))
+        add(_spec("jak3", "spyder", "KG Spyder Bot", "angular weathered steel-and-ochre mechanical arachnid frame, glowing amber optical eye, and dark hydraulic struts", model_key="spyder", category="mob"))
+        add(_spec("jak3", "spydroid", "KG Spydroid", "compact glossy red-and-silver four-legged reconnaissance drone, domed glass sensor lens, and brushed aluminum legs", model_key="spydroid", category="mob"))
+        add(_spec("jak3", "spydroid-orig", "Factory Spydroid Classic", "brushed titanium-and-crimson spherical patrol drone, segmented dark iron legs, and glowing amber sensor lens", model_key="spydroid-orig", category="mob"))
+        add(_spec("jak3", "fac-robotank", "Factory Robotank", "heavy armored crimson-and-slate tracked mechanical vehicle, riveted steel hull plates, amber floodlights, and hazard markings", model_key="fac-robotank", category="mob"))
+        add(_spec("jak3", "fac-gun-tower-turret", "Factory Tower Emplacement", "tall cylindrical gunmetal-and-crimson armored housing, bolted brass collar rings, yellow caution stripes, and glowing red lens", model_key="fac-gun-tower-turret", category="mob"))
+        add(_spec("jak3", "sew-laser-guard", "Sewer Laser Drone", "sleek hovering brushed-iron and oxidized-bronze emitter frame, glowing cyan crystal lens ring, and worn steel fins", model_key="sew-laser-guard", category="mob"))
+        add(_spec("jak3", "sew-laser-turret", "Sewer Laser Emplacement", "riveted damp bronze-and-steel rotating turret base, glowing emerald-cyan beam emitter core, and yellow hazard trim", model_key="sew-laser-turret", category="mob"))
+        # Jak 3 Bosses (4)
+        add(_spec("jak3", "prebot", "Precursor Defense Mech", "colossal ancient carved bronze-and-gold biomechanical titan, glowing turquoise energy conduits, weathered green patina, and ornate geometric plates", model_key="prebot", category="boss"))
+        add(_spec("jak3", "terraformer", "Dark Maker Terraformer", "towering obsidian-and-crimson planetary walker hull, glowing violet furnace seams, tarnished gold armor ribs, and riveted dark iron struts", model_key="terraformer", category="boss"))
+        add(_spec("jak3", "terraformer-head", "Terraformer Command Head", "angular dark-obsidian and gilded-bronze colossal head module, glowing magenta optic visor, notched crest fins, and energy vents", model_key="terraformer-head", category="boss"))
+        add(_spec("jak3", "terraformer-drone", "Terraformer Escort Drone", "sleek dark-violet and gold floating geometric drone, glowing magenta stabilizer rings, and polished metallic armor shells", model_key="terraformer-drone", category="boss"))
+        # Jak 3 Haven & Spargus Citizens (7)
+        add(_spec("jak3", "wlander-male", "Spargus Wastelander (Male)", "sun-tanned stylized skin, weathered sand-and-rust desert tunic, layered leather chest straps, woven turban scarf, and dusty boots", model_key="wlander-male", category="npc"))
+        add(_spec("jak3", "wlander-female", "Spargus Wastelander (Female)", "warm tanned stylized skin, tied dark hair, woven ochre-and-indigo desert wrap vest, leather sash belt, and laced sand boots", model_key="wlander-female", category="npc"))
+        add(_spec("jak3", "wland-driver", "Wasteland Buggy Driver", "dusty leather aviator cap and brass goggles, weathered ochre canvas driving coat, padded gauntlets, and strapped boots", model_key="wland-driver", category="npc"))
+        add(_spec("jak3", "wland-passenger", "Wasteland Passenger", "tanned stylized skin, flowing sand-colored linen cloak over leather jerkin, cord belt, and dusty desert boots", model_key="wland-passenger", category="npc"))
+        add(_spec("jak3", "citizen-norm", "Haven City Citizen (Male)", "stylized warm fair skin, simple brown hair, fitted indigo-and-cream linen tunic, woven utility belt, and worn leather boots", model_key="citizen-norm", category="npc"))
+        add(_spec("jak3", "citizen-chick", "Haven City Citizen (Female)", "stylized warm skin, neat chestnut bob hair, teal-and-cream pleated urban jacket, fitted trousers, and polished ankle boots", model_key="citizen-chick", category="npc"))
+        add(_spec("jak3", "citizen-fat", "Haven City Merchant", "jovial ruddy stylized skin, thick rolled apron over cream shirt, weathered brown leather vest, and sturdy work boots", model_key="citizen-fat", category="npc"))
 
     return specs, extras
 
@@ -533,6 +671,69 @@ def _delete_hidden_bones_bmesh(obj, hide_bones: tuple[str, ...]) -> int:
     bpy.ops.object.mode_set(mode="OBJECT")
     bpy.context.view_layer.update()
     return len(to_del)
+
+
+def _delete_mat_bone_islands_bmesh(obj, rules: tuple[tuple[str, tuple[str, ...]], ...]) -> int:
+    """Delete connected mesh islands on matching materials that touch any flagged bone (weight > 0.05)."""
+    import bpy
+    import bmesh
+
+    if not rules:
+        return 0
+    mesh = obj.data
+    mat_names = [(m.name if m else "").lower() for m in mesh.materials]
+    vgs = {vg.name.lower(): vg.index for vg in obj.vertex_groups}
+
+    total_deleted = 0
+    for mat_sub, bone_names in rules:
+        mat_sub_low = mat_sub.lower()
+        mat_indices = {i for i, mn in enumerate(mat_names) if mat_sub_low in mn}
+        vg_indices = {vgs[b.lower()] for b in bone_names if b.lower() in vgs}
+        if not mat_indices or not vg_indices:
+            continue
+
+        flagged_verts = set()
+        for v in mesh.vertices:
+            if any(g.group in vg_indices and g.weight > 0.05 for g in v.groups):
+                flagged_verts.add(v.index)
+        if not flagged_verts:
+            continue
+
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.mode_set(mode="EDIT")
+        bm = bmesh.from_edit_mesh(mesh)
+        bm.faces.ensure_lookup_table()
+        bm.verts.ensure_lookup_table()
+        mat_faces = {f.index for f in bm.faces if f.material_index in mat_indices}
+        visited: set[int] = set()
+        to_del = []
+        for fi in mat_faces:
+            if fi in visited:
+                continue
+            comp = []
+            touches_flagged = False
+            stack = [fi]
+            visited.add(fi)
+            while stack:
+                cur = stack.pop()
+                f = bm.faces[cur]
+                comp.append(f)
+                for v in f.verts:
+                    if v.index in flagged_verts:
+                        touches_flagged = True
+                    for nf in v.link_faces:
+                        if nf.index in mat_faces and nf.index not in visited:
+                            visited.add(nf.index)
+                            stack.append(nf.index)
+            if touches_flagged:
+                to_del.extend(comp)
+        if to_del:
+            bmesh.ops.delete(bm, geom=to_del, context="FACES")
+            total_deleted += len(to_del)
+        bmesh.update_edit_mesh(mesh)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        bpy.context.view_layer.update()
+    return total_deleted
 
 
 def _apply_eco_variant_tint(mat, eco_variant: str, col_mean: float) -> None:
@@ -644,10 +845,11 @@ def stage_ortho_trilogy(spec: cnp.CharacterSpec, extra: TrilogyCharExtra) -> lis
     deleted_shells = cnp._delete_shell_faces_bmesh(char_obj, spec)
     deleted_hidden = _delete_hidden_mats_bmesh(char_obj, extra.hide_mats)
     deleted_bones = _delete_hidden_bones_bmesh(char_obj, extra.hide_bones)
-    if deleted_shells or deleted_hidden or deleted_bones:
+    deleted_islands = _delete_mat_bone_islands_bmesh(char_obj, extra.hide_mat_bone_islands)
+    if deleted_shells or deleted_hidden or deleted_bones or deleted_islands:
         print(
             f"[{extra.game}:{spec.char_id}:ortho-input] Removed {deleted_shells} shells, "
-            f"{deleted_hidden} mat faces, {deleted_bones} bone faces.",
+            f"{deleted_hidden} mat faces, {deleted_bones} bone faces, {deleted_islands} island faces.",
             flush=True,
         )
 
@@ -656,13 +858,17 @@ def stage_ortho_trilogy(spec: cnp.CharacterSpec, extra: TrilogyCharExtra) -> lis
     has_col_attr, col_means = cnp._compute_mat_color_stats(char_obj.data)
     audit_list: list[dict] = []
 
-    eye_tex_path = EYES_DIR / spec.eye_tex if spec.eye_tex else Path("")
+    eye_tex_left_path = EYES_DIR / spec.eye_tex if spec.eye_tex else Path("")
+    eye_tex_right_path = EYES_DIR / extra.eye_tex_right if extra.eye_tex_right else eye_tex_left_path
     for midx, mat in enumerate(char_obj.data.materials):
         if mat is None:
             continue
         orig_img = cnp._get_original_tex_from_mat(mat)
         if cnp._is_eye_mat(mat.name):
-            if extra.eco_variant == "dark":
+            chosen_eye_path = eye_tex_right_path if "right" in mat.name.lower() else eye_tex_left_path
+            if chosen_eye_path.name and chosen_eye_path.is_file():
+                cnp._apply_eye_shader(mat, chosen_eye_path, as_bsdf=False, fallback_img=orig_img)
+            elif extra.eco_variant == "dark":
                 nt = mat.node_tree
                 nt.nodes.clear()
                 out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -679,7 +885,7 @@ def stage_ortho_trilogy(spec: cnp.CharacterSpec, extra: TrilogyCharExtra) -> lis
                 em.inputs["Strength"].default_value = 1.25
                 nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
             else:
-                cnp._apply_eye_shader(mat, eye_tex_path, as_bsdf=False, fallback_img=orig_img)
+                cnp._apply_eye_shader(mat, chosen_eye_path, as_bsdf=False, fallback_img=orig_img)
             continue
 
         cnp._build_ortho_emission_shader(

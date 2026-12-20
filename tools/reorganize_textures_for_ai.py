@@ -29,11 +29,17 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import sys
 REPO_ROOT = Path(__file__).resolve().parents[1]
-AI_DIR = REPO_ROOT / "Textures_For_AI_Upscale"
+TOOLS_DIR = REPO_ROOT / "tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+from texture_pack_paths import JAK1_CHARS_DIR, JAK1_OUTFIT_TOOL_DIR, JAK1_WORLD_DIR
+
+AI_DIR = JAK1_WORLD_DIR
 RAW_ASSETS_DIR = REPO_ROOT / "JakHybridUE" / "RawAssets"
-JTT_DIR = REPO_ROOT / "JakTextureTool"
-CNP_DIR = JTT_DIR / "CharacterNanoPipeline"
+JTT_DIR = JAK1_OUTFIT_TOOL_DIR
+CNP_DIR = JAK1_CHARS_DIR
 
 HERO_MANIFEST_PATH = RAW_ASSETS_DIR / "Textures" / "UpscaledHero" / "hero_10_manifest.json"
 USER_MANIFEST_PATH = RAW_ASSETS_DIR / "Textures" / "UserUpscaled" / "user_batch_manifest.json"

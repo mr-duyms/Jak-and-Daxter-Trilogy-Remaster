@@ -39,7 +39,9 @@ if str(TOOLS_DIR) not in sys.path:
 
 SRC_GLB = REPO_ROOT / "JakHybridUE" / "RawAssets" / "Characters" / "eichar_upgraded_ue.glb"
 JAK_EYE_TEX = REPO_ROOT / "JakHybridUE" / "RawAssets" / "Textures" / "Eyes" / "01_jak_eye.png"
-TOOL_DIR = REPO_ROOT / "JakTextureTool"
+from texture_pack_paths import JAK1_OUTFIT_TOOL_DIR
+
+TOOL_DIR = JAK1_OUTFIT_TOOL_DIR
 PIPE_DIR = TOOL_DIR / "05_Nano_Pipeline"
 EDIT_DIR = TOOL_DIR / "04_Put_Reimagined_Textures_Here"
 ORIG_SWATCH_DIR = PIPE_DIR / "orig_swatches"

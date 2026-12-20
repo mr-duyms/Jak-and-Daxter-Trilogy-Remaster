@@ -28,12 +28,13 @@ if str(TOOLS_DIR) not in sys.path:
 
 import character_nano_pipeline as cnp  # noqa: E402
 import trilogy_character_pipeline as tcp  # noqa: E402
+from texture_pack_paths import JAKX_CHARS_DIR  # noqa: E402
 
 GAME_KEY = "jakx"
 
 tcp.GAME_CFG[GAME_KEY] = {
     "title": "Jak X: Combat Racing",
-    "out_root": REPO_ROOT / "JakTextureTool" / "CharacterNanoPipeline_JakX",
+    "out_root": JAKX_CHARS_DIR,
     "hybrid_raw": tcp.RAW_DIR / "Textures" / "CharacterHybrid_JakX",
     "raw_sub": "JakX/MercActors",
     "ue_root": "/Game/JakX/MercActors",

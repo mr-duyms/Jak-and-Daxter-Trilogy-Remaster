@@ -23,6 +23,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import math
 import re
@@ -46,7 +47,9 @@ except ImportError:
 RAW_DIR = REPO_ROOT / "JakHybridUE" / "RawAssets"
 EYES_DIR = RAW_DIR / "Textures" / "Eyes"
 HYBRID_RAW_DIR = RAW_DIR / "Textures" / "CharacterHybrid"
-OUT_ROOT = REPO_ROOT / "JakTextureTool" / "CharacterNanoPipeline"
+from texture_pack_paths import JAK1_CHARS_DIR
+
+OUT_ROOT = JAK1_CHARS_DIR
 
 
 @dataclass(frozen=True)
@@ -189,7 +192,7 @@ CHARACTER_REGISTRY: dict[str, CharacterSpec] = {
         tex_stem="T_Daxter_Hybrid",
         skip_shell_prefix="daxter_furshell__",
         reuse_swatches={
-            "bam-leather-belt": "JakTextureTool/05_Nano_Pipeline/method1_swatches/bam-leather-belt.png",
+            "bam-leather-belt": "TextureUpgradePack/Jak1/Jak1_Outfit_Tool/05_Nano_Pipeline/method1_swatches/bam-leather-belt.png",
         },
         pbr_rules={
             "sk-solidorangefur": (2.2, 0.84, 0.0),
@@ -524,20 +527,22 @@ def _char_dirs(spec: CharacterSpec) -> dict[str, Path]:
     }
 
 
-def _resolve_nano_sheet(spec: CharacterSpec, explicit: str | None = None) -> Path:
-    dirs = _char_dirs(spec)
-    if explicit:
-        cand = Path(explicit)
-        return cand.resolve() if cand.is_file() else (REPO_ROOT / cand).resolve()
+def _resolve_nano_in_dir(folder: Path) -> Path | None:
+    """Auto-discover the newest upgraded turnaround image in `folder` (no hardcoded filenames).
+
+    Prefers explicit `unlit` files over lit ones, then newest modification timestamp so newly
+    dropped UUID / `Generated Image` files always supersede stale older `output.png` files.
+    """
     cands: list[Path] = []
-    if dirs["base"].is_dir():
-        for f in dirs["base"].iterdir():
+    if folder.is_dir():
+        for f in folder.iterdir():
             if not f.is_file() or f.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
                 continue
             low = f.name.lower()
             if (
                 low.startswith("02_ortho_turnaround_input")
                 or low.startswith("_cmp_")
+                or low.startswith("_")
                 or "_comparison" in low
                 or "_bad" in low
                 or "_prev" in low
@@ -545,16 +550,25 @@ def _resolve_nano_sheet(spec: CharacterSpec, explicit: str | None = None) -> Pat
             ):
                 continue
             cands.append(f)
-    if cands:
-        cands.sort(
-            key=lambda p: (
-                1 if ("unlit" in p.name.lower() or p.name.lower().startswith(("output", "02_ortho_turnaround_nano"))) else 0,
-                p.stat().st_mtime,
-            ),
-            reverse=True,
-        )
-        return cands[0]
-    return dirs["nano_sheet"]
+    if not cands:
+        return None
+    cands.sort(
+        key=lambda p: (
+            1 if "unlit" in p.name.lower() else 0,
+            p.stat().st_mtime,
+        ),
+        reverse=True,
+    )
+    return cands[0]
+
+
+def _resolve_nano_sheet(spec: CharacterSpec, explicit: str | None = None) -> Path:
+    dirs = _char_dirs(spec)
+    if explicit:
+        cand = Path(explicit)
+        return cand.resolve() if cand.is_file() else (REPO_ROOT / cand).resolve()
+    found = _resolve_nano_in_dir(dirs["base"])
+    return found if found is not None else dirs["nano_sheet"]
 
 
 def build_turnaround_prompt(spec: CharacterSpec) -> str:
@@ -976,6 +990,147 @@ def _delete_shell_faces_bmesh(obj, spec: CharacterSpec) -> int:
     return len(to_del)
 
 
+def _find_overlapping_uv_polys(
+    mesh,
+    uv_layer_name: str = "UV_Atlas",
+    grid_n: int = 256,
+    ignore_poly_indices: set[int] | None = None,
+) -> set[int]:
+    """Detect polygons with overlapping triangles in `uv_layer_name` using a spatial hash.
+
+    Each UV triangle is shrunk 10% toward its centroid so shared edges and welded corners
+    never trigger false positives.
+    """
+    uv_lay = mesh.uv_layers.get(uv_layer_name)
+    if uv_lay is None:
+        return set()
+    uv_data = uv_lay.data
+    ignore = ignore_poly_indices or set()
+
+    tris: list[tuple[int, float, float, float, float, float, float, float, float, float, float, float, float]] = []
+    cells: dict[tuple[int, int], list[int]] = {}
+    for p in mesh.polygons:
+        pidx = p.index
+        if pidx in ignore:
+            continue
+        loops = p.loop_indices
+        nl = len(loops)
+        if nl < 3:
+            continue
+        pts = [(uv_data[li].uv.x, uv_data[li].uv.y) for li in loops]
+        ax0, ay0 = pts[0]
+        for k in range(1, nl - 1):
+            bx, by = pts[k]
+            cx, cy = pts[k + 1]
+            twice_area = abs((bx - ax0) * (cy - ay0) - (cx - ax0) * (by - ay0))
+            if twice_area < 2e-12:
+                continue
+            mx = (ax0 + bx + cx) / 3.0
+            my = (ay0 + by + cy) / 3.0
+            a2x = mx + 0.90 * (ax0 - mx)
+            a2y = my + 0.90 * (ay0 - my)
+            b2x = mx + 0.90 * (bx - mx)
+            b2y = my + 0.90 * (by - my)
+            c2x = mx + 0.90 * (cx - mx)
+            c2y = my + 0.90 * (cy - my)
+            mnx = min(a2x, b2x, c2x)
+            mxx = max(a2x, b2x, c2x)
+            mny = min(a2y, b2y, c2y)
+            mxy = max(a2y, b2y, c2y)
+            ti = len(tris)
+            tris.append((pidx, a2x, a2y, b2x, b2y, c2x, c2y, mx, my, mnx, mxx, mny, mxy))
+            gx0 = max(0, min(grid_n - 1, int(math.floor(mnx * grid_n))))
+            gx1 = max(0, min(grid_n - 1, int(math.floor(mxx * grid_n))))
+            gy0 = max(0, min(grid_n - 1, int(math.floor(mny * grid_n))))
+            gy1 = max(0, min(grid_n - 1, int(math.floor(mxy * grid_n))))
+            for gx in range(gx0, gx1 + 1):
+                for gy in range(gy0, gy1 + 1):
+                    key = (gx, gy)
+                    bucket = cells.get(key)
+                    if bucket is None:
+                        cells[key] = [ti]
+                    else:
+                        bucket.append(ti)
+
+    def _pt_in_tri(px: float, py: float, ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> bool:
+        v0x = cx - ax
+        v0y = cy - ay
+        v1x = bx - ax
+        v1y = by - ay
+        v2x = px - ax
+        v2y = py - ay
+        d00 = v0x * v0x + v0y * v0y
+        d01 = v0x * v1x + v0y * v1y
+        d02 = v0x * v2x + v0y * v2y
+        d11 = v1x * v1x + v1y * v1y
+        d12 = v1x * v2x + v1y * v2y
+        denom = d00 * d11 - d01 * d01
+        if abs(denom) < 1e-14:
+            return False
+        u = (d11 * d02 - d01 * d12) / denom
+        v = (d00 * d12 - d01 * d02) / denom
+        return (u >= 0.0) and (v >= 0.0) and (u + v <= 1.0)
+
+    overlapped: set[int] = set()
+    checked: set[tuple[int, int]] = set()
+    for bucket in cells.values():
+        nb = len(bucket)
+        if nb < 2:
+            continue
+        for i in range(nb):
+            t1 = tris[bucket[i]]
+            p1 = t1[0]
+            for j in range(i + 1, nb):
+                t2 = tris[bucket[j]]
+                p2 = t2[0]
+                if p1 == p2:
+                    continue
+                pair = (p1, p2) if p1 < p2 else (p2, p1)
+                if pair in checked:
+                    continue
+                checked.add(pair)
+                if t1[10] < t2[9] or t2[10] < t1[9] or t1[12] < t2[11] or t2[12] < t1[11]:
+                    continue
+                hit = (
+                    _pt_in_tri(t1[7], t1[8], t2[1], t2[2], t2[3], t2[4], t2[5], t2[6])
+                    or _pt_in_tri(t2[7], t2[8], t1[1], t1[2], t1[3], t1[4], t1[5], t1[6])
+                    or _pt_in_tri(t1[1], t1[2], t2[1], t2[2], t2[3], t2[4], t2[5], t2[6])
+                    or _pt_in_tri(t1[3], t1[4], t2[1], t2[2], t2[3], t2[4], t2[5], t2[6])
+                    or _pt_in_tri(t1[5], t1[6], t2[1], t2[2], t2[3], t2[4], t2[5], t2[6])
+                    or _pt_in_tri(t2[1], t2[2], t1[1], t1[2], t1[3], t1[4], t1[5], t1[6])
+                    or _pt_in_tri(t2[3], t2[4], t1[1], t1[2], t1[3], t1[4], t1[5], t1[6])
+                    or _pt_in_tri(t2[5], t2[6], t1[1], t1[2], t1[3], t1[4], t1[5], t1[6])
+                )
+                if hit:
+                    overlapped.add(p1)
+                    overlapped.add(p2)
+    return overlapped
+
+
+def _resolve_zero_downscale_atlas_size(nano_w: int, nano_h: int, requested_atlas_size: int = 0) -> int:
+    """Resolve output PBR atlas resolution dynamically across 1K/2K/4K/8K inputs with zero downscaling."""
+    dim = max(int(nano_w), int(nano_h))
+    if dim <= 1024:
+        target_min = 1024
+    elif dim <= 2048:
+        target_min = 2048
+    elif dim <= 4096:
+        target_min = 4096
+    else:
+        target_min = 8192
+    tier = f"{target_min // 1024}K"
+    req = int(requested_atlas_size)
+    resolved = target_min if req <= 0 else req
+    if resolved < target_min:
+        print(
+            f"[zero-downscale] WARNING: requested atlas_size={resolved} downscales {nano_w}x{nano_h} "
+            f"({tier}) input (recommended >= {target_min})",
+            flush=True,
+        )
+    print(f"[res-detect] Input={nano_w}x{nano_h} ({tier}) -> atlas={resolved}x{resolved}", flush=True)
+    return resolved
+
+
 def _build_uv_atlas_and_transfer_shells(
     obj,
     spec: CharacterSpec,
@@ -1058,19 +1213,77 @@ def _build_uv_atlas_and_transfer_shells(
             bpy.context.scene.tool_settings.use_uv_select_sync = True
             bpy.ops.uv.smart_project(
                 angle_limit=math.radians(66.0),
-                island_margin=0.002,
+                island_margin=0.004,
                 area_weight=0.0,
                 correct_aspect=True,
                 scale_to_bounds=False,
             )
-            bpy.ops.uv.pack_islands(
-                margin=0.002,
-                margin_method="FRACTION",
-                rotate=True,
-                scale=True,
-                shape_method="CONCAVE",
-            )
             bpy.ops.object.mode_set(mode="OBJECT")
+
+            ov_before = _find_overlapping_uv_polys(proxy_mesh, "UV_Atlas")
+            ov = set(ov_before)
+            for _repair_it in range(2):
+                if not ov:
+                    break
+                bpy.ops.object.mode_set(mode="EDIT")
+                bpy.ops.mesh.select_all(action="DESELECT")
+                bpy.ops.object.mode_set(mode="OBJECT")
+                for pi in ov:
+                    if 0 <= pi < len(proxy_mesh.polygons):
+                        proxy_mesh.polygons[pi].select = True
+                bpy.ops.object.mode_set(mode="EDIT")
+                bpy.context.scene.tool_settings.use_uv_select_sync = True
+                bpy.ops.uv.lightmap_pack(
+                    PREF_CONTEXT="SEL_FACES",
+                    PREF_PACK_IN_ONE=True,
+                    PREF_NEW_UVLAYER=False,
+                    PREF_BOX_DIV=48,
+                    PREF_MARGIN_DIV=0.15,
+                )
+                bpy.ops.mesh.select_all(action="SELECT")
+                bpy.ops.uv.average_islands_scale()
+                bpy.ops.uv.pack_islands(
+                    udim_source="CLOSEST_UDIM",
+                    rotate=True,
+                    rotate_method="ANY",
+                    scale=True,
+                    merge_overlap=False,
+                    margin_method="FRACTION",
+                    margin=0.002,
+                    pin=False,
+                    shape_method="CONCAVE",
+                )
+                bpy.ops.object.mode_set(mode="OBJECT")
+                ov = _find_overlapping_uv_polys(proxy_mesh, "UV_Atlas")
+
+            if not ov_before:
+                bpy.ops.object.mode_set(mode="EDIT")
+                bpy.context.scene.tool_settings.use_uv_select_sync = True
+                bpy.ops.mesh.select_all(action="SELECT")
+                bpy.ops.uv.average_islands_scale()
+                bpy.ops.uv.pack_islands(
+                    udim_source="CLOSEST_UDIM",
+                    rotate=True,
+                    rotate_method="ANY",
+                    scale=True,
+                    merge_overlap=False,
+                    margin_method="FRACTION",
+                    margin=0.002,
+                    pin=False,
+                    shape_method="CONCAVE",
+                )
+                bpy.ops.object.mode_set(mode="OBJECT")
+
+            ov_after = _find_overlapping_uv_polys(proxy_mesh, "UV_Atlas")
+            print(
+                f"[uv-atlas] Overlap check: before={len(ov_before)} -> after={len(ov_after)} "
+                f"(solid_faces={len(solid_faces)})",
+                flush=True,
+            )
+            if ov_after:
+                raise RuntimeError(
+                    f"[uv-atlas] {len(ov_after)} overlapping UV_Atlas polygons remain after overlap repair!"
+                )
 
             bm_p = bmesh.new()
             bm_p.from_mesh(proxy_mesh)
@@ -1449,7 +1662,7 @@ def _infer_pbr_rule(mname: str, tname: str, spec: CharacterSpec) -> tuple[float,
 def stage_project_hybrid(
     spec: CharacterSpec,
     nano_turn_path: Path,
-    atlas_size: int = 4096,
+    atlas_size: int = 0,
     save_debug_aligned: bool = False,
 ) -> tuple[float, dict[str, float]]:
     import bpy
@@ -1469,16 +1682,58 @@ def stage_project_hybrid(
     mat_denom = float(meta.get("mat_denom", 31.0))
     src_glb = _source_glb(spec)
 
+    # Read turnaround BEFORE allocating Cycles bake buffers so auto atlas_size prevents downscaling
+    nano_full = jp._read_blender_image_top_down(nano_turn_path, as_float=True)
+    nh, nw = nano_full.shape[:2]
+    half_h, half_w = nh // 2, nw // 2
+    atlas_size = _resolve_zero_downscale_atlas_size(nw, nh, atlas_size)
+    first_res = int(next(iter(meta["views"].values()))["res"])
+    align_scale = max(1, int(math.ceil(max(half_w, half_h) / max(1, first_res))))
+    mask_erode_iters = 1 if (first_res <= 1024 and align_scale >= 4) else 2
+    fb_bake_margin = max(10, atlas_size // 350)
+    print(
+        f"[{spec.char_id}:project-hybrid] Input={nw}x{nh}, atlas={atlas_size}x{atlas_size}, "
+        f"align_scale={align_scale} (view_res={first_res * align_scale}), erode={mask_erode_iters}, fb_margin={fb_bake_margin}",
+        flush=True,
+    )
+
     arm, char_obj = _import_clean_char(src_glb)
     _apply_capture_pose(arm, spec)
     mesh = char_obj.data
     mat_names = [(m.name if m else "") for m in mesh.materials]
     has_col_attr, col_means = _compute_mat_color_stats(mesh)
 
+    # World-bbox / center parity warning against ortho_meta.json
+    _fwd, eval_center, eval_bmin, eval_bmax, _span = _detect_char_forward_and_bbox(char_obj)
+    if "bbox_min" in meta and "bbox_max" in meta:
+        m_min = meta["bbox_min"]
+        m_max = meta["bbox_max"]
+        max_delta = max(
+            max(abs(float(eval_bmin[i]) - float(m_min[i])) for i in range(3)),
+            max(abs(float(eval_bmax[i]) - float(m_max[i])) for i in range(3)),
+        )
+        if max_delta > 0.04:
+            print(
+                f"[{spec.char_id}:project-hybrid] WARNING: mesh/ortho bbox delta={max_delta:.3f}m (> 0.04m) — verify ortho_views matches {src_glb.name}!",
+                flush=True,
+            )
+    elif "bbox_center" in meta:
+        m_ctr = meta["bbox_center"]
+        max_delta = max(abs(float(eval_center[i]) - float(m_ctr[i])) for i in range(3))
+        if max_delta > 0.04:
+            print(
+                f"[{spec.char_id}:project-hybrid] WARNING: mesh/ortho bbox_center delta={max_delta:.3f}m (> 0.04m) — verify ortho_views matches {src_glb.name}!",
+                flush=True,
+            )
+
     _delete_shell_faces_bmesh(char_obj, spec)
     solid_uv_cache = _build_uv_atlas_and_transfer_shells(char_obj, spec)
     mesh.uv_layers.active = mesh.uv_layers["UV_Atlas"]
     mesh.uv_layers["UV_Atlas"].active_render = True
+    excluded_indices = {i for i, mn in enumerate(mat_names) if _is_eye_mat(mn) or _is_shell_mat(mn, spec)}
+    total_3d_area = sum(
+        p.area for p in mesh.polygons if p.material_index not in excluded_indices
+    )
 
     scene = bpy.context.scene
     jp._setup_cycles(scene, samples=2, res_x=atlas_size, res_y=atlas_size)
@@ -1539,7 +1794,7 @@ def stage_project_hybrid(
             allow_alpha=False,
         )
 
-    fallback_rgba = _bake_pass("bake_fallback_bc", False, 10, _setup_fallback, None)
+    fallback_rgba = _bake_pass("bake_fallback_bc", False, fb_bake_margin, _setup_fallback, None)
 
     def _setup_pos(mat, _idx):
         nt = mat.node_tree
@@ -1573,15 +1828,12 @@ def stage_project_hybrid(
     scene.cycles.filter_width = 0.01
     matid_rgba = _bake_pass("bake_matid", True, 0, _setup_matid, None)
     matid = np.clip(np.round(matid_rgba[..., 0] * mat_denom), 0, len(mat_names) - 1).astype(np.int32)
+    del matid_rgba
 
-    excluded_indices = {i for i, mn in enumerate(mat_names) if _is_eye_mat(mn) or _is_shell_mat(mn, spec)}
     valid_uv = (pos_rgba[..., 3] > 0.5) & (nrm_rgba[..., 3] > 0.5)
     for ei in excluded_indices:
         valid_uv &= (matid != ei)
 
-    nano_full = jp._read_blender_image_top_down(nano_turn_path, as_float=True)
-    nh, nw = nano_full.shape[:2]
-    half_h, half_w = nh // 2, nw // 2
     quad_slices = {
         "front": nano_full[0:half_h, 0:half_w],
         "back": nano_full[0:half_h, half_w:nw],
@@ -1596,17 +1848,10 @@ def stage_project_hybrid(
     proj_acc = np.zeros((atlas_size, atlas_size, 3), dtype=np.float32)
     weight_acc = np.zeros((atlas_size, atlas_size), dtype=np.float32)
     ious = {}
-    first_res = int(next(iter(meta["views"].values()))["res"])
-    align_scale = max(2, min(4, int(round(max(half_w, half_h) / max(1, first_res)))))
-    print(
-        f"[{spec.char_id}:project-hybrid] Input={nw}x{nh}, atlas={atlas_size}x{atlas_size}, "
-        f"align_scale={align_scale} (view_res={first_res * align_scale})",
-        flush=True,
-    )
 
     for vname, vinfo in meta["views"].items():
         mask_arr = jp._read_blender_image_top_down(dirs["ortho"] / f"mask_{vname}.png", as_float=True)[..., 0] > 0.5
-        mask_eroded = jp._erode_mask(mask_arr, iters=2)
+        mask_eroded = jp._erode_mask(mask_arr, iters=mask_erode_iters)
         depth_arr = jp._read_blender_image_top_down(dirs["ortho"] / f"depth_{vname}.exr", as_float=True)[..., 0]
         aligned_rgb, aligned_fg, iou = jp._align_nano_quadrant(
             quad_slices[vname], mask_arr, vinfo["fg_bbox"], vname, out_scale=align_scale, return_fg=True
@@ -1676,10 +1921,14 @@ def stage_project_hybrid(
         proj_acc += sampled * w[..., None]
         weight_acc += w
 
+    del quad_slices, nano_full, pos_rgba, nrm_rgba, P, N
+
     has_proj = weight_acc > 1e-4
     proj_rgb = np.where(has_proj[..., None], proj_acc / np.maximum(weight_acc[..., None], 1e-6), fallback_rgba[..., :3])
+    del proj_acc
 
     fb_matched = fallback_rgba[..., :3].copy()
+    del fallback_rgba
     for midx in range(len(mat_names)):
         if midx in excluded_indices:
             continue
@@ -1697,9 +1946,12 @@ def stage_project_hybrid(
             )
 
     proj_blend = np.clip(weight_acc / 0.15, 0.0, 1.0)[..., None]
+    del weight_acc
     final_bc = np.where(valid_uv[..., None], proj_blend * proj_rgb + (1.0 - proj_blend) * fb_matched, 0.0)
-    bc_dilate_iters = max(6, min(12, atlas_size // 400))
+    del proj_blend, proj_rgb, fb_matched
+    bc_dilate_iters = max(6, min(16, atlas_size // 400))
     final_bc_dilated = jp._dilate_rgba(final_bc, valid_uv, iters=bc_dilate_iters)
+    del final_bc
 
     stem = char_tex_stem(spec)
     bc_path = dirs["hybrid"] / f"{stem}_BC.png"
@@ -1724,18 +1976,34 @@ def stage_project_hybrid(
             bump_map[mm] = rule[0]
             rough_map[mm] = rule[1]
             metal_map[mm] = rule[2]
+    del matid
 
     brm = np.stack([bump_map, rough_map, metal_map], axis=-1)
+    del bump_map, rough_map, metal_map
     brm = jp._dilate_rgba(brm, valid_uv, iters=6)
     bump_map, rough_map, metal_map = brm[..., 0], brm[..., 1], brm[..., 2]
+    del brm
 
     nrm_arr, rgh_arr = jp.bake_pbr_maps_numpy(final_bc_dilated, bump_map=bump_map, base_rough_map=rough_map, valid_mask=valid_uv)
+    del final_bc_dilated, bump_map, rough_map
     jp._save_numpy_as_png_blender(np.clip(np.round(nrm_arr * 255.0), 0, 255).astype(np.uint8), n_path)
     jp._save_numpy_as_png_blender(np.clip(np.round(rgh_arr * 255.0), 0, 255).astype(np.uint8), r_path)
     jp._save_numpy_as_png_blender(np.clip(np.round(metal_map * 255.0), 0, 255).astype(np.uint8), m_path)
+    del nrm_arr, rgh_arr, metal_map
 
+    valid_uv_mean = float(valid_uv.mean())
     coverage = float(np.sum(has_proj & valid_uv)) / max(1.0, float(np.sum(valid_uv)))
-    print(f"[{spec.char_id}:project-hybrid] Projected UV coverage={coverage*100:.1f}%, IoUs={ious}", flush=True)
+    del has_proj, valid_uv
+    first_ortho_scale = float(next(iter(meta["views"].values()))["ortho_scale"])
+    src_px_per_m = max(half_w, half_h) / max(first_ortho_scale, 1e-6)
+    atlas_px_per_m = math.sqrt((valid_uv_mean * atlas_size * atlas_size) / max(total_3d_area, 1e-9))
+    texel_parity_pct = (atlas_px_per_m / max(src_px_per_m, 1e-6)) * 100.0
+    print(
+        f"[{spec.char_id}:project-hybrid] Projected UV coverage={coverage*100:.1f}%, IoUs={ious}, "
+        f"texel_parity={texel_parity_pct:.0f}% ({atlas_px_per_m:.0f} vs {src_px_per_m:.0f} px/m)",
+        flush=True,
+    )
+    gc.collect()
 
     _arm2, char_clean = _import_clean_char(src_glb)
     _build_uv_atlas_and_transfer_shells(char_clean, spec, cached_solid_uvs=solid_uv_cache)
@@ -2009,6 +2277,101 @@ def stage_verify_glb(spec: CharacterSpec) -> None:
         assert stretched_pct <= 2.0, (
             f"Primitive P{pi:02d} ({mname}) has {stretched_pct:.1f}% triangles with {uv_key} edge > 0.35"
         )
+
+    # Verify solid non-eye/non-shell triangles have zero UV_Atlas self-overlaps
+    grid_n = 256
+    ov_tris: list[tuple[int, int, float, float, float, float, float, float, float, float, float, float, float, float]] = []
+    ov_cells: dict[tuple[int, int], list[int]] = {}
+    for pi, pr in enumerate(prims):
+        mname = mats[pr["material"]] if "material" in pr and pr["material"] < len(mats) else ""
+        if _is_eye_mat(mname or "") or _is_shell_mat(mname or "", spec) or uv_key not in pr.get("attributes", {}) or "indices" not in pr:
+            continue
+        ia = accs[pr["indices"]]
+        ibv = bvs[ia["bufferView"]]
+        ioff = ibv.get("byteOffset", 0) + ia.get("byteOffset", 0)
+        tri_idx = np.frombuffer(bin_blob, dtype=dtypes[ia["componentType"]], count=ia["count"], offset=ioff).reshape(-1, 3)
+
+        ua = accs[pr["attributes"][uv_key]]
+        ubv = bvs[ua["bufferView"]]
+        uoff = ubv.get("byteOffset", 0) + ua.get("byteOffset", 0)
+        uv_arr = np.frombuffer(bin_blob, dtype=dtypes[ua["componentType"]], count=ua["count"] * nc_map[ua["type"]], offset=uoff).reshape(-1, 2)
+
+        t_all = uv_arr[tri_idx]
+        for fi, tri in enumerate(t_all):
+            ax, ay = float(tri[0, 0]), float(tri[0, 1])
+            bx, by = float(tri[1, 0]), float(tri[1, 1])
+            cx, cy = float(tri[2, 0]), float(tri[2, 1])
+            if abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) < 2e-12:
+                continue
+            mx = (ax + bx + cx) / 3.0
+            my = (ay + by + cy) / 3.0
+            a2x, a2y = mx + 0.90 * (ax - mx), my + 0.90 * (ay - my)
+            b2x, b2y = mx + 0.90 * (bx - mx), my + 0.90 * (by - my)
+            c2x, c2y = mx + 0.90 * (cx - mx), my + 0.90 * (cy - my)
+            mnx, mxx = min(a2x, b2x, c2x), max(a2x, b2x, c2x)
+            mny, mxy = min(a2y, b2y, c2y), max(a2y, b2y, c2y)
+            ti = len(ov_tris)
+            ov_tris.append((pi, fi, a2x, a2y, b2x, b2y, c2x, c2y, mx, my, mnx, mxx, mny, mxy))
+            gx0 = max(0, min(grid_n - 1, int(math.floor(mnx * grid_n))))
+            gx1 = max(0, min(grid_n - 1, int(math.floor(mxx * grid_n))))
+            gy0 = max(0, min(grid_n - 1, int(math.floor(mny * grid_n))))
+            gy1 = max(0, min(grid_n - 1, int(math.floor(mxy * grid_n))))
+            for gx in range(gx0, gx1 + 1):
+                for gy in range(gy0, gy1 + 1):
+                    ov_cells.setdefault((gx, gy), []).append(ti)
+
+    def _pt_in_tri_glb(px: float, py: float, ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> bool:
+        v0x, v0y = cx - ax, cy - ay
+        v1x, v1y = bx - ax, by - ay
+        v2x, v2y = px - ax, py - ay
+        d00 = v0x * v0x + v0y * v0y
+        d01 = v0x * v1x + v0y * v1y
+        d02 = v0x * v2x + v0y * v2y
+        d11 = v1x * v1x + v1y * v1y
+        d12 = v1x * v2x + v1y * v2y
+        denom = d00 * d11 - d01 * d01
+        if abs(denom) < 1e-14:
+            return False
+        u = (d11 * d02 - d01 * d12) / denom
+        v = (d00 * d12 - d01 * d02) / denom
+        return (u >= 0.0) and (v >= 0.0) and (u + v <= 1.0)
+
+    ov_pairs_hit: set[tuple[int, int]] = set()
+    ov_checked: set[tuple[int, int]] = set()
+    for bucket in ov_cells.values():
+        nb = len(bucket)
+        if nb < 2:
+            continue
+        for i in range(nb):
+            t1 = ov_tris[bucket[i]]
+            k1 = (t1[0], t1[1])
+            for j in range(i + 1, nb):
+                t2 = ov_tris[bucket[j]]
+                k2 = (t2[0], t2[1])
+                if k1 == k2:
+                    continue
+                pair = (bucket[i], bucket[j]) if bucket[i] < bucket[j] else (bucket[j], bucket[i])
+                if pair in ov_checked:
+                    continue
+                ov_checked.add(pair)
+                if t1[11] < t2[10] or t2[11] < t1[10] or t1[13] < t2[12] or t2[13] < t1[12]:
+                    continue
+                if (
+                    _pt_in_tri_glb(t1[8], t1[9], t2[2], t2[3], t2[4], t2[5], t2[6], t2[7])
+                    or _pt_in_tri_glb(t2[8], t2[9], t1[2], t1[3], t1[4], t1[5], t1[6], t1[7])
+                    or _pt_in_tri_glb(t1[2], t1[3], t2[2], t2[3], t2[4], t2[5], t2[6], t2[7])
+                    or _pt_in_tri_glb(t1[4], t1[5], t2[2], t2[3], t2[4], t2[5], t2[6], t2[7])
+                    or _pt_in_tri_glb(t1[6], t1[7], t2[2], t2[3], t2[4], t2[5], t2[6], t2[7])
+                    or _pt_in_tri_glb(t2[2], t2[3], t1[2], t1[3], t1[4], t1[5], t1[6], t1[7])
+                    or _pt_in_tri_glb(t2[4], t2[5], t1[2], t1[3], t1[4], t1[5], t1[6], t1[7])
+                    or _pt_in_tri_glb(t2[6], t2[7], t1[2], t1[3], t1[4], t1[5], t1[6], t1[7])
+                ):
+                    ov_pairs_hit.add(k1)
+                    ov_pairs_hit.add(k2)
+    assert len(ov_pairs_hit) == 0, (
+        f"GLB {p.name} has {len(ov_pairs_hit)} overlapping solid {uv_key} triangles!"
+    )
+    print(f"[{spec.char_id}:verify-glb] UV_Atlas overlap_tris=0", flush=True)
     print(f"[{spec.char_id}:verify-glb] VERIFY_GLB_OK", flush=True)
 
 
@@ -2138,8 +2501,8 @@ def stage_export_prompts(specs: list[CharacterSpec]) -> None:
         "",
         "## How to Run Any Character in Google AI Studio + Any Fresh Chat",
         "1. Open Google AI Studio -> **Nano Banana Pro 3** (`gemini-3-pro-image`, **4K**, **1:1**).",
-        "2. Upload `JakTextureTool/CharacterNanoPipeline/<char_id>/02_ortho_turnaround_input.png`.",
-        "3. Paste the character's prompt below and save the 4K result as `JakTextureTool/CharacterNanoPipeline/<char_id>/02_ortho_turnaround_nano.png` (or `.jpg`).",
+        "2. Upload `TextureUpgradePack/Jak1/Characters_And_Mobs/<char_id>/02_ortho_turnaround_input.png`.",
+        "3. Paste the character's prompt below and save the 4K result as `TextureUpgradePack/Jak1/Characters_And_Mobs/<char_id>/02_ortho_turnaround_nano.png` (or `.jpg`).",
         "4. Run (or ask any fresh Antigravity chat to run):",
         "   - `blender.exe --background --python-exit-code 1 --python tools/character_nano_pipeline.py -- --char <char_id> --stage project-hybrid`",
         "   - `python tools/character_nano_pipeline.py --char <char_id> --stage verify-glb`",
@@ -2162,8 +2525,8 @@ def stage_export_prompts(specs: list[CharacterSpec]) -> None:
             status = "Projected/Ready" if dirs["preview_glb"].is_file() else ("Nano Ready" if has_nano else ("Input Ready" if has_input else "Pending Ortho"))
             lines.append(f"### `{sp.char_id}` — {sp.display_name} ({status})")
             lines.append(f"- **GLB:** `JakHybridUE/RawAssets/{sp.glb_rel}` -> UE `{char_ue_dest(sp)}`")
-            lines.append(f"- **Upload:** `JakTextureTool/CharacterNanoPipeline/{sp.char_id}/02_ortho_turnaround_input.png`")
-            lines.append(f"- **Save 4K As:** `JakTextureTool/CharacterNanoPipeline/{sp.char_id}/02_ortho_turnaround_nano.png`")
+            lines.append(f"- **Upload:** `TextureUpgradePack/Jak1/Characters_And_Mobs/{sp.char_id}/02_ortho_turnaround_input.png`")
+            lines.append(f"- **Save 4K As:** `TextureUpgradePack/Jak1/Characters_And_Mobs/{sp.char_id}/02_ortho_turnaround_nano.png`")
             lines.append("")
             lines.append("```text")
             lines.append(build_turnaround_prompt(sp))

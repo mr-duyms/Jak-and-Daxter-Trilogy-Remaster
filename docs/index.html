@@ -242,8 +242,8 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 0.9rem;
-      font-size: 0.84rem;
+      gap: 0.78rem;
+      font-size: 0.82rem;
       font-weight: 500;
       color: #cbd5e1;
       flex-shrink: 0;
@@ -392,7 +392,7 @@
       color: var(--gold-bright);
     }
 
-    @media (max-width: 1180px) {
+    @media (max-width: 1240px) {
       .nav-links,
       .nav-actions .era-switcher,
       .nav-actions .nav-cta {
@@ -1311,6 +1311,7 @@
         <a href="#bugs">Bug Guide</a>
         <a href="#features">Ideas</a>
         <a href="#contribute">Contribute</a>
+        <a href="tracker.html">Tracker</a>
       </nav>
 
       <div class="nav-actions">
@@ -1343,6 +1344,7 @@
         <a href="#bugs">Bug Guide</a>
         <a href="#features">Feature Requests</a>
         <a href="#contribute">Contribute</a>
+        <a href="tracker.html">Asset Tracker</a>
       </div>
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
         <div class="era-switcher" role="group" aria-label="Game Era Theme Mobile">
@@ -2167,11 +2169,15 @@
           <h3>Submit Custom Meshes, Shaders &amp; Textures</h3>
           <p>Want to upgrade a character, prop, foliage kit, or environment texture?</p>
           <ul>
-            <li><strong>Texture Re-imagining:</strong> Use <code>JakTextureTool/</code> (UV guides + <code>Apply_Jak_Textures.cmd</code>) to test new Jak textures live in Unreal.</li>
+            <li><strong>Live Progress Tracker:</strong> Browse every complete and outstanding character, boss, mob, vehicle, eye, and world texture pack on our <a href="tracker.html" style="color:var(--gold-bright);text-decoration:underline;">Live Asset Tracker</a> and claim an item before starting.</li>
+            <li><strong>Unified Texture Pack Layout:</strong> Work inside <code>TextureUpgradePack/</code> (per-game <code>Characters_And_Mobs/</code>, <code>World_Textures/</code>, and <code>Jak1/Jak1_Outfit_Tool/Apply_Jak_Textures.cmd</code>).</li>
             <li><strong>Custom Mesh/Material Overrides:</strong> Test locally via <code>CustomOverrides/override_manifest.json</code> or place approved source <code>.glb</code>/<code>.png</code> files under <code>JakHybridUE/RawAssets/</code>.</li>
             <li><strong>Sign &amp; Submit:</strong> Read <a href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" style="color:var(--gold-bright);text-decoration:underline;">CONTRIBUTING.md</a> &amp; <a href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/blob/main/CONTRIBUTOR_AGREEMENT.md" target="_blank" rel="noopener noreferrer" style="color:var(--gold-bright);text-decoration:underline;">CONTRIBUTOR_AGREEMENT.md</a>, then open an Asset Submission issue or PR.</li>
           </ul>
-          <div style="margin-top:1rem;">
+          <div style="margin-top:1rem;display:flex;flex-wrap:wrap;gap:0.65rem;">
+            <a class="btn-primary" style="padding:0.65rem 1.05rem;font-size:0.84rem;" href="tracker.html">
+              Open Live Asset &amp; Texture Tracker →
+            </a>
             <a class="btn-secondary" style="padding:0.65rem 1.05rem;font-size:0.84rem;" href="https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/new?template=asset_submission.md" target="_blank" rel="noopener noreferrer">
               Submit Custom Mesh / Texture ↗
             </a>
