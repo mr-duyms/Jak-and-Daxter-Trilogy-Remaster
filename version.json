@@ -1,11 +1,12 @@
 {
-    "version":  "0.1.17-alpha",
-    "released":  "2026-12-21",
+    "version":  "0.1.18-alpha",
+    "released":  "2026-12-25",
     "changed_zips":  [
                          "00_Hotfix_Code_Binaries.zip",
-                         "00_Hotfix_Standalone_Exe.zip"
+                         "00_Hotfix_Standalone_Exe.zip",
+                         "Standalone_ChapterMaps_Patch_v0.1.18-alpha.zip"
                      ],
-    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.17-alpha",
-    "notes":  "Playtest bugfix hotfix (#28, #26): fixed Gol (evilbro) T-posing in Jak 1 intro cutscene (synchronized OpenGOAL EE bone-calculation snapshotting before SHM actor reads, protected existing joint_dumps JSONs atomically, and added -lod0/-geo fallback in JakBridgeActorVisual) and fixed Continue / Load Slot \u0026 remaster options persistence across all 4 games (corrected OpenGOAL memcard save path discovery under opengoal_config/OpenGOAL/\u003cgame\u003e/saves/\u003cserial\u003e/bank*.bin and wired direct __load_slot__:\u003cN\u003e auto-save restore into kmachine). No .uasset/.umap changes — Update.cmd hotfixes cleanly from v0.1.15-alpha / v0.1.16-alpha.",
-    "content_version":  "0.1.15-alpha"
+    "release_url":  "https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.18-alpha",
+    "notes":  "Fixes #31 (Standalone Jak 2 / Jak 3 / Jak X chapter packs showing DOWNLOAD CHAPTER PACK TO PLAY even after extracting into the same folder). Added all 103 missing chapter .umap maps to DefaultGame.ini MapsToCook, updated IsChapterContentAvailable to require both the lobby map and chapter asset pak, added nested extraction detection + auto-repair in Setup.ps1/Update.ps1, added post-package map checks to build_standalone_exe.ps1, and updated install docs/FAQ. Existing v0.1.15-alpha standalone testers: run Update.cmd and extract Standalone_ChapterMaps_Patch_v0.1.18-alpha.zip (2.35 MB) from #playtest-downloads directly into your game root folder.",
+    "content_version":  "0.1.18-alpha"
 }
