@@ -1,19 +1,17 @@
 # Playtest Bugs & Feedback Log
 
-> **Last Synced:** 2026-12-25 09:42 UTC • **Source:** `mr-duyms/Jak-and-Daxter-Trilogy-Remaster`
+> **Last Synced:** 2026-12-25 09:56 UTC • **Source:** `mr-duyms/Jak-and-Daxter-Trilogy-Remaster`
 
 ## Summary
-- **Open Bugs:** 1
+- **Open Bugs:** 0
 - **Open Playtest Feedback:** 0
 - **Open Feature Requests:** 1
-- **Resolved:** 5
+- **Resolved:** 6
 - **By Game:** Jak 1 (2) • Jak II (1) • Jak 3 (1) • Jak X (1) • General (4)
 
 ## Open Bugs
 
-| # | Game | Tags | Summary | Reporter | Updated | Link |
-|---|---|---|---|---|---|---|
-| #31 | Jak II, Jak 3, Jak X | `setup` | [Bug][Setup] Standalone Jak 2 / Jak 3 / Jak X chapter packs still show 'DOWNLOAD CHAPTER… | @mr-duyms | 2026-12-25 | [View](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/31) |
+_No open bug reports yet._
 
 ## Open Playtest Feedback
 
@@ -29,6 +27,7 @@ _No open feedback items yet._
 
 | # | Game | Tags | Summary | Reporter | Updated | Link |
 |---|---|---|---|---|---|---|
+| #31 | Jak II, Jak 3, Jak X | `setup` | [Bug][Setup] Standalone Jak 2 / Jak 3 / Jak X chapter packs still show 'DOWNLOAD CHAPTER… | @mr-duyms | 2026-12-25 | [View](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/31) |
 | #26 | Jak 1 | `controls`, `triage-needed` | [Bug] Jak 1: Game/Graphic/Sound Options not remembered when using Continue | @mr-duyms | 2026-12-20 | [View](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/26) |
 | #28 | Jak 1 | `triage-needed` | [Bug] Character Gol is T posing during the cutscene. Other characters are fin... | @mr-duyms | 2026-12-20 | [View](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/28) |
 | #25 | General | `setup` | [Setup] Setup.ps1 crashes with 'fatal: not a git repository' when extracted from GitHub Z… | @mr-duyms | 2026-12-19 | [View](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/25) |
