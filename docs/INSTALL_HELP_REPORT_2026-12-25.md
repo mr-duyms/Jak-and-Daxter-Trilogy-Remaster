@@ -1,6 +1,6 @@
 # Install Help Overnight Report (2026-12-25)
 
-> **Status:** Initial fix & reply complete; overnight periodic monitoring active (re-checking `#install-help`, `#general`, and `#bug-reports` hourly until ~07:00 NZDT).
+> **Status:** Completed overnight shift (9 hourly passes from `2026-12-25 22:56 NZDT` to `2026-12-26 07:00 NZDT`).
 > **Release Shipped:** [`v0.1.18-alpha`](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/releases/tag/v0.1.18-alpha)
 > **Legal Policy:** Zero game ISOs, BIOS files, or copyrighted assets were shared or linked. All testers are instructed to dump their own legally owned PS2 discs (or use their existing official OpenGOAL Launcher data).
 > **Discord Reply Channel Note:** Antigravity's built-in browser pane was at `/login` and Chrome remote debugging was not attached; per policy (no new sign-ins, never close or log out of Discord), replies were posted via the already-authenticated **Jak and Daxter Bot** (matching Joshua's `#install-help` message: *"Will get the bot on it"*), leaving the desktop Discord window untouched.
@@ -13,7 +13,7 @@
   - [`0cd2ec5`](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/0cd2ec5) — Fix standalone chapter-pack map cooking, detection & nested extraction (#31)
   - [`e9623bb`](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/e9623bb) — Release `v0.1.18-alpha`
   - [`795aeb4`](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/commit/795aeb4) — Sync `PLAYTEST_FEEDBACK_LOG.md` after `#31` fix
-- **Disk safety (`C:` drive):** Reclaimed `13.16 GB` by removing the duplicate UAT staging cache (`JakHybridUE/Saved/StagedBuilds/Windows`); `C:` free is currently **`24.15 GB`** (well above the `15 GB` floor).
+- **Disk safety (`C:` drive):** Reclaimed `13.16 GB` by removing the duplicate UAT staging cache (`JakHybridUE/Saved/StagedBuilds/Windows`); `C:` free stayed between **`22.50 GB` and `24.55 GB`** all night (ending at **`22.51 GB`**, well above the `15 GB` floor).
 
 ## Bugs Found & Fixed
 
@@ -64,4 +64,12 @@
 3. **Discord `#playtest-feedback` Bot Read Permission:** Reminder that `#playtest-feedback` returns `403` to the Bot role if you'd like overnight bots to read it automatically.
 
 ## Overnight Check Log
-- **Pass 1 (2026-12-25 22:56 NZDT):** Initial triage, `#31` logged/fixed/closed, `v0.1.18-alpha` published, Drive patch + docs updated, `#install-help` answered (`structive.ink`, `homiescallmenate`).
+- **Pass 1 (`2026-12-25 22:56 NZDT`):** Initial triage, `#31` logged/fixed/closed, `v0.1.18-alpha` published, Drive patch + docs updated, `#install-help` answered (`structive.ink`, `homiescallmenate`). `C:` free: `24.15 GB`.
+- **Pass 2 (`2026-12-25 23:57 NZDT`):** 0 new messages across `#install-help`, `#general`, `#bug-reports`. `C:` free: `24.55 GB`.
+- **Pass 3 (`2026-12-26 00:57 NZDT`):** 0 new messages across `#install-help`, `#general`, `#bug-reports`. `C:` free: `22.69 GB`.
+- **Pass 4 (`2026-12-26 01:58 NZDT`):** 0 new messages across `#install-help`, `#general`, `#bug-reports`. `C:` free: `22.70 GB`.
+- **Pass 5 (`2026-12-26 02:58 NZDT`):** 0 new messages across `#install-help`, `#general`, `#bug-reports`. `C:` free: `22.67 GB`.
+- **Pass 6 (`2026-12-26 03:59 NZDT`):** 0 new messages across `#install-help`, `#general`, `#bug-reports`. `C:` free: `22.51 GB`.
+- **Pass 7 (`2026-12-26 04:59 NZDT`):** 0 new messages across `#install-help`, `#general`, `#bug-reports`. `C:` free: `22.50 GB`.
+- **Pass 8 (`2026-12-26 05:59 NZDT`):** 0 new messages across `#install-help`, `#general`, `#bug-reports`. `C:` free: `22.51 GB`.
+- **Pass 9 — Final (`2026-12-26 07:00 NZDT`):** 0 new messages across `#install-help`, `#general`, `#bug-reports`. `C:` free: `22.51 GB`. Overnight shift closed cleanly.
