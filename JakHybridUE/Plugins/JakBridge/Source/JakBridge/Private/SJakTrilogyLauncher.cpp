@@ -1,4 +1,5 @@
 #include "SJakTrilogyLauncher.h"
+#include "JakBridgeModule.h"
 #include "JakBridgeShared.h"
 #include "JakBridgeStyleHelpers.h"
 #include "JakBridgeWorldManager.h"
@@ -1598,6 +1599,9 @@ void SJakTrilogyLauncher::RefreshGameBadgesAndOverrides()
 			bGameReady[i] = BridgeSubsystem->IsGameReady(GId);
 			bChapterCooked[i] = BridgeSubsystem->IsChapterContentAvailable(GId);
 		}
+		UE_LOG(LogJakBridge, Display, TEXT("[ChapterCheck] jak1=%d jak2=%d jak3=%d jakx=%d ready=%d/%d/%d/%d"),
+			bChapterCooked[0] ? 1 : 0, bChapterCooked[1] ? 1 : 0, bChapterCooked[2] ? 1 : 0, bChapterCooked[3] ? 1 : 0,
+			bGameReady[0] ? 1 : 0, bGameReady[1] ? 1 : 0, bGameReady[2] ? 1 : 0, bGameReady[3] ? 1 : 0);
 
 		const FString RootDir = BridgeSubsystem->GetProjectRootDir();
 		const FString ManifestPath = FPaths::Combine(RootDir, TEXT("CustomOverrides"), TEXT("override_manifest.json"));
@@ -1905,7 +1909,17 @@ void SJakTrilogyLauncher::LaunchContinueTrilogy()
 	}
 	if (!bChapterCooked[LaunchIdx])
 	{
-		SetupStatusMessage = TEXT("Chapter pack not installed yet. Extract Standalone_02/03/04_Chapter_*.zip from #playtest-downloads into this folder, then restart!");
+		const FString Misplaced = BridgeSubsystem ? BridgeSubsystem->DetectMisplacedChapterPackFolder(Chapters[LaunchIdx].GameId) : FString();
+		if (!Misplaced.IsEmpty())
+		{
+			SetupStatusMessage = FString::Printf(
+				TEXT("Found chapter pack in nested folder (%s). Run Setup.cmd or Update.cmd to auto-fix it, or move its JakHybridUE\\Content\\Paks\\ files into this root folder and restart!"),
+				*Misplaced);
+		}
+		else
+		{
+			SetupStatusMessage = TEXT("Chapter pack missing or incomplete. Extract Standalone_02/03/04_Chapter_*.zip (and Standalone_ChapterMaps_Patch_v0.1.18-alpha.zip if on v0.1.15) directly into this root folder so JakHybridUE\\Content\\Paks\\pakchunk2/3/4-Windows.ucas exists, then restart!");
+		}
 		if (SetupStatusText.IsValid()) SetupStatusText->SetText(FText::FromString(SetupStatusMessage));
 		return;
 	}
@@ -1926,7 +1940,17 @@ void SJakTrilogyLauncher::ActivateRow(int32 RowIdx)
 	const EJakGameId TargetGame = Chapters[CapIdx].GameId;
 	if ((RowIdx == 1 || RowIdx == 3) && !bChapterCooked[CapIdx])
 	{
-		SetupStatusMessage = TEXT("Chapter pack not installed yet. Extract Standalone_02/03/04_Chapter_*.zip from #playtest-downloads into this folder, then restart!");
+		const FString Misplaced = BridgeSubsystem ? BridgeSubsystem->DetectMisplacedChapterPackFolder(TargetGame) : FString();
+		if (!Misplaced.IsEmpty())
+		{
+			SetupStatusMessage = FString::Printf(
+				TEXT("Found chapter pack in nested folder (%s). Run Setup.cmd or Update.cmd to auto-fix it, or move its JakHybridUE\\Content\\Paks\\ files into this root folder and restart!"),
+				*Misplaced);
+		}
+		else
+		{
+			SetupStatusMessage = TEXT("Chapter pack missing or incomplete. Extract Standalone_02/03/04_Chapter_*.zip (and Standalone_ChapterMaps_Patch_v0.1.18-alpha.zip if on v0.1.15) directly into this root folder so JakHybridUE\\Content\\Paks\\pakchunk2/3/4-Windows.ucas exists, then restart!");
+		}
 		if (SetupStatusText.IsValid()) SetupStatusText->SetText(FText::FromString(SetupStatusMessage));
 		return;
 	}

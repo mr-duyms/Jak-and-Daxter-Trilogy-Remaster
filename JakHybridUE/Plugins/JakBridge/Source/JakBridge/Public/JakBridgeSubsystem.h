@@ -139,6 +139,8 @@ public:
 	bool TransitionToTrilogyChapterWithMode(UWorld* World, EJakGameId TargetGame, EJakLaunchMode LaunchMode, const FString& OptionalCheckpoint = TEXT(""));
 	bool IsGameReady(EJakGameId Game) const;
 	bool IsChapterContentAvailable(EJakGameId Game) const;
+	static FString GetChapterAssetCheckPackagePath(EJakGameId Game);
+	FString DetectMisplacedChapterPackFolder(EJakGameId Game) const;
 	static FString ResolveProjectRootDir();
 	static bool FindGameSaveFile(EJakGameId Game, int32 SlotIdx, FDateTime* OutStamp = nullptr);
 	static int32 FindFirstGameSaveSlot(EJakGameId Game);

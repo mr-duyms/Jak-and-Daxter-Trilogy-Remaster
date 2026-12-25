@@ -678,6 +678,79 @@ FString UJakBridgeSubsystem::GetLobbyCheckPackagePath(EJakGameId Game)
 	}
 }
 
+FString UJakBridgeSubsystem::GetChapterAssetCheckPackagePath(EJakGameId Game)
+{
+	switch (Game)
+	{
+		case EJakGameId::Jak2: return TEXT("/Game/Jak2/Authentic/ctyport/ctyport-background/StaticMeshes/city-port-grnd-cobl-01");
+		case EJakGameId::Jak3: return TEXT("/Game/Jak3/Authentic/wascitya/wascitya-background/StaticMeshes/wascitya-facade-16h-steps-up_mb");
+		case EJakGameId::JakX: return TEXT("/Game/JakX/Authentic/menu2/menu2-background/StaticMeshes/grg-pipe-05");
+		default:               return TEXT("/Game/Maps/Levels/L_village1");
+	}
+}
+
+static FString GetChapterPakChunkStem(EJakGameId Game)
+{
+	switch (Game)
+	{
+		case EJakGameId::Jak2: return TEXT("pakchunk2-Windows.ucas");
+		case EJakGameId::Jak3: return TEXT("pakchunk3-Windows.ucas");
+		case EJakGameId::JakX: return TEXT("pakchunk4-Windows.ucas");
+		default:               return TEXT("pakchunk0-Windows.ucas");
+	}
+}
+
+FString UJakBridgeSubsystem::DetectMisplacedChapterPackFolder(EJakGameId Game) const
+{
+	if (Game == EJakGameId::Jak1 || Game == EJakGameId::None)
+	{
+		return FString();
+	}
+	const FString RootDir = GetProjectRootDir();
+	const FString PakFileName = GetChapterPakChunkStem(Game);
+	const FString ExpectedPath = FPaths::Combine(RootDir, TEXT("JakHybridUE"), TEXT("Content"), TEXT("Paks"), PakFileName);
+	if (FPaths::FileExists(ExpectedPath))
+	{
+		return FString();
+	}
+
+	IFileManager& FM = IFileManager::Get();
+	TArray<FString> TopDirs;
+	FM.FindFiles(TopDirs, *FPaths::Combine(RootDir, TEXT("*")), false, true);
+	for (const FString& SubName : TopDirs)
+	{
+		if (SubName.Equals(TEXT("JakHybridUE"), ESearchCase::IgnoreCase)
+			|| SubName.Equals(TEXT("Engine"), ESearchCase::IgnoreCase)
+			|| SubName.Equals(TEXT("opengoal"), ESearchCase::IgnoreCase)
+			|| SubName.Equals(TEXT("gamedata"), ESearchCase::IgnoreCase)
+			|| SubName.Equals(TEXT("BugReports"), ESearchCase::IgnoreCase))
+		{
+			continue;
+		}
+		const FString SubRoot = FPaths::Combine(RootDir, SubName);
+		if (FPaths::FileExists(FPaths::Combine(SubRoot, TEXT("JakHybridUE"), TEXT("Content"), TEXT("Paks"), PakFileName))
+			|| FPaths::FileExists(FPaths::Combine(SubRoot, TEXT("Content"), TEXT("Paks"), PakFileName))
+			|| FPaths::FileExists(FPaths::Combine(SubRoot, PakFileName)))
+		{
+			return SubRoot;
+		}
+		// One extra nesting level (e.g. extracted archive inside an outer folder)
+		TArray<FString> NestedDirs;
+		FM.FindFiles(NestedDirs, *FPaths::Combine(SubRoot, TEXT("*")), false, true);
+		for (const FString& NestedName : NestedDirs)
+		{
+			const FString NestedRoot = FPaths::Combine(SubRoot, NestedName);
+			if (FPaths::FileExists(FPaths::Combine(NestedRoot, TEXT("JakHybridUE"), TEXT("Content"), TEXT("Paks"), PakFileName))
+				|| FPaths::FileExists(FPaths::Combine(NestedRoot, TEXT("Content"), TEXT("Paks"), PakFileName))
+				|| FPaths::FileExists(FPaths::Combine(NestedRoot, PakFileName)))
+			{
+				return NestedRoot;
+			}
+		}
+	}
+	return FString();
+}
+
 bool UJakBridgeSubsystem::HasIsolatedLobbyScene(EJakGameId Game) const
 {
 	return FPaths::FileExists(JakLobbySceneIO::GetLobbySceneFilePath(Game));
@@ -1965,7 +2038,8 @@ bool UJakBridgeSubsystem::IsGameReady(EJakGameId Game) const
 
 bool UJakBridgeSubsystem::IsChapterContentAvailable(EJakGameId Game) const
 {
-	return FPackageName::DoesPackageExist(GetLobbyCheckPackagePath(Game));
+	return FPackageName::DoesPackageExist(GetLobbyCheckPackagePath(Game))
+		&& FPackageName::DoesPackageExist(GetChapterAssetCheckPackagePath(Game));
 }
 
 FJakTrilogyCampaignState UJakBridgeSubsystem::LoadTrilogyCampaign() const

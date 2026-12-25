@@ -189,4 +189,26 @@ start "" "%~dp0JakHybridUE.exe" %*
 "@
 [System.IO.File]::WriteAllText((Join-Path $OutWin "Play_Standalone.cmd"), $launcherCmd, (New-Object System.Text.UTF8Encoding($false)))
 
+# Post-package assertion: verify chapter packs contain their required lobby .umap files
+$UnrealPak = Join-Path $UERoot "Engine\Binaries\Win64\UnrealPak.exe"
+$PaksOut = Join-Path $OutWin "JakHybridUE\Content\Paks"
+if ((Test-Path -LiteralPath $UnrealPak -PathType Leaf) -and (Test-Path -LiteralPath $PaksOut -PathType Container)) {
+  $chapterMapChecks = [ordered]@{
+    "pakchunk2-Windows.utoc" = "L_ctyport.umap"
+    "pakchunk3-Windows.utoc" = "L_wascitya.umap"
+    "pakchunk4-Windows.utoc" = "L_menu2.umap"
+  }
+  foreach ($utocName in $chapterMapChecks.Keys) {
+    $utocPath = Join-Path $PaksOut $utocName
+    if (Test-Path -LiteralPath $utocPath -PathType Leaf) {
+      $reqMap = $chapterMapChecks[$utocName]
+      $mapHits = @(& $UnrealPak $utocPath -List 2>&1 | Select-String -Pattern ([regex]::Escape($reqMap)))
+      if ($mapHits.Count -eq 0) {
+        throw "PACKAGE ABORT: $utocName is missing required chapter lobby map '$reqMap'! Check JakHybridUE/Config/DefaultGame.ini MapsToCook."
+      }
+      Write-Host "  Verified $utocName contains $reqMap" -ForegroundColor Green
+    }
+  }
+}
+
 Write-Host "Standalone build & extras ready at: $OutWin" -ForegroundColor Green

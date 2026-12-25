@@ -91,6 +91,53 @@ if ($remote.changed_zips) {
   }
 }
 
+function Repair-NestedChapterPacks([string]$RootDir, [switch]$OverwriteExisting) {
+  $paksDir = Join-Path $RootDir "JakHybridUE\Content\Paks"
+  if (-not (Test-Path -LiteralPath $paksDir -PathType Container)) { return 0 }
+  $skipDirs = @("JakHybridUE", "Engine", "opengoal", "gamedata", "BugReports", "logs", "tools", "opengoal_config", "CustomOverrides")
+  $movedCount = 0
+  $topDirs = Get-ChildItem -LiteralPath $RootDir -Directory -ErrorAction SilentlyContinue | Where-Object { $skipDirs -notcontains $_.Name }
+  foreach ($d in $topDirs) {
+    $candidates = @($d)
+    $nested = Get-ChildItem -LiteralPath $d.FullName -Directory -ErrorAction SilentlyContinue
+    if ($nested) { $candidates += $nested }
+    foreach ($c in $candidates) {
+      $nestedPaks = Join-Path $c.FullName "JakHybridUE\Content\Paks"
+      if (-not (Test-Path -LiteralPath $nestedPaks -PathType Container)) {
+        $nestedPaks = Join-Path $c.FullName "Content\Paks"
+      }
+      if (Test-Path -LiteralPath $nestedPaks -PathType Container) {
+        Get-ChildItem -LiteralPath $nestedPaks -File -ErrorAction SilentlyContinue | Where-Object {
+          $_.Name -match "^pakchunk.*\.(pak|ucas|utoc)$"
+        } | ForEach-Object {
+          $dst = Join-Path $paksDir $_.Name
+          if (-not (Test-Path -LiteralPath $dst -PathType Leaf) -or $OverwriteExisting) {
+            Move-Item -LiteralPath $_.FullName -Destination $dst -Force
+            Write-Host "  [Auto-Fix] Moved nested chapter pak into JakHybridUE\Content\Paks\: $($_.Name) (from $($c.Name))" -ForegroundColor Green
+            $movedCount++
+          }
+        }
+      }
+      Get-ChildItem -LiteralPath $c.FullName -File -Filter "chapter_manifest_*.json" -ErrorAction SilentlyContinue | ForEach-Object {
+        $dst = Join-Path $RootDir $_.Name
+        if (-not (Test-Path -LiteralPath $dst -PathType Leaf) -or $OverwriteExisting) {
+          Move-Item -LiteralPath $_.FullName -Destination $dst -Force
+          Write-Host "  [Auto-Fix] Moved nested manifest into root: $($_.Name) (from $($c.Name))" -ForegroundColor Green
+          $movedCount++
+        }
+      }
+    }
+  }
+  return $movedCount
+}
+
+if ($IsStandalone) {
+  $repairedNow = Repair-NestedChapterPacks -RootDir $Repo -OverwriteExisting:$Force
+  if ($repairedNow -gt 0) {
+    Write-Host "Auto-repaired $repairedNow nested chapter-pack file(s) from subfolder extraction!" -ForegroundColor Green
+  }
+}
+
 if (($localVer -eq $remoteVer) -and (-not $Force)) {
   Write-Host "`nCode/binaries are already up to date (v$localVer)." -ForegroundColor Green
   if ($contentOutdated) {
@@ -203,6 +250,13 @@ try {
   }
 
   Write-Host ("`nUpdated code/binaries to v{0}! ({1} files applied)" -f $remoteVer, $copied) -ForegroundColor Green
+
+  if ($IsStandalone) {
+    $repairedPost = Repair-NestedChapterPacks -RootDir $Repo -OverwriteExisting:$Force
+    if ($repairedPost -gt 0) {
+      Write-Host "Auto-repaired $repairedPost nested chapter-pack file(s) from subfolder extraction!" -ForegroundColor Green
+    }
+  }
 
   if ($IsStandalone) {
     if ($contentOutdated) {

@@ -1784,7 +1784,7 @@
           <span class="eco-badge badge-green">Zero-Hassle Updates</span>
           <h3>How to Update Your Copy</h3>
           <ul>
-            <li><strong>Playtesters (One-Click Hotfix):</strong> <code>Play.cmd</code> checks <code>latest.json</code> automatically when you launch (3s timeout, never blocks offline). For code, script, or binary updates, just double-click <code>Update.cmd</code> (or grab <code>00_Hotfix_Code_Binaries.zip</code> from the GitHub Release) — no full reinstall! Only re-download specific Content zips (<code>02</code>–<code>05</code>) from <code>#playtest-downloads</code> if listed on the left.</li>
+            <li><strong>Playtesters (One-Click Hotfix):</strong> <code>Update.cmd</code> checks <code>latest.json</code> and applies lightweight code/binary hotfixes automatically (no full reinstall!). Standalone users get <code>00_Hotfix_Standalone_Exe.zip</code>; Editor users get <code>00_Hotfix_Code_Binaries.zip</code>. Also auto-fixes chapter packs accidentally extracted into nested subfolders. Only grab Content zips or patch paks from <code>#playtest-downloads</code> if listed on the left.</li>
             <li><strong>Developers (GitHub Source):</strong> Pull the latest code + remastered meshes/textures and re-run <code>Setup.cmd</code> (already-finished steps are skipped):</li>
           </ul>
           <div class="code-box" style="margin-top:0.85rem;">
@@ -1919,13 +1919,12 @@
         <div style="display:flex;flex-direction:column;gap:1.25rem;min-width:0;">
           <div class="eco-card eco-green reveal">
             <span class="eco-badge badge-green">Already Invited?</span>
-            <h3>4-Step Playtester Quickstart</h3>
-            <p>Once you receive your private playtest build invite:</p>
+            <h3>Playtester Quickstart (BYO-ISO)</h3>
+            <p>Once you receive your <code>Playtester</code> role in Discord <code>#playtest-downloads</code>:</p>
             <ul>
-              <li><strong>1. Install Unreal Engine 5.9</strong> via the free Epic Games Launcher (uncheck mobile/Linux platforms under Options to keep it compact).</li>
-              <li><strong>2. Download all 5 build zips</strong> from your invite folder.</li>
-              <li><strong>3. Extract &amp; merge all 5 zips into ONE folder</strong> (e.g. <code>C:\JakAndDaxterTrilogyRemaster\</code>), clicking <em>Yes / Merge</em> if Windows asks.</li>
-              <li><strong>4. Double-click <code>Play.cmd</code></strong> to launch the 4-Game Hub (or <code>Play_JakX_UE5.cmd</code> to jump straight into Jak X)! PlayStation &amp; Xbox controllers work out of the box.</li>
+              <li><strong>Option A — Standalone (Recommended, No UE Editor Needed):</strong> Extract <code>Standalone_01_Core_Jak1</code> plus any optional chapter packs (<code>02</code> Jak II / <code>03</code> Jak 3 / <code>04</code> Jak X) <strong>directly into the SAME root folder</strong> (avoid Windows &ldquo;Extract All&rdquo; creating nested subfolders so <code>JakHybridUE\Content\Paks\pakchunk2/3/4-Windows.ucas</code> sit next to <code>pakchunk0</code>). On <code>v0.1.15-alpha</code> base, also drop in <code>Standalone_ChapterMaps_Patch_v0.1.18-alpha.zip</code> and run <code>Update.cmd</code>, then launch <code>Play_Standalone.cmd</code>.</li>
+              <li><strong>Option B — UE 5.9 Editor Build:</strong> Install UE 5.9 via Epic Games Launcher, merge all base zips + latest <code>07_Content_Patch</code> into ONE folder, run <code>Update.cmd</code> → <code>Play.cmd</code>.</li>
+              <li><strong>Your Own Legal PS2 ISO:</strong> We never provide ISOs or BIOS files. Existing OpenGOAL Launcher data is auto-detected; otherwise open <code>SETUP &amp; OVERRIDES</code> (<code>[O]</code>) to point at your own legally dumped disc ISO.</li>
             </ul>
           </div>
 

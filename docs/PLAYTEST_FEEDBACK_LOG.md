@@ -1,17 +1,19 @@
 # Playtest Bugs & Feedback Log
 
-> **Last Synced:** 2026-12-20 23:29 UTC • **Source:** `mr-duyms/Jak-and-Daxter-Trilogy-Remaster`
+> **Last Synced:** 2026-12-25 09:42 UTC • **Source:** `mr-duyms/Jak-and-Daxter-Trilogy-Remaster`
 
 ## Summary
-- **Open Bugs:** 0
+- **Open Bugs:** 1
 - **Open Playtest Feedback:** 0
 - **Open Feature Requests:** 1
 - **Resolved:** 5
-- **By Game:** Jak 1 (2) • Jak II (0) • Jak 3 (0) • Jak X (0) • General (4)
+- **By Game:** Jak 1 (2) • Jak II (1) • Jak 3 (1) • Jak X (1) • General (4)
 
 ## Open Bugs
 
-_No open bug reports yet._
+| # | Game | Tags | Summary | Reporter | Updated | Link |
+|---|---|---|---|---|---|---|
+| #31 | Jak II, Jak 3, Jak X | `setup` | [Bug][Setup] Standalone Jak 2 / Jak 3 / Jak X chapter packs still show 'DOWNLOAD CHAPTER… | @mr-duyms | 2026-12-25 | [View](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/31) |
 
 ## Open Playtest Feedback
 

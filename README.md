@@ -71,9 +71,41 @@ Setup can be run again; finished steps are skipped (`-Force` redoes everything, 
 
 ### Prebuilt Playtester Mode & OpenGOAL Auto-Detection
 
-If you downloaded a prebuilt playtester release instead of cloning the full source repo, `Setup.cmd` runs in **Prebuilt Playtester Mode** automatically — you only need **Unreal Engine 5.9** (no Git, Visual Studio, NASM, Python, or full build required unless you pass `-ForceFullBuild`).
+If you downloaded a prebuilt playtester release instead of cloning the full source repo, `Setup.cmd` runs in **Prebuilt Playtester Mode** automatically — you only need **Unreal Engine 5.9** (Option B) or **no Unreal Engine at all** (Option A Standalone `.exe`) unless you pass `-ForceFullBuild`.
 
-- **Already playing Jak 1 via the official OpenGOAL Launcher?** Both `Setup.cmd` and `Play.cmd` auto-detect your existing extracted `gamedata` from `%APPDATA%\OpenGOAL-Launcher\settings.json` (and standard OpenGOAL Launcher folders) so you don't need to re-extract your ISO.
+- **Already playing Jak 1 / II / 3 / X via the official OpenGOAL Launcher?** Both `Setup.cmd` and `Play.cmd` (and `JakHybridUE.exe`) auto-detect your existing extracted `gamedata` from `%APPDATA%\OpenGOAL-Launcher\settings.json` (and standard OpenGOAL Launcher folders) so you don't need to re-extract your ISO.
+
+### Standalone Playtester Install & Troubleshooting FAQ (Option A — No UE Editor Needed)
+
+**Required base + optional chapter packs (from Discord `#playtest-downloads`):**
+- `Standalone_01_Core_Jak1_v0.1.15-alpha.zip` (required — includes `JakHybridUE.exe`, `vc_redist.x64.exe`, self-contained legal OpenGOAL runtime & compiler, and Jak 1 content).
+- Optional drop-in chapter packs (extract into the **same root folder** as `Core_Jak1`):
+  - `Standalone_02_Chapter_Jak2_v0.1.15-alpha.zip`
+  - `Standalone_03_Chapter_Jak3_v0.1.15-alpha.zip`
+  - `Standalone_04_Chapter_JakX_v0.1.15-alpha.zip`
+- **Important for `v0.1.15-alpha` base installs:** also extract `Standalone_ChapterMaps_Patch_v0.1.18-alpha.zip` (~5 MB) into the same root folder and run `Update.cmd` (fixes [#31](https://github.com/mr-duyms/Jak-and-Daxter-Trilogy-Remaster/issues/31), where Jak 2 / 3 / X showed `DOWNLOAD CHAPTER PACK TO PLAY` because the chapter `.umap` files were omitted from `MapsToCook`).
+
+**Expected folder layout after extracting (watch out for Windows "Extract All..." nested subfolders!):**
+```text
+YourGameFolder\
+├── JakHybridUE.exe
+├── Play_Standalone.cmd
+├── Setup.cmd / Update.cmd
+├── opengoal\
+└── JakHybridUE\
+    └── Content\
+        └── Paks\
+            ├── global.utoc / global.ucas
+            ├── pakchunk0-Windows.{pak,ucas,utoc}   (Core + Jak 1)
+            ├── pakchunk2-Windows.{pak,ucas,utoc}   (Jak II — if installed)
+            ├── pakchunk3-Windows.{pak,ucas,utoc}   (Jak 3 — if installed)
+            ├── pakchunk4-Windows.{pak,ucas,utoc}   (Jak X — if installed)
+            └── pakchunk20-Windows_P.{pak,ucas,utoc}  (if on v0.1.15 base)
+```
+- **Common trap:** Right-clicking a zip in Windows Explorer and clicking **"Extract All..."** creates a nested folder like `YourGameFolder\Standalone_02_Chapter_Jak2_v0.1.15-alpha\JakHybridUE\Content\Paks\pakchunk2-Windows.ucas`, which the launcher cannot load. Either extract directly to `YourGameFolder\`, or run **`Update.cmd` / `Setup.cmd`** — both now automatically detect and move nested `pakchunk*` files into `JakHybridUE\Content\Paks\`.
+- **BYO-ISO (Legal Disc Dumping):** We never supply or link game ISOs, BIOS files, or copyrighted assets. You must dump your own legally owned PS2 disc (or use your existing official OpenGOAL Launcher data). Once a chapter shows `NEEDS ISO SETUP`, open `SETUP & OVERRIDES` (`[O]`), select your own `.iso`, and click `RUN SETUP`.
+- **Missing `VCRUNTIME140_1.dll`?** Run `Engine\Extras\Redist\en-us\vc_redist.x64.exe` bundled inside `Core_Jak1`.
+- **Still stuck?** Check `JakHybridUE\Saved\Logs\JakHybridUE.log` for `[ChapterCheck] jak1=1 jak2=...` or ask in Discord `#install-help`.
 
 ## Play
 
