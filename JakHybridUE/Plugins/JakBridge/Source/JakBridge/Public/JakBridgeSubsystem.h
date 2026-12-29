@@ -195,6 +195,9 @@ private:
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UTexture2D>> LiveCarTextures;
 
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UTexture2D>> LiveCarTexturesFallback;
+
 	TArray<uint8> EyeAtlasStagingRGBA;
 	JakBridgeEyeSlotAnim LiveEyeSlotAnims[JAK_EYE_MAX_SLOTS]{};
 	uint64 LastEyesSeq = 0;

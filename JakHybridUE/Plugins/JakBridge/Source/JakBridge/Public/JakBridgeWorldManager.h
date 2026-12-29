@@ -242,6 +242,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<AJakBridgeActorVisual> ExplodingZoomerVisual;
 
+	TMap<uint32, uint32> PrevActorById;
 	bool bWasRidingZoomerPrevFrame = false;
 	double LastLiveRacerSeenTime = -100.0;
 	double LastRidingZoomerTime = -100.0;

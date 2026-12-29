@@ -76,7 +76,7 @@ function Fail([string]$msg) {
 function Test-StepDone([string]$name) { (-not $Force) -and (Test-Path (Join-Path $StateDir "$name.done")) }
 function Set-StepDone([string]$name) { Set-Content -LiteralPath (Join-Path $StateDir "$name.done") -Value (Get-Date -Format o) -Encoding UTF8 }
 function Invoke-Step([string]$name, [string]$title, [scriptblock]$body) {
-  if ($Skip -contains $name) { Write-Log "== [$name] $title : skipped (-Skip)" "DarkGray"; return }
+  if (($Skip -contains $name) -or ($name -like "extract_*" -and ($Skip -contains "extract"))) { Write-Log "== [$name] $title : skipped (-Skip)" "DarkGray"; return }
   if (Test-StepDone $name)   { Write-Log "== [$name] $title : already done" "DarkGray"; return }
   Write-Log "== [$name] $title" "Cyan"
   & $body
@@ -254,11 +254,11 @@ function Repair-NestedChapterPacks([string]$RootDir, [switch]$OverwriteExisting)
     $nested = Get-ChildItem -LiteralPath $d.FullName -Directory -ErrorAction SilentlyContinue
     if ($nested) { $candidates += $nested }
     foreach ($c in $candidates) {
-      $nestedPaks = Join-Path $c.FullName "JakHybridUE\Content\Paks"
-      if (-not (Test-Path -LiteralPath $nestedPaks -PathType Container)) {
-        $nestedPaks = Join-Path $c.FullName "Content\Paks"
+      $pakDirsToScan = @()
+      foreach ($sub in @((Join-Path $c.FullName "JakHybridUE\Content\Paks"), (Join-Path $c.FullName "Content\Paks"), $c.FullName)) {
+        if (Test-Path -LiteralPath $sub -PathType Container) { $pakDirsToScan += $sub }
       }
-      if (Test-Path -LiteralPath $nestedPaks -PathType Container) {
+      foreach ($nestedPaks in $pakDirsToScan) {
         Get-ChildItem -LiteralPath $nestedPaks -File -ErrorAction SilentlyContinue | Where-Object {
           $_.Name -match "^pakchunk.*\.(pak|ucas|utoc)$"
         } | ForEach-Object {
@@ -520,6 +520,10 @@ if ($SkipPrebuiltExtract) {
     }
 
     # ---------- 7. UE import pipeline ----------
+    if ($ForceImport) {
+      $impMarker = Join-Path $StateDir "import.done"
+      if (Test-Path -LiteralPath $impMarker) { Remove-Item -LiteralPath $impMarker -Force -ErrorAction SilentlyContinue }
+    }
     Invoke-Step "import" "Import levels/actors from your extracted ISO into the Unreal project" {
       if (-not $UE) { Fail "Unreal Engine 5.9/5.8 not found." }
       $cmdExe = Join-Path $UE "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"

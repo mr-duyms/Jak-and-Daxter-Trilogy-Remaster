@@ -3169,7 +3169,7 @@ void AJakBridgeWorldManager::Tick(float DeltaTime)
 	const uint32 PrevBonePoolUsed = bHasPrevValid ? FMath::Min(PrevFrame.bone_pool_used, JAK_BRIDGE_MAX_BONES) : 0;
 	const float Alpha = Bridge->GetInterpolationAlpha();
 
-	TMap<uint32, uint32> PrevActorById;
+	PrevActorById.Reset();
 	if (bHasPrevValid)
 	{
 		PrevActorById.Reserve(PrevActorCount);

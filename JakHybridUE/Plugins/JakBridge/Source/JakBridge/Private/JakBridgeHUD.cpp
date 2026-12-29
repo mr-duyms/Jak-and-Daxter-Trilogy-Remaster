@@ -1246,6 +1246,7 @@ void AJakBridgeHUD::OpenBugReportModal(APlayerController* PC, UJakBridgeSubsyste
 	const FLinearColor Parchment(0.95f, 0.92f, 0.84f, 1.0f);
 	const FSlateBrush* SolidBrush = FCoreStyle::Get().GetBrush("WhiteBrush");
 
+	TWeakObjectPtr<AJakBridgeHUD> WeakThis(this);
 	BugReportModalHost =
 		SNew(SBorder)
 		.BorderImage(SolidBrush)
@@ -1322,10 +1323,13 @@ void AJakBridgeHUD::OpenBugReportModal(APlayerController* PC, UJakBridgeSubsyste
 						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)
 						[
 							SNew(SButton)
-							.IsEnabled_Lambda([this, bHasWebhook]() { return bHasWebhook && !bBugReportSubmitting; })
-							.OnClicked_Lambda([this]()
+							.IsEnabled_Lambda([WeakThis, bHasWebhook]() { return WeakThis.IsValid() && bHasWebhook && !WeakThis->bBugReportSubmitting; })
+							.OnClicked_Lambda([WeakThis]()
 							{
-								SubmitBugReportViaWebhook();
+								if (AJakBridgeHUD* Self = WeakThis.Get())
+								{
+									Self->SubmitBugReportViaWebhook();
+								}
 								return FReply::Handled();
 							})
 							.ContentPadding(FMargin(14, 7))
@@ -1339,17 +1343,20 @@ void AJakBridgeHUD::OpenBugReportModal(APlayerController* PC, UJakBridgeSubsyste
 						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)
 						[
 							SNew(SButton)
-							.OnClicked_Lambda([this]()
+							.OnClicked_Lambda([WeakThis]()
 							{
-								if (BugAuthorEditBox.IsValid())
+								if (AJakBridgeHUD* Self = WeakThis.Get())
 								{
-									CachedReporterHandle = BugAuthorEditBox->GetText().ToString().TrimStartAndEnd();
-									SaveRemasterSettings();
+									if (Self->BugAuthorEditBox.IsValid())
+									{
+										Self->CachedReporterHandle = Self->BugAuthorEditBox->GetText().ToString().TrimStartAndEnd();
+										Self->SaveRemasterSettings();
+									}
+									Self->SubmitLastBugReport(nullptr);
+									UGameInstance* GI = Self->GetGameInstance();
+									UJakBridgeSubsystem* Sub = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+									Self->CloseBugReportModal(Self->GetOwningPlayerController(), Sub);
 								}
-								SubmitLastBugReport(nullptr);
-								UGameInstance* GI = GetGameInstance();
-								UJakBridgeSubsystem* Sub = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
-								CloseBugReportModal(GetOwningPlayerController(), Sub);
 								return FReply::Handled();
 							})
 							.ContentPadding(FMargin(12, 7))
@@ -1362,11 +1369,14 @@ void AJakBridgeHUD::OpenBugReportModal(APlayerController* PC, UJakBridgeSubsyste
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
 							SNew(SButton)
-							.OnClicked_Lambda([this]()
+							.OnClicked_Lambda([WeakThis]()
 							{
-								UGameInstance* GI = GetGameInstance();
-								UJakBridgeSubsystem* Sub = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
-								CloseBugReportModal(GetOwningPlayerController(), Sub);
+								if (AJakBridgeHUD* Self = WeakThis.Get())
+								{
+									UGameInstance* GI = Self->GetGameInstance();
+									UJakBridgeSubsystem* Sub = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
+									Self->CloseBugReportModal(Self->GetOwningPlayerController(), Sub);
+								}
 								return FReply::Handled();
 							})
 							.ContentPadding(FMargin(12, 7))
@@ -3776,19 +3786,24 @@ void AJakBridgeHUD::MountOgPillBar(APlayerController* PC, UJakBridgeSubsystem* B
 				.ButtonStyle(&PillBtnStyle)
 				.IsFocusable(false)
 				.ContentPadding(FMargin(14.0f, 6.0f))
-				.OnClicked_Lambda([this, Mask, Special]() -> FReply
+				.OnClicked_Lambda([WeakThis = TWeakObjectPtr<AJakBridgeHUD>(this), Mask, Special]() -> FReply
 				{
-					UGameInstance* GI = GetGameInstance();
+					AJakBridgeHUD* Self = WeakThis.Get();
+					if (!Self)
+					{
+						return FReply::Handled();
+					}
+					UGameInstance* GI = Self->GetGameInstance();
 					UJakBridgeSubsystem* B = GI ? GI->GetSubsystem<UJakBridgeSubsystem>() : nullptr;
-					APlayerController* OwnPC = GetOwningPlayerController();
+					APlayerController* OwnPC = Self->GetOwningPlayerController();
 					if (Special == 1)
 					{
-						SetMenuOpen(OwnPC, B, true);
+						Self->SetMenuOpen(OwnPC, B, true);
 					}
 					else if (Special == 2)
 					{
 						if (B) B->StopBridge();
-						if (UWorld* W = GetWorld())
+						if (UWorld* W = Self->GetWorld())
 						{
 							UGameplayStatics::OpenLevel(W, FName(TEXT("/Game/Maps/L_JakTrilogy_Launcher")));
 						}

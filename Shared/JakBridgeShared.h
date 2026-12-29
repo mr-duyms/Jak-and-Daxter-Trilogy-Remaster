@@ -3,18 +3,19 @@
 #include <atomic>
 #include <cstdint>
 
-static constexpr uint32_t JAK_BRIDGE_MAGIC       = 0x4A414B35; // "JAK5"
-static constexpr uint32_t JAK_BRIDGE_VERSION     = 9;
-static constexpr uint32_t JAK_BRIDGE_RING_SLOTS  = 3;
-static constexpr uint32_t JAK_BRIDGE_MAX_ACTORS  = 256;
-static constexpr uint32_t JAK_BRIDGE_MAX_SPRITES = 1536;
-static constexpr uint32_t JAK_BRIDGE_MAX_BONES   = 4096;
-static constexpr uint32_t JAK_BRIDGE_MAX_BLERC   = 40;
-static constexpr uint32_t JAK_BRIDGE_MAX_LEVELS  = 12;
+static constexpr uint32_t JAK_BRIDGE_MAGIC         = 0x4A414B35; // "JAK5"
+static constexpr uint32_t JAK_BRIDGE_VERSION       = 10;
+static constexpr uint32_t JAK_BRIDGE_RING_SLOTS    = 3;
+static constexpr uint32_t JAK_BRIDGE_MAX_ACTORS    = 256;
+static constexpr uint32_t JAK_BRIDGE_MAX_SPRITES   = 1536;
+static constexpr uint32_t JAK_BRIDGE_MAX_BONES     = 4096;
+static constexpr uint32_t JAK_BRIDGE_MAX_BLERC     = 40;
+static constexpr uint32_t JAK_BRIDGE_MAX_LEVELS    = 12;
+static constexpr uint32_t JAK_BRIDGE_CMD_QUEUE_SIZE = 16;
 
-static constexpr uint32_t JAK_OVERLAY_MAX_W      = 1280;
-static constexpr uint32_t JAK_OVERLAY_MAX_H      = 720;
-static constexpr uint32_t JAK_OVERLAY_SLOTS      = 2;
+static constexpr uint32_t JAK_OVERLAY_MAX_W        = 1280;
+static constexpr uint32_t JAK_OVERLAY_MAX_H        = 720;
+static constexpr uint32_t JAK_OVERLAY_SLOTS        = 3;
 static constexpr const wchar_t* JAK_BRIDGE_OVERLAY_SHM_NAME = L"Local\\JakPoC_Overlay_SHM_v1";
 
 static constexpr uint32_t JAK_EYE_MAX_SLOTS      = 40; // 20 pairs * 2 eyes
@@ -107,6 +108,31 @@ struct alignas(16) JakMat4f {
   float m[4][4];
 };
 
+enum JakEyeAnimFlags : uint32_t {
+  JAK_EYE_ANIM_HAS_IRIS = 1u << 0,
+  JAK_EYE_ANIM_HAS_LID  = 1u << 1,
+};
+
+struct alignas(16) JakBridgeEyeSlotAnim {
+  uint32_t flags;
+  float    iris_cx;
+  float    iris_cy;
+  float    iris_sx;
+  float    iris_sy;
+  float    lid_x0;
+  float    lid_y0;
+  float    lid_x1;
+  float    lid_y1;
+  float    pupil_ratio;
+  uint32_t _pad[2];
+};
+static_assert(sizeof(JakBridgeEyeSlotAnim) == 48, "JakBridgeEyeSlotAnim size mismatch");
+
+struct JakBridgeCmdEntry {
+  uint32_t cmd_type;          // 0=none, 2=set_tod, 3=teleport, 4=dev_refill, 5=load_continue, 6=boat_zoomer, 7=trilogy_power
+  char     cmd_arg[64];
+};
+
 // Written by UE5 -> Read by gk.exe (scePadRead)
 struct alignas(64) JakBridgeInput {
   std::atomic<uint64_t> input_seq;
@@ -119,10 +145,14 @@ struct alignas(64) JakBridgeInput {
   uint8_t  right_y;           // 0..255 (127 neutral)
   uint8_t  pressure[12];      // PS2 analog button pressure
   uint8_t  _pad0[2];
-  // Optional debug/warp command channel (UE -> gk)
-  uint32_t cmd_seq;
+  // Legacy single-slot command fields (retained for compatibility)
+  std::atomic<uint32_t> cmd_seq;
   uint32_t cmd_type;          // 0=none, 2=set_tod, 3=teleport, 4=dev_refill, 5=load_continue, 6=boat_zoomer, 7=trilogy_power
   char     cmd_arg[64];
+  // Lock-free SPSC command ring buffer (UE -> gk) preventing dropped back-to-back commands
+  std::atomic<uint32_t> cmd_write_idx;
+  std::atomic<uint32_t> cmd_read_idx;
+  JakBridgeCmdEntry     cmd_queue[JAK_BRIDGE_CMD_QUEUE_SIZE];
 };
 
 struct alignas(16) JakBridgeCamera {
@@ -259,7 +289,7 @@ struct alignas(64) JakBridgeFrameSlot {
 };
 
 struct alignas(64) JakBridgeOverlaySlot {
-  uint64_t seq;
+  std::atomic<uint64_t> seq;
   uint32_t width;
   uint32_t height;
   uint32_t flip_y;
@@ -279,12 +309,15 @@ struct alignas(64) JakBridgeEyesShared {
   uint32_t              magic;
   uint32_t              version;
   uint32_t              _pad_hdr[2];
+  // Seqlock convention: odd = writer modifying rgba/anim, even = published consistent snapshot
   std::atomic<uint64_t> seq;
   std::atomic<uint64_t> valid_mask;
+  JakBridgeEyeSlotAnim  anim[JAK_EYE_MAX_SLOTS];
   uint8_t               rgba[JAK_EYE_MAX_SLOTS][JAK_EYE_TEX_DIM * JAK_EYE_TEX_DIM * 4];
 };
 
 struct alignas(64) JakBridgeCarTexSlot {
+  // Seqlock convention: odd = writer modifying slot metadata/rgba, even = published consistent snapshot
   std::atomic<uint64_t> seq;
   uint32_t              width;
   uint32_t              height;

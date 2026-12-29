@@ -36,6 +36,7 @@
 #include "game/overlord/jak1/iso_api.h"
 #include "game/overlord/jak2/vag.h"
 #include "game/overlord/jak3/vag.h"
+#include "game/overlord/jakx/vag.h"
 #include "game/runtime.h"
 
 namespace {
@@ -55,10 +56,6 @@ struct UEBridgeState {
   double last_engine_time = 1. / 60.;
   float pmode_alp = 1.f;
   std::vector<std::string> active_levels;
-
-  SDL_Gamepad* sdl_gamepad = nullptr;
-  bool sdl_init_ok = false;
-  u64 last_hotplug_probe_frame = 0;
 
   explicit UEBridgeState() : dma_copier(EE_MAIN_MEM_SIZE) {}
 };
@@ -313,6 +310,9 @@ struct SpriteBucketParser {
   u32 vec_bytes = 0;
   u8 adgif_buf[48 * sizeof(AdGifData)] = {};
   u32 adgif_bytes = 0;
+  // Cached once per SpriteBucketParser instance (per bucket/frame) instead of copying 32 KB per MSCAL batch.
+  std::array<u16, 16384> tbp_snap{};
+  bool has_tbp_snap = false;
 
   void reset_batch() {
     num_sprites = 0;
@@ -364,10 +364,10 @@ struct SpriteBucketParser {
       const bool is_3d_world = (code.immediate == static_cast<u16>(SpriteProgMem::Sprites3d));
       if ((is_2d_world || is_3d_world) && has_header && vec_bytes >= 48) {
         const u32 count = std::min<u32>(num_sprites, vec_bytes / static_cast<u32>(sizeof(SpriteVecData2d)));
-        std::array<u16, 16384> tbp_snap{};
-        {
+        if (!has_tbp_snap) {
           std::lock_guard<std::mutex> lk(g_tbp_mtx);
           tbp_snap = g_tbp_to_effect;
+          has_tbp_snap = true;
         }
         for (u32 i = 0; i < count; i++) {
           SpriteVecData2d vd{};
@@ -638,27 +638,6 @@ int ueb_init(GfxGlobalSettings& /*settings*/) {
     lg::error("[UEBridge] Failed to initialize shared memory");
     return 1;
   }
-
-  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-  SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4, "1");
-  SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
-  if (SDL_InitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK)) {
-    g_ue_bridge_state->sdl_init_ok = true;
-    int gp_count = 0;
-    if (SDL_JoystickID* ids = SDL_GetGamepads(&gp_count)) {
-      lg::info("[UEBridge] SDL3 detected {} gamepad(s)", gp_count);
-      if (gp_count > 0) {
-        g_ue_bridge_state->sdl_gamepad = SDL_OpenGamepad(ids[0]);
-        if (g_ue_bridge_state->sdl_gamepad) {
-          const char* nm = SDL_GetGamepadName(g_ue_bridge_state->sdl_gamepad);
-          lg::info("[UEBridge] Opened SDL3 gamepad: '{}'", nm ? nm : "Unknown");
-        }
-      }
-      SDL_free(ids);
-    }
-  } else {
-    lg::warn("[UEBridge] SDL3 gamepad init failed: {}", SDL_GetError());
-  }
   return 0;
 }
 
@@ -672,96 +651,9 @@ std::shared_ptr<GfxDisplay> ueb_make_display(int /*width*/,
 }
 
 void ueb_exit() {
-  if (g_ue_bridge_state) {
-    if (g_ue_bridge_state->sdl_gamepad) {
-      SDL_CloseGamepad(g_ue_bridge_state->sdl_gamepad);
-      g_ue_bridge_state->sdl_gamepad = nullptr;
-    }
-    if (g_ue_bridge_state->sdl_init_ok) {
-      SDL_QuitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK);
-      g_ue_bridge_state->sdl_init_ok = false;
-    }
-  }
+  ue_bridge_shutdown_sdl_gamepad();
   ue_bridge_shutdown();
   g_ue_bridge_state.reset();
-}
-
-void poll_sdl3_gamepad() {
-  if (!g_ue_bridge_state || !g_ue_bridge_state->sdl_init_ok) {
-    return;
-  }
-
-  SDL_PumpEvents();
-  SDL_UpdateGamepads();
-
-  SDL_Gamepad* pad = g_ue_bridge_state->sdl_gamepad;
-  if (pad && !SDL_GamepadConnected(pad)) {
-    lg::info("[UEBridge] SDL3 gamepad disconnected");
-    SDL_CloseGamepad(pad);
-    pad = nullptr;
-    g_ue_bridge_state->sdl_gamepad = nullptr;
-  }
-
-  if (!pad && (g_ue_bridge_state->frame_idx - g_ue_bridge_state->last_hotplug_probe_frame) >= 30) {
-    g_ue_bridge_state->last_hotplug_probe_frame = g_ue_bridge_state->frame_idx;
-    int gp_count = 0;
-    if (SDL_JoystickID* ids = SDL_GetGamepads(&gp_count)) {
-      if (gp_count > 0) {
-        pad = SDL_OpenGamepad(ids[0]);
-        if (pad) {
-          const char* nm = SDL_GetGamepadName(pad);
-          lg::info("[UEBridge] Opened SDL3 gamepad: '{}'", nm ? nm : "Unknown");
-          g_ue_bridge_state->sdl_gamepad = pad;
-        }
-      }
-      SDL_free(ids);
-    }
-  }
-
-  if (!pad) {
-    ue_bridge_update_sdl_pad(false, "", 0, 127, 127, 127, 127);
-    return;
-  }
-
-  u16 btns = 0;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH))          btns |= JAK_BTN_CROSS;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST))           btns |= JAK_BTN_CIRCLE;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST))           btns |= JAK_BTN_SQUARE;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_NORTH))          btns |= JAK_BTN_TRIANGLE;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))  btns |= JAK_BTN_L1;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) btns |= JAK_BTN_R1;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_STICK))     btns |= JAK_BTN_L3;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK))    btns |= JAK_BTN_R3;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START))          btns |= JAK_BTN_START;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK))           btns |= JAK_BTN_SELECT;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP))        btns |= JAK_BTN_DUP;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT))     btns |= JAK_BTN_DRIGHT;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN))      btns |= JAK_BTN_DDOWN;
-  if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT))      btns |= JAK_BTN_DLEFT;
-  if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000)  btns |= JAK_BTN_L2;
-  if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) btns |= JAK_BTN_R2;
-
-  auto map_stick = [](Sint16 v) -> u8 {
-    if (std::abs(static_cast<int>(v)) < 3000) {
-      return 127;
-    }
-    const float norm = static_cast<float>(v) / 32768.0f;
-    return static_cast<u8>(std::clamp(static_cast<int>(std::lround(127.0f + norm * 127.0f)), 0, 255));
-  };
-
-  const u8 lx = map_stick(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX));
-  const u8 ly = map_stick(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY));
-  const u8 rx = map_stick(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX));
-  const u8 ry = map_stick(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY));
-
-  ue_bridge_update_sdl_pad(true, SDL_GetGamepadName(pad), btns, lx, ly, rx, ry);
-
-  u8 rumble_low = 0, rumble_high = 0;
-  ue_bridge_get_rumble(rumble_low, rumble_high);
-  if (rumble_low > 0 || rumble_high > 0) {
-    SDL_RumbleGamepad(pad, static_cast<Uint16>(rumble_low) * 257u,
-                      static_cast<Uint16>(rumble_high) * 257u, 200);
-  }
 }
 
 u32 ueb_vsync() {
@@ -863,7 +755,7 @@ void UEBridgeDisplay::render() {
     return;
   }
 
-  poll_sdl3_gamepad();
+  ue_bridge_poll_sdl_gamepad(g_ue_bridge_state->frame_idx);
 
   static bool s_was_paused = false;
   const bool is_paused = (g_ue_bridge_state->frame_idx > 0 && ue_bridge_is_sim_paused() &&
@@ -887,6 +779,12 @@ void UEBridgeDisplay::render() {
         jak3::PauseVagStreams(true);
       } else {
         jak3::UnPauseVagStreams(true);
+      }
+    } else if (g_game_version == GameVersion::JakX) {
+      if (is_paused) {
+        jakx::PauseVagStreams(true);
+      } else {
+        jakx::UnPauseVagStreams(true);
       }
     }
   }
@@ -924,7 +822,7 @@ void UEBridgeDisplay::render() {
     DmaFollower dma(dma_data, dma_offset);
     if (g_game_version == GameVersion::Jak2) {
       process_jak2_dma_headless(dma, levels, next_seq, pmode_alp);
-    } else if (g_game_version == GameVersion::Jak3) {
+    } else if (g_game_version == GameVersion::Jak3 || g_game_version == GameVersion::JakX) {
       process_jak3_dma_headless(dma, levels, next_seq, pmode_alp);
     } else {
       process_jak1_dma_headless(dma, levels, next_seq, pmode_alp);

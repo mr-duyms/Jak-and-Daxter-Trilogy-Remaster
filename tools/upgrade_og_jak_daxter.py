@@ -42,10 +42,25 @@ def _resolve_dec_levels() -> Path:
                 candidates.append(Path(val) / "decompiler_out" / "jak1" / "levels")
         except Exception:
             pass
+    import os
+    env_root = os.environ.get("JAK_DATA_ROOT", "")
+    if env_root:
+        candidates.append(Path(env_root) / "jak1" / "data" / "decompiler_out" / "jak1" / "levels")
+        candidates.append(Path(env_root) / "decompiler_out" / "jak1" / "levels")
+    appdata = os.environ.get("APPDATA", "")
+    if appdata:
+        og_cfg = Path(appdata) / "OpenGOAL-Launcher" / "settings.json"
+        if og_cfg.is_file():
+            try:
+                cfg = json.loads(og_cfg.read_text(encoding="utf-8"))
+                inst = cfg.get("installationDir", "")
+                if inst:
+                    candidates.append(Path(inst) / "active" / "jak1" / "data" / "decompiler_out" / "jak1" / "levels")
+            except Exception:
+                pass
     candidates.extend([
         REPO_ROOT / "gamedata" / "jak1" / "data" / "decompiler_out" / "jak1" / "levels",
         REPO_ROOT / "opengoal" / "decompiler_out" / "jak1" / "levels",
-        Path(r"C:\Users\joshd\Documents\active\jak1\data\decompiler_out\jak1\levels"),
     ])
     for c in candidates:
         if c.is_dir():

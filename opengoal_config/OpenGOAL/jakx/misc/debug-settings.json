@@ -1,0 +1,21 @@
+{
+  "alternate_style": false,
+  "hide_imgui_key": 1073742050,
+  "ignore_hide_imgui": false,
+  "imgui_font_scale": 1.0,
+  "monospaced_font": true,
+  "show_imgui": false,
+  "text_check_range": false,
+  "text_filters": [],
+  "text_max_range": 0.0,
+  "toggle_fullscreen_key": {
+    "key": 13,
+    "modifiers": {
+      "need_alt": true,
+      "need_ctrl": false,
+      "need_meta": false,
+      "need_shift": false
+    }
+  },
+  "version": "1.2"
+}

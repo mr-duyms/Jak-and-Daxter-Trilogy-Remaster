@@ -102,7 +102,6 @@ CustomOverrides/Fonts/*.woff2
 CustomOverrides/Fonts/*.zip
 opengoal_config/OpenGOAL/*/settings/display-settings.json
 opengoal_config/OpenGOAL/*/settings/input-settings.json
-opengoal_config/OpenGOAL/jakx/
 
 # ---------- TEMPORARY Stage 1 hold ----------
 # These existing files contain personal absolute paths

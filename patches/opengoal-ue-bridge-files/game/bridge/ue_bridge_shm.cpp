@@ -1067,52 +1067,80 @@ void populate_ee_state(JakBridgeFrameSlot& slot, float pmode_alp, const u8 fog_r
     slot.camera.fog_end = fog_e;
   }
 
-  // Consume any queued UE5 remaster command once per command sequence
+  // Drain lock-free SPSC command ring buffer (falls back to legacy single-slot cmd_seq if untouched).
   u32 pending_cmd_type = 0;
   char pending_cmd_arg[64] = {};
-  if (g_shm && g_shm->input.cmd_seq != g_last_cmd_seq) {
-    g_last_cmd_seq = g_shm->input.cmd_seq;
-    pending_cmd_type = g_shm->input.cmd_type;
-    memcpy(pending_cmd_arg, g_shm->input.cmd_arg, sizeof(pending_cmd_arg));
-    pending_cmd_arg[sizeof(pending_cmd_arg) - 1] = '\0';
-    if (pending_cmd_type == 5 && pending_cmd_arg[0] != '\0') {
-      g_deferred_tp_active = false;
-      std::lock_guard<std::mutex> lk(g_hint_mtx);
-      g_pending_continue_warp = pending_cmd_arg;
-    } else if (pending_cmd_type == 6) {
-      g_boat_prev_active = g_boat_zoomer_active;
-      if (strncmp(pending_cmd_arg, "on", 2) == 0) g_boat_zoomer_active = true;
-      else if (strncmp(pending_cmd_arg, "off", 3) == 0) g_boat_zoomer_active = false;
-      else g_boat_zoomer_active = !g_boat_zoomer_active;
-      g_boat_vel_xz_mps[0] = 0.0f;
-      g_boat_vel_xz_mps[1] = 0.0f;
-      g_boat_vel_y_mps = 0.0f;
-      g_boat_speed_mps = 0.0f;
-      g_boat_roll_rad = 0.0f;
-      g_boat_prev_cross = false;
-      g_boat_board_suppress_frames = 15;
-      lg::info("[UEBridge] Zoomer-Physics Boat Mode -> {}", g_boat_zoomer_active ? "ON" : "OFF");
-    } else if (pending_cmd_type == 7) {
-      if (strcmp(pending_cmd_arg, "dark:1") == 0) g_trilogy_dark_surge = true;
-      else if (strcmp(pending_cmd_arg, "dark:0") == 0) g_trilogy_dark_surge = false;
-      else if (strcmp(pending_cmd_arg, "glide:1") == 0) g_trilogy_light_glide = true;
-      else if (strcmp(pending_cmd_arg, "glide:0") == 0) g_trilogy_light_glide = false;
-      else if (strcmp(pending_cmd_arg, "freeze:1") == 0) g_trilogy_light_freeze = true;
-      else if (strcmp(pending_cmd_arg, "freeze:0") == 0) g_trilogy_light_freeze = false;
-      lg::info("[UEBridge] Trilogy Powers -> dark={} glide={} freeze={}",
-               g_trilogy_dark_surge ? 1 : 0, g_trilogy_light_glide ? 1 : 0, g_trilogy_light_freeze ? 1 : 0);
+  if (g_shm) {
+    auto handle_cmd = [&](u32 ctype, const char* carg) {
+      pending_cmd_type = ctype;
+      strncpy(pending_cmd_arg, carg, sizeof(pending_cmd_arg) - 1);
+      pending_cmd_arg[sizeof(pending_cmd_arg) - 1] = '\0';
+      if (ctype == 5 && pending_cmd_arg[0] != '\0') {
+        g_deferred_tp_active = false;
+        std::lock_guard<std::mutex> lk(g_hint_mtx);
+        g_pending_continue_warp = pending_cmd_arg;
+      } else if (ctype == 6) {
+        g_boat_prev_active = g_boat_zoomer_active;
+        if (strncmp(pending_cmd_arg, "on", 2) == 0) g_boat_zoomer_active = true;
+        else if (strncmp(pending_cmd_arg, "off", 3) == 0) g_boat_zoomer_active = false;
+        else g_boat_zoomer_active = !g_boat_zoomer_active;
+        g_boat_vel_xz_mps[0] = 0.0f;
+        g_boat_vel_xz_mps[1] = 0.0f;
+        g_boat_vel_y_mps = 0.0f;
+        g_boat_speed_mps = 0.0f;
+        g_boat_roll_rad = 0.0f;
+        g_boat_prev_cross = false;
+        g_boat_board_suppress_frames = 15;
+        lg::info("[UEBridge] Zoomer-Physics Boat Mode -> {}", g_boat_zoomer_active ? "ON" : "OFF");
+      } else if (ctype == 7) {
+        if (strcmp(pending_cmd_arg, "dark:1") == 0) g_trilogy_dark_surge = true;
+        else if (strcmp(pending_cmd_arg, "dark:0") == 0) g_trilogy_dark_surge = false;
+        else if (strcmp(pending_cmd_arg, "glide:1") == 0) g_trilogy_light_glide = true;
+        else if (strcmp(pending_cmd_arg, "glide:0") == 0) g_trilogy_light_glide = false;
+        else if (strcmp(pending_cmd_arg, "freeze:1") == 0) g_trilogy_light_freeze = true;
+        else if (strcmp(pending_cmd_arg, "freeze:0") == 0) g_trilogy_light_freeze = false;
+        lg::info("[UEBridge] Trilogy Powers -> dark={} glide={} freeze={}",
+                 g_trilogy_dark_surge ? 1 : 0, g_trilogy_light_glide ? 1 : 0, g_trilogy_light_freeze ? 1 : 0);
+      } else if (ctype == 2) {
+        if (strncmp(pending_cmd_arg, "auto", 4) == 0) {
+          apply_tod_state(0.0f, false, &slot.world, pending_cmd_arg);
+        } else {
+          const float new_hour = std::strtof(pending_cmd_arg, nullptr);
+          apply_tod_state(new_hour, true, &slot.world, pending_cmd_arg);
+        }
+      }
+    };
+
+    const uint32_t w_idx = g_shm->input.cmd_write_idx.load(std::memory_order_acquire);
+    uint32_t r_idx = g_shm->input.cmd_read_idx.load(std::memory_order_relaxed);
+    bool drained_ring = false;
+    while (r_idx != w_idx) {
+      drained_ring = true;
+      const JakBridgeCmdEntry& entry = g_shm->input.cmd_queue[r_idx % JAK_BRIDGE_CMD_QUEUE_SIZE];
+      char arg_copy[64] = {};
+      memcpy(arg_copy, entry.cmd_arg, sizeof(arg_copy));
+      arg_copy[sizeof(arg_copy) - 1] = '\0';
+      handle_cmd(entry.cmd_type, arg_copy);
+      r_idx += 1u;
+    }
+    if (drained_ring) {
+      g_shm->input.cmd_read_idx.store(r_idx, std::memory_order_release);
+      g_last_cmd_seq = g_shm->input.cmd_seq.load(std::memory_order_acquire);
+    } else {
+      const uint32_t cur_seq = g_shm->input.cmd_seq.load(std::memory_order_acquire);
+      if (cur_seq != g_last_cmd_seq) {
+        g_last_cmd_seq = cur_seq;
+        char arg_copy[64] = {};
+        memcpy(arg_copy, g_shm->input.cmd_arg, sizeof(arg_copy));
+        arg_copy[sizeof(arg_copy) - 1] = '\0';
+        handle_cmd(g_shm->input.cmd_type, arg_copy);
+      }
     }
   }
 
   // *time-of-day-context* & *time-of-day-proc* / *time-of-day* persistence
-  if (pending_cmd_type == 2) {
-    if (strncmp(pending_cmd_arg, "auto", 4) == 0) {
-      apply_tod_state(0.0f, false, &slot.world, pending_cmd_arg);
-    } else {
-      const float new_hour = std::strtof(pending_cmd_arg, nullptr);
-      apply_tod_state(new_hour, true, &slot.world, pending_cmd_arg);
-    }
-  } else if (g_locked_tod_hour >= 0.0f) {
+  // (cmd_type == 2 was already applied inside handle_cmd during queue drain above)
+  if (pending_cmd_type != 2 && g_locked_tod_hour >= 0.0f) {
     reassert_locked_tod(&slot.world);
   }
   const u32 tod_time_off = is_j1 ? 2076u : (is_j2 ? 2044u : (is_jx ? 2524u : 2636u));
@@ -2138,8 +2166,9 @@ void ue_bridge_begin_frame() {
   if (!g_shm) {
     return;
   }
-  uint32_t pub = g_shm->published_slot.load(std::memory_order_acquire);
-  uint32_t read = g_shm->ue_reading_slot.load(std::memory_order_acquire);
+  // Full seq_cst handshake prevents StoreLoad reordering against reader's claim of ue_reading_slot.
+  uint32_t pub = g_shm->published_slot.load(std::memory_order_seq_cst);
+  uint32_t read = g_shm->ue_reading_slot.load(std::memory_order_seq_cst);
 
   uint32_t w = 0;
   for (uint32_t i = 0; i < JAK_BRIDGE_RING_SLOTS; i++) {
@@ -2215,8 +2244,8 @@ void ue_bridge_publish_paused_heartbeat() {
   if (!g_shm || !g_shm->gk_ready) {
     return;
   }
-  const uint32_t pub = g_shm->published_slot.load(std::memory_order_acquire);
-  const uint32_t read = g_shm->ue_reading_slot.load(std::memory_order_acquire);
+  const uint32_t pub = g_shm->published_slot.load(std::memory_order_seq_cst);
+  const uint32_t read = g_shm->ue_reading_slot.load(std::memory_order_seq_cst);
   if (pub >= JAK_BRIDGE_RING_SLOTS) {
     return;
   }
@@ -2235,10 +2264,16 @@ void ue_bridge_publish_paused_heartbeat() {
   dst.sim_time_sec = static_cast<double>(now.QuadPart) * g_qpc_inv_freq;
   dst.camera = src.camera;
   dst.world = src.world;
-  if (g_shm->input.cmd_seq != g_last_cmd_seq && g_shm->input.cmd_type == 2) {
-    g_last_cmd_seq = g_shm->input.cmd_seq;
+  bool applied_tod = false;
+  const uint32_t w_idx = g_shm->input.cmd_write_idx.load(std::memory_order_acquire);
+  uint32_t r_idx = g_shm->input.cmd_read_idx.load(std::memory_order_relaxed);
+  while (r_idx != w_idx) {
+    const JakBridgeCmdEntry& entry = g_shm->input.cmd_queue[r_idx % JAK_BRIDGE_CMD_QUEUE_SIZE];
+    if (entry.cmd_type != 2) {
+      break;  // Leave non-ToD commands queued for active sim tick
+    }
     char arg[64] = {};
-    memcpy(arg, g_shm->input.cmd_arg, sizeof(arg));
+    memcpy(arg, entry.cmd_arg, sizeof(arg));
     arg[sizeof(arg) - 1] = '\0';
     if (strncmp(arg, "auto", 4) == 0) {
       apply_tod_state(0.0f, false, &dst.world, arg);
@@ -2246,7 +2281,29 @@ void ue_bridge_publish_paused_heartbeat() {
       const float new_hour = std::strtof(arg, nullptr);
       apply_tod_state(new_hour, true, &dst.world, arg);
     }
-  } else if (g_locked_tod_hour >= 0.0f) {
+    applied_tod = true;
+    r_idx += 1u;
+  }
+  if (applied_tod) {
+    g_shm->input.cmd_read_idx.store(r_idx, std::memory_order_release);
+    g_last_cmd_seq = g_shm->input.cmd_seq.load(std::memory_order_acquire);
+  } else {
+    const uint32_t cur_seq = g_shm->input.cmd_seq.load(std::memory_order_acquire);
+    if (cur_seq != g_last_cmd_seq && g_shm->input.cmd_type == 2) {
+      g_last_cmd_seq = cur_seq;
+      char arg[64] = {};
+      memcpy(arg, g_shm->input.cmd_arg, sizeof(arg));
+      arg[sizeof(arg) - 1] = '\0';
+      if (strncmp(arg, "auto", 4) == 0) {
+        apply_tod_state(0.0f, false, &dst.world, arg);
+      } else {
+        const float new_hour = std::strtof(arg, nullptr);
+        apply_tod_state(new_hour, true, &dst.world, arg);
+      }
+      applied_tod = true;
+    }
+  }
+  if (!applied_tod && g_locked_tod_hour >= 0.0f) {
     dst.world.time_of_day = g_locked_tod_hour;
   }
   dst.actor_count = src.actor_count;
@@ -2268,8 +2325,7 @@ void ue_bridge_publish_paused_heartbeat() {
 
   populate_ee_state(dst, src.camera.pmode_alp, src.camera.fog_rgba);
 
-  std::atomic_thread_fence(std::memory_order_release);
-  g_shm->published_slot.store(w, std::memory_order_release);
+  g_shm->published_slot.store(w, std::memory_order_seq_cst);
   if (g_frame_event) {
     SetEvent(g_frame_event);
   }
@@ -2463,12 +2519,24 @@ void ue_bridge_set_last_actor_eyes(u8 left_slot, u8 right_slot) {
   actor.eye_slot_right = right_slot;
 }
 
-void ue_bridge_publish_eye_slot(u32 slot_idx, const u8* rgba_128x128) {
+void ue_bridge_publish_eye_slot(u32 slot_idx,
+                                const u8* rgba_128x128,
+                                const JakBridgeEyeSlotAnim* anim) {
   if (!g_eyes_shm || !rgba_128x128 || slot_idx >= JAK_EYE_MAX_SLOTS ||
       g_eyes_shm->magic != JAK_BRIDGE_MAGIC || g_eyes_shm->version != JAK_BRIDGE_VERSION) {
     return;
   }
+  // Begin seqlock odd-phase on the first slot published this frame.
+  if (g_eyes_pending_mask == 0) {
+    g_eyes_seq = (g_eyes_seq & ~1ull) + 1ull;
+    g_eyes_shm->seq.store(g_eyes_seq, std::memory_order_release);
+  }
   memcpy(g_eyes_shm->rgba[slot_idx], rgba_128x128, JAK_EYE_TEX_DIM * JAK_EYE_TEX_DIM * 4u);
+  if (anim) {
+    g_eyes_shm->anim[slot_idx] = *anim;
+  } else {
+    memset(&g_eyes_shm->anim[slot_idx], 0, sizeof(JakBridgeEyeSlotAnim));
+  }
   g_eyes_pending_mask |= (1ull << slot_idx);
 }
 
@@ -2479,8 +2547,9 @@ void ue_bridge_commit_eyes() {
   }
   const uint64_t prev_mask = g_eyes_shm->valid_mask.load(std::memory_order_acquire);
   g_eyes_shm->valid_mask.store(prev_mask | g_eyes_pending_mask, std::memory_order_release);
-  std::atomic_thread_fence(std::memory_order_release);
-  g_eyes_shm->seq.store(++g_eyes_seq, std::memory_order_release);
+  // Publish even seqlock sequence indicating consistent rgba + anim snapshot.
+  g_eyes_seq = (g_eyes_seq | 1ull) + 1ull;
+  g_eyes_shm->seq.store(g_eyes_seq, std::memory_order_release);
   g_eyes_pending_mask = 0;
 }
 
@@ -2537,6 +2606,9 @@ void ue_bridge_publish_car_tex(const char* level_name,
   u32 out_w = std::min<u32>(width, JAK_CARTEX_MAX_DIM);
   u32 out_h = std::min<u32>(height, JAK_CARTEX_MAX_DIM);
   JakBridgeCarTexSlot& slot = g_cartex_shm->slots[slot_idx];
+  // Seqlock: advance to odd before mutating metadata/pixels, then even when consistent.
+  const uint64_t odd_seq = (slot.seq.load(std::memory_order_relaxed) & ~1ull) + 1ull;
+  slot.seq.store(odd_seq, std::memory_order_release);
   slot.width = out_w;
   slot.height = out_h;
   memset(slot.tex_name, 0, sizeof(slot.tex_name));
@@ -2558,8 +2630,7 @@ void ue_bridge_publish_car_tex(const char* level_name,
     }
   }
 
-  std::atomic_thread_fence(std::memory_order_release);
-  slot.seq.fetch_add(1, std::memory_order_release);
+  slot.seq.store(odd_seq + 1ull, std::memory_order_release);
   g_cartex_shm->global_seq.fetch_add(1, std::memory_order_release);
 
   if (should_log) {
@@ -2581,8 +2652,7 @@ void ue_bridge_publish_frame(u64 frame_seq, float pmode_alp, const u8 fog_rgba[4
 
   populate_ee_state(slot, pmode_alp, fog_rgba);
 
-  std::atomic_thread_fence(std::memory_order_release);
-  g_shm->published_slot.store(g_write_slot, std::memory_order_release);
+  g_shm->published_slot.store(g_write_slot, std::memory_order_seq_cst);
   g_shm->gk_ready = 1;
   g_in_frame = false;
 
@@ -2785,7 +2855,7 @@ void ue_bridge_publish_overlay(u32 width, u32 height, bool flip_y, bool active, 
   const uint32_t w_idx = g_overlay_shm->write_slot.load(std::memory_order_relaxed) % JAK_OVERLAY_SLOTS;
   JakBridgeOverlaySlot& slot = g_overlay_shm->slots[w_idx];
   const uint64_t next_seq = ++g_overlay_seq;
-  slot.seq = next_seq;
+  slot.seq.store(0, std::memory_order_release);
   slot.active = (active && rgba && width > 0 && height > 0) ? 1u : 0u;
   slot.flip_y = flip_y ? 1u : 0u;
   if (slot.active) {
@@ -2806,7 +2876,7 @@ void ue_bridge_publish_overlay(u32 width, u32 height, bool flip_y, bool active, 
     slot.width = 0;
     slot.height = 0;
   }
-  std::atomic_thread_fence(std::memory_order_release);
+  slot.seq.store(next_seq, std::memory_order_release);
   g_overlay_shm->write_slot.store((w_idx + 1u) % JAK_OVERLAY_SLOTS, std::memory_order_relaxed);
   g_overlay_shm->published_seq.store(next_seq, std::memory_order_release);
 }
@@ -2850,8 +2920,10 @@ bool ue_bridge_is_stdcon_ptr(uint32_t ptr) {
 
 void ue_bridge_poll_sdl_gamepad(u64 frame_idx) {
   if (!g_sdl_init_ok) {
-    // Allow SDL3 to read PS4/DualShock/gamepad inputs on Windows while UE5 holds foreground focus.
+    // Allow SDL3 to read PS4/DualShock/DualSense inputs on Windows while UE5 holds foreground focus.
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK)) {
       g_sdl_init_ok = true;
     } else {

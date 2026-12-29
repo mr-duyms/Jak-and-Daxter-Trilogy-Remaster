@@ -519,7 +519,9 @@ void UJakBridgeSubsystem::CloseSharedMemory()
 	}
 	LastCarTexGlobalSeq = 0;
 	FMemory::Memzero(CarTexSlotLastSeq, sizeof(CarTexSlotLastSeq));
+	FlushRenderingCommands();
 	LiveCarTextures.Empty();
+	LiveCarTexturesFallback.Empty();
 	if (EyesShmPtr)
 	{
 		UnmapViewOfFile(EyesShmPtr);
@@ -646,7 +648,9 @@ void UJakBridgeSubsystem::StopBridge()
 	bHasCurrFrame = false;
 	bHasPrevFrame = false;
 	PendingContinueWarp.Empty();
+	FlushRenderingCommands();
 	LiveCarTextures.Empty();
+	LiveCarTexturesFallback.Empty();
 	LastCarTexGlobalSeq = 0;
 	bHasLiveCarPaintTex = false;
 	FMemory::Memzero(CarTexSlotLastSeq, sizeof(CarTexSlotLastSeq));
@@ -818,7 +822,9 @@ void UJakBridgeSubsystem::StopIsolatedLobbyScene()
 	bHasPrevFrame = false;
 	FMemory::Memzero(CurrFrame);
 	FMemory::Memzero(PrevFrame);
+	FlushRenderingCommands();
 	LiveCarTextures.Empty();
+	LiveCarTexturesFallback.Empty();
 	LastCarTexGlobalSeq = 0;
 	bHasLiveCarPaintTex = false;
 	ValidEyesMask = 0;
@@ -865,7 +871,9 @@ void UJakBridgeSubsystem::UploadIsolatedLobbyTextures(const FJakLobbySceneData& 
 	}
 
 	// Upload cached car/wheel dynamic textures (Jak X)
+	FlushRenderingCommands();
 	LiveCarTextures.Empty();
+	LiveCarTexturesFallback.Empty();
 	bHasLiveCarPaintTex = false;
 	if (Scene.CarTextures.Num() > 0)
 	{
@@ -897,7 +905,7 @@ void UJakBridgeSubsystem::UploadIsolatedLobbyTextures(const FJakLobbySceneData& 
 				LiveCarTextures.Add(FString::Printf(TEXT("%s:%s"), *LowLvl, *LowTex), Tex);
 				bHasLiveCarPaintTex = true;
 			}
-			LiveCarTextures.Add(LowTex, Tex);
+			LiveCarTexturesFallback.FindOrAdd(LowTex) = Tex;
 
 			if (FTextureResource* TexRes = Tex->GetResource())
 			{
@@ -1110,11 +1118,27 @@ void UJakBridgeSubsystem::SendBridgeCommand(uint32 CmdType, const FString& Arg)
 	{
 		return;
 	}
-	ShmPtr->input.cmd_type = CmdType;
 	auto AnsiArg = StringCast<ANSICHAR>(*Arg);
+
+	// Push onto lock-free SPSC ring buffer so back-to-back commands never overwrite each other.
+	const uint32 WriteIdx = ShmPtr->input.cmd_write_idx.load(std::memory_order_relaxed);
+	const uint32 ReadIdx = ShmPtr->input.cmd_read_idx.load(std::memory_order_acquire);
+	if (static_cast<uint32>(WriteIdx - ReadIdx) < JAK_BRIDGE_CMD_QUEUE_SIZE)
+	{
+		JakBridgeCmdEntry& Entry = ShmPtr->input.cmd_queue[WriteIdx % JAK_BRIDGE_CMD_QUEUE_SIZE];
+		Entry.cmd_type = CmdType;
+		std::snprintf(Entry.cmd_arg, sizeof(Entry.cmd_arg), "%s", AnsiArg.Get());
+		ShmPtr->input.cmd_write_idx.store(WriteIdx + 1u, std::memory_order_release);
+	}
+	else
+	{
+		UE_LOG(LogJakBridge, Warning, TEXT("Bridge command queue full; dropping cmd_type=%u arg='%s'"), CmdType, *Arg);
+	}
+
+	// Mirror into legacy single-slot fields for older diagnostic tools.
+	ShmPtr->input.cmd_type = CmdType;
 	std::snprintf(ShmPtr->input.cmd_arg, sizeof(ShmPtr->input.cmd_arg), "%s", AnsiArg.Get());
-	std::atomic_thread_fence(std::memory_order_release);
-	ShmPtr->input.cmd_seq += 1;
+	ShmPtr->input.cmd_seq.fetch_add(1u, std::memory_order_release);
 }
 
 void UJakBridgeSubsystem::SendSetTimeOfDay(float Hour, bool bLock)
@@ -1454,21 +1478,28 @@ bool UJakBridgeSubsystem::ReadLatestSlotLockFree()
 		return false;
 	}
 
-	uint32 Pub = ShmPtr->published_slot.load(std::memory_order_acquire);
+	// Full seq_cst handshake prevents StoreLoad reordering between claiming ue_reading_slot
+	// and re-checking published_slot.
+	uint32 Pub = JAK_BRIDGE_RING_SLOTS;
+	for (int32 Attempt = 0; Attempt < 4; ++Attempt)
+	{
+		const uint32 Cand = ShmPtr->published_slot.load(std::memory_order_seq_cst);
+		if (Cand >= JAK_BRIDGE_RING_SLOTS)
+		{
+			return false;
+		}
+		ShmPtr->ue_reading_slot.store(Cand, std::memory_order_seq_cst);
+		const uint32 Confirm = ShmPtr->published_slot.load(std::memory_order_seq_cst);
+		if (Confirm == Cand)
+		{
+			Pub = Cand;
+			break;
+		}
+	}
 	if (Pub >= JAK_BRIDGE_RING_SLOTS)
 	{
+		ShmPtr->ue_reading_slot.store(0xFFFFFFFFu, std::memory_order_release);
 		return false;
-	}
-
-	ShmPtr->ue_reading_slot.store(Pub, std::memory_order_release);
-	std::atomic_thread_fence(std::memory_order_acquire);
-
-	const uint32 Pub2 = ShmPtr->published_slot.load(std::memory_order_acquire);
-	if (Pub2 != Pub && Pub2 < JAK_BRIDGE_RING_SLOTS)
-	{
-		ShmPtr->ue_reading_slot.store(Pub2, std::memory_order_release);
-		std::atomic_thread_fence(std::memory_order_acquire);
-		Pub = Pub2;
 	}
 
 	const JakBridgeFrameSlot& Slot = ShmPtr->slots[Pub];
@@ -2323,25 +2354,34 @@ bool UJakBridgeSubsystem::CopyLatestOverlay(TArray<uint8>& OutRGBA, uint32& OutW
 		return false;
 	}
 
-	int32 BestIdx = 0;
-	if (OverlayShmPtr->slots[1].seq == Pub ||
-		(OverlayShmPtr->slots[0].seq != Pub && OverlayShmPtr->slots[1].seq > OverlayShmPtr->slots[0].seq))
+	int32 BestIdx = -1;
+	uint64 BestSeq = 0;
+	for (uint32 i = 0; i < JAK_OVERLAY_SLOTS; ++i)
 	{
-		BestIdx = 1;
+		const uint64 S = OverlayShmPtr->slots[i].seq.load(std::memory_order_acquire);
+		if (S == Pub)
+		{
+			BestIdx = static_cast<int32>(i);
+			BestSeq = S;
+			break;
+		}
+		if (S > BestSeq)
+		{
+			BestIdx = static_cast<int32>(i);
+			BestSeq = S;
+		}
 	}
-	const JakBridgeOverlaySlot& Slot = OverlayShmPtr->slots[BestIdx];
-	const uint64 SeqBefore = Slot.seq;
-	std::atomic_thread_fence(std::memory_order_acquire);
-	if (SeqBefore == 0 || SeqBefore == InOutLastSeq)
+	if (BestIdx < 0 || BestSeq == 0 || BestSeq == InOutLastSeq)
 	{
 		return false;
 	}
+	const JakBridgeOverlaySlot& Slot = OverlayShmPtr->slots[BestIdx];
+	const uint64 SeqBefore = BestSeq;
 
 	if (Slot.active == 0 || Slot.width == 0 || Slot.height == 0 ||
 		Slot.width > JAK_OVERLAY_MAX_W || Slot.height > JAK_OVERLAY_MAX_H)
 	{
-		std::atomic_thread_fence(std::memory_order_acquire);
-		if (Slot.seq != SeqBefore)
+		if (Slot.seq.load(std::memory_order_acquire) != SeqBefore)
 		{
 			return false;
 		}
@@ -2371,8 +2411,7 @@ bool UJakBridgeSubsystem::CopyLatestOverlay(TArray<uint8>& OutRGBA, uint32& OutW
 	{
 		FMemory::Memcpy(OutRGBA.GetData(), Slot.rgba, static_cast<SIZE_T>(RowBytes) * H);
 	}
-	std::atomic_thread_fence(std::memory_order_acquire);
-	if (Slot.seq != SeqBefore)
+	if (Slot.seq.load(std::memory_order_acquire) != SeqBefore)
 	{
 		return false;
 	}
@@ -2391,8 +2430,9 @@ void UJakBridgeSubsystem::UpdateLiveEyeAtlas()
 		return;
 	}
 
+	// Seqlock: odd seq means writer is mid-update; wait until an even, changed seq is observed.
 	const uint64 PubSeq = EyesShmPtr->seq.load(std::memory_order_acquire);
-	if (PubSeq == 0 || PubSeq == LastEyesSeq)
+	if (PubSeq == 0 || (PubSeq & 1ULL) != 0 || PubSeq == LastEyesSeq)
 	{
 		return;
 	}
@@ -2406,20 +2446,6 @@ void UJakBridgeSubsystem::UpdateLiveEyeAtlas()
 	constexpr uint32 Dim = JAK_EYE_TEX_DIM;
 	constexpr uint32 AtlasW = JAK_EYE_ATLAS_COLS * Dim;
 	constexpr uint32 AtlasH = JAK_EYE_ATLAS_ROWS * Dim;
-
-	if (!LiveEyeAtlasTexture)
-	{
-		LiveEyeAtlasTexture = UTexture2D::CreateTransient(AtlasW, AtlasH, PF_R8G8B8A8, TEXT("JakLiveEyeAtlas"));
-		if (LiveEyeAtlasTexture)
-		{
-			LiveEyeAtlasTexture->Filter = TF_Bilinear;
-			LiveEyeAtlasTexture->SRGB = true;
-			LiveEyeAtlasTexture->AddressX = TA_Clamp;
-			LiveEyeAtlasTexture->AddressY = TA_Clamp;
-			LiveEyeAtlasTexture->NeverStream = true;
-			LiveEyeAtlasTexture->UpdateResource();
-		}
-	}
 
 	const int32 TotalBytes = static_cast<int32>(AtlasW * AtlasH * 4u);
 	if (EyeAtlasStagingRGBA.Num() != TotalBytes)
@@ -2447,9 +2473,32 @@ void UJakBridgeSubsystem::UpdateLiveEyeAtlas()
 		}
 	}
 
+	JakBridgeEyeSlotAnim AnimCopy[JAK_EYE_MAX_SLOTS]{};
+	FMemory::Memcpy(AnimCopy, EyesShmPtr->anim, sizeof(AnimCopy));
+
+	// Re-check seqlock after copying; discard torn read and retry next tick.
+	if (EyesShmPtr->seq.load(std::memory_order_acquire) != PubSeq)
+	{
+		return;
+	}
+
+	if (!LiveEyeAtlasTexture)
+	{
+		LiveEyeAtlasTexture = UTexture2D::CreateTransient(AtlasW, AtlasH, PF_R8G8B8A8, NAME_None);
+		if (LiveEyeAtlasTexture)
+		{
+			LiveEyeAtlasTexture->Filter = TF_Bilinear;
+			LiveEyeAtlasTexture->SRGB = true;
+			LiveEyeAtlasTexture->AddressX = TA_Clamp;
+			LiveEyeAtlasTexture->AddressY = TA_Clamp;
+			LiveEyeAtlasTexture->NeverStream = true;
+			LiveEyeAtlasTexture->UpdateResource();
+		}
+	}
+
 	LastEyesSeq = PubSeq;
 	ValidEyesMask = Mask;
-	FMemory::Memcpy(LiveEyeSlotAnims, EyesShmPtr->anim, sizeof(LiveEyeSlotAnims));
+	FMemory::Memcpy(LiveEyeSlotAnims, AnimCopy, sizeof(LiveEyeSlotAnims));
 
 	if (LiveEyeAtlasTexture && LiveEyeAtlasTexture->GetResource())
 	{
@@ -2481,12 +2530,18 @@ void UJakBridgeSubsystem::UpdateLiveCarTextures()
 	}
 
 	const uint32 Count = FMath::Min<uint32>(CarTexShmPtr->slot_count.load(std::memory_order_acquire), JAK_CARTEX_MAX_SLOTS);
+	bool bAnyTorn = false;
 	for (uint32 i = 0; i < Count; ++i)
 	{
 		const JakBridgeCarTexSlot& Slot = CarTexShmPtr->slots[i];
 		const uint64 SlotSeq = Slot.seq.load(std::memory_order_acquire);
-		if (SlotSeq == 0 || SlotSeq == CarTexSlotLastSeq[i])
+		// Seqlock: odd seq means writer is mid-update.
+		if (SlotSeq == 0 || (SlotSeq & 1ULL) != 0 || SlotSeq == CarTexSlotLastSeq[i])
 		{
+			if ((SlotSeq & 1ULL) != 0)
+			{
+				bAnyTorn = true;
+			}
 			continue;
 		}
 		const uint32 W = Slot.width;
@@ -2499,6 +2554,18 @@ void UJakBridgeSubsystem::UpdateLiveCarTextures()
 		char LvlBuf[33] = {};
 		FMemory::Memcpy(TexBuf, Slot.tex_name, 63);
 		FMemory::Memcpy(LvlBuf, Slot.level_name, 31);
+		const int32 NumBytes = static_cast<int32>(W * H * 4u);
+		TArray<uint8> PixelCopy;
+		PixelCopy.SetNumUninitialized(NumBytes);
+		FMemory::Memcpy(PixelCopy.GetData(), Slot.rgba, static_cast<SIZE_T>(NumBytes));
+
+		// Verify seqlock stayed unchanged during copy.
+		if (Slot.seq.load(std::memory_order_acquire) != SlotSeq)
+		{
+			bAnyTorn = true;
+			continue;
+		}
+
 		const FString TexName = UTF8_TO_TCHAR(TexBuf);
 		const FString LvlName = UTF8_TO_TCHAR(LvlBuf);
 		if (TexName.IsEmpty())
@@ -2511,18 +2578,14 @@ void UJakBridgeSubsystem::UpdateLiveCarTextures()
 		{
 			bHasLiveCarPaintTex = true;
 		}
-		const int32 NumBytes = static_cast<int32>(W * H * 4u);
-		TArray<uint8> PixelCopy;
-		PixelCopy.SetNumUninitialized(NumBytes);
-		FMemory::Memcpy(PixelCopy.GetData(), Slot.rgba, static_cast<SIZE_T>(NumBytes));
 		CarTexSlotLastSeq[i] = SlotSeq;
 
 		TObjectPtr<UTexture2D>* Existing = LiveCarTextures.Find(FullKey);
 		UTexture2D* Tex = Existing ? Existing->Get() : nullptr;
 		if (!Tex || Tex->GetSizeX() != static_cast<int32>(W) || Tex->GetSizeY() != static_cast<int32>(H))
 		{
-			Tex = UTexture2D::CreateTransient(static_cast<int32>(W), static_cast<int32>(H), PF_R8G8B8A8,
-				FName(*FString::Printf(TEXT("JakCarTex_%u"), i)));
+			// Use NAME_None so resized/wrapped slots never collide on a reused UObject FName.
+			Tex = UTexture2D::CreateTransient(static_cast<int32>(W), static_cast<int32>(H), PF_R8G8B8A8, NAME_None);
 			if (Tex)
 			{
 				Tex->Filter = TF_Bilinear;
@@ -2532,7 +2595,10 @@ void UJakBridgeSubsystem::UpdateLiveCarTextures()
 				Tex->NeverStream = true;
 				Tex->UpdateResource();
 				LiveCarTextures.Add(FullKey, Tex);
-				LiveCarTextures.Add(TexName, Tex);
+				if (!LiveCarTexturesFallback.Contains(TexName))
+				{
+					LiveCarTexturesFallback.Add(TexName, Tex);
+				}
 			}
 		}
 
@@ -2551,12 +2617,15 @@ void UJakBridgeSubsystem::UpdateLiveCarTextures()
 		}
 	}
 
-	LastCarTexGlobalSeq = PubGlobal;
+	if (!bAnyTorn)
+	{
+		LastCarTexGlobalSeq = PubGlobal;
+	}
 }
 
 UTexture2D* UJakBridgeSubsystem::FindLiveCarTexture(const FString& TexName, const FString& LevelName) const
 {
-	if (TexName.IsEmpty() || LiveCarTextures.IsEmpty())
+	if (TexName.IsEmpty() || (LiveCarTextures.IsEmpty() && LiveCarTexturesFallback.IsEmpty()))
 	{
 		return nullptr;
 	}
@@ -2569,7 +2638,7 @@ UTexture2D* UJakBridgeSubsystem::FindLiveCarTexture(const FString& TexName, cons
 			return Found->Get();
 		}
 	}
-	if (const TObjectPtr<UTexture2D>* Fallback = LiveCarTextures.Find(LowTex))
+	if (const TObjectPtr<UTexture2D>* Fallback = LiveCarTexturesFallback.Find(LowTex))
 	{
 		return Fallback->Get();
 	}

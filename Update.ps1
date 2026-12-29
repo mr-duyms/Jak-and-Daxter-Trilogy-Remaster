@@ -102,11 +102,11 @@ function Repair-NestedChapterPacks([string]$RootDir, [switch]$OverwriteExisting)
     $nested = Get-ChildItem -LiteralPath $d.FullName -Directory -ErrorAction SilentlyContinue
     if ($nested) { $candidates += $nested }
     foreach ($c in $candidates) {
-      $nestedPaks = Join-Path $c.FullName "JakHybridUE\Content\Paks"
-      if (-not (Test-Path -LiteralPath $nestedPaks -PathType Container)) {
-        $nestedPaks = Join-Path $c.FullName "Content\Paks"
+      $pakDirsToScan = @()
+      foreach ($sub in @((Join-Path $c.FullName "JakHybridUE\Content\Paks"), (Join-Path $c.FullName "Content\Paks"), $c.FullName)) {
+        if (Test-Path -LiteralPath $sub -PathType Container) { $pakDirsToScan += $sub }
       }
-      if (Test-Path -LiteralPath $nestedPaks -PathType Container) {
+      foreach ($nestedPaks in $pakDirsToScan) {
         Get-ChildItem -LiteralPath $nestedPaks -File -ErrorAction SilentlyContinue | Where-Object {
           $_.Name -match "^pakchunk.*\.(pak|ucas|utoc)$"
         } | ForEach-Object {
@@ -164,12 +164,12 @@ $dlUrl = if ($HotfixUrl) {
 } else {
   ""
 }
-$expectedSha = if ($useStandalonePkg -and $remote.standalone_hotfix_sha256) {
-  "$($remote.standalone_hotfix_sha256)"
-} elseif ($remote.hotfix_sha256) {
-  "$($remote.hotfix_sha256)"
-} else {
+$expectedSha = if ($HotfixUrl) {
   ""
+} elseif ($useStandalonePkg) {
+  if ($remote.standalone_hotfix_sha256) { "$($remote.standalone_hotfix_sha256)" } else { "" }
+} else {
+  if ($remote.hotfix_sha256) { "$($remote.hotfix_sha256)" } else { "" }
 }
 $pkgSizeMb = if ($useStandalonePkg -and $remote.standalone_hotfix_size_mb) {
   $remote.standalone_hotfix_size_mb
@@ -212,6 +212,8 @@ try {
       throw "SHA-256 mismatch! Expected $expected, got $actual."
     }
     Write-Host "  SHA-256 verified." -ForegroundColor Green
+  } else {
+    Write-Host "  WARNING: No SHA-256 digest published for this package; skipping integrity check." -ForegroundColor Yellow
   }
 
   if (Test-Path -LiteralPath $tmpDir) {

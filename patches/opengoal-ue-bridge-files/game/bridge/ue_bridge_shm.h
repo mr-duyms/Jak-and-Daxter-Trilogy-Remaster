@@ -4,6 +4,7 @@
 #include "common/dma/dma_chain_read.h"
 
 struct CPadInfo;
+struct JakBridgeEyeSlotAnim;
 class TexturePool;
 
 bool ue_bridge_init();
@@ -12,7 +13,9 @@ void ue_bridge_shutdown();
 void ue_bridge_begin_frame();
 bool ue_bridge_add_merc_actor(const DmaTransfer& setup, const char* level_name);
 void ue_bridge_set_last_actor_eyes(u8 left_slot, u8 right_slot);
-void ue_bridge_publish_eye_slot(u32 slot_idx, const u8* rgba_128x128);
+void ue_bridge_publish_eye_slot(u32 slot_idx,
+                                const u8* rgba_128x128,
+                                const JakBridgeEyeSlotAnim* anim = nullptr);
 void ue_bridge_commit_eyes();
 void ue_bridge_publish_car_tex(const char* level_name,
                                const char* tex_name,
